@@ -21,7 +21,7 @@ Design rules:
 |---|---|---|
 | p01_sv_basics | enum/struct/always_ff/always_comb/unique case | verilator, iverilog, yosys-synth |
 | p02_interfaces | parameterized interface + modports | verilator, iverilog, yosys-synth |
-| p03_packages_generate | package-qualified names, `$clog2`, packed 2-D ports, generate-for synthesize on all three tools; Yosys rejects `return` and `import` (in the header and in the body), the gaps behind conventions rule 1 | verilator, iverilog, yosys-synth, yosys-return, yosys-header-import, yosys-body-import |
+| p03_packages_generate | package-qualified names, `$clog2`, packed 2-D ports, generate-for pass on Verilator and Icarus and synthesize on Yosys; Yosys rejects `return` and `import` (in the header and in the body), the gaps behind conventions rule 1 | verilator, iverilog, yosys-synth, yosys-return, yosys-header-import, yosys-body-import |
 | p04_nba_ordering | race-free drive/sample convention gives identical results | verilator, iverilog |
 | p05_classes | virtual class, pure virtual, inheritance, queue of handles | verilator, iverilog |
 | p06_randomize | constraints, `inside`, implication, `randomize() with`, value spread | verilator (needs z3), iverilog |

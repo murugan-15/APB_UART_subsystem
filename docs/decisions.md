@@ -1,8 +1,8 @@
 # Decision Log
 
 One entry per architectural or convention decision. Newest at the bottom. Never edit a past
-entry; supersede it with a new one. A wrong cross-reference or a stale count inside an entry, which changes no
-decision, is corrected in the Errata table at the end of this file, never in the entry.
+entry; supersede it with a new one. A wrong cross-reference, a stale count or status inside an entry, or a later
+confirmation of who decided, none of which changes a decision, is recorded in the Errata table at the end of this file, never in the entry.
 
 ```text
 ### D-001 — <title>
@@ -667,8 +667,9 @@ Decision:      Tier 1 (Yosys resources) runs on the cloud host and in CI. Tier 2
                first tried on the cloud host at Gate 10 entry, with the installer run by the owner; if
                that fails, a short-lived rented x86 Linux VM; with neither, v1.0 ships with its timing
                stated as Tier 1/2 (indicative), as D-003 allows.
-Alternatives:  D-002 as written (Tier 2 bring-up on the Mac, Linux container as fallback): the owner
-               has no x86 machine, and the open flow is community-supported on macOS only.
+Alternatives:  D-002 with conventions section 6 as first written (Tier 2 bring-up on the Mac, a Linux
+               container as fallback): the owner has no x86 machine, and the open flow's macOS support
+               is community-maintained, while the cloud host is x86_64 Linux.
 Reason:        The cloud host already runs the pinned toolchain; only programming and capture need the
                board, which is at the Mac.
 Impact:        conventions section 6; Gate 10 plan; README limits.
@@ -677,7 +678,8 @@ Supersedes:    D-002 in part: where each tier runs. Its tiers and their evidence
 
 ## Errata
 
-Corrections to cross-references and counts inside entries; no decision changes (see the note at the top).
+Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
+changes (see the note at the top).
 
 | Entry | Field | Was | Now | Found |
 |---|---|---|---|---|
@@ -685,4 +687,4 @@ Corrections to cross-references and counts inside entries; no decision changes (
 | D-029 | Impact | REQ-ERR-001, REQ-ERR-002, REQ-IF-006 | REQ-ERR-001, REQ-ERR-002, REQ-IF-007 (the rows were renumbered after the second read; REQ-IF-006 is the RXDATA pop) | 2026-11-28 audit, D-1 |
 | D-019 | Decision | (seed open decision 3, still open) | decided since by D-025 (drop and flag), so D-019 applies unconditionally | 2026-11-28 audit, private P-63 |
 | D-029, D-030 | Decided by | me (no preference given 2026-11-28; ...) | confirmed explicitly by the owner on 2026-11-30 (AGENTS.md §1: protocol and error behaviour are the owner's call) | 2026-11-28 audit, D-4 |
-| D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is "a legal transfer completes with PSLVERR low") | 2026-11-28 audit, D-2 |
+| D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is the row on PSLVERR low for a legal transfer) | 2026-11-28 audit, D-2 |

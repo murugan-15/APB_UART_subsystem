@@ -30,7 +30,7 @@ deserializes bytes into an RX FIFO, reports errors, and raises interrupts.
 |---|---|---|---|
 | 0x00 | TXDATA | W | Push byte to TX FIFO |
 | 0x04 | RXDATA | R | Pop byte from RX FIFO |
-| 0x08 | STATUS | R (+W1C on error bits?) | FIFO flags, busy, errors |
+| 0x08 | STATUS | R (+W1C on error bits?) (decided: read-only, events in INT_STATUS, D-033) | FIFO flags, busy, errors |
 | 0x0C | CTRL | R/W | Enable TX/RX, parity, stop bits, loopback |
 | 0x10 | BAUDDIV | R/W | Baud divisor |
 | 0x14 | INT_EN | R/W | Interrupt enables |
@@ -43,7 +43,7 @@ deserializes bytes into an RX FIFO, reports errors, and raises interrupts.
 3. Write to TXDATA when TX FIFO is full: drop + error flag, `pslverr`, or wait states via `pready`? (decided: D-025, D-029)
 4. Read of RXDATA when RX FIFO is empty: return 0, last value, or `pslverr`? (decided: D-026)
 5. RX overrun policy: drop new byte or overwrite oldest?
-6. Error and interrupt clear semantics: W1C, clear-on-read, or both?
+6. Error and interrupt clear semantics: W1C, clear-on-read, or both? (narrowed by D-033 to INT_STATUS)
 7. Illegal/unmapped address access: `pslverr` or silent? (decided: D-027, D-030)
 8. Baud divisor of 0 or too small: forbid, clamp, or flag?
 9. Does the APB interface insert wait states (`pready` low) anywhere, or always zero-wait? (decided: D-028)

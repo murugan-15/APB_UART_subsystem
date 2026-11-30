@@ -52,8 +52,9 @@ and is released in three cuts (decision D-003):
 | v1.0 | formal results, a UVM testbench on Verilator, FPGA bring-up evidence, design review | not started |
 
 Two limits are known already and will be stated with the results: no free tool does CDC sign-off
-(a written review and a structural script will stand in), and sign-off timing comes from Vivado on
-a separate machine, so its reports will be committed rather than regenerated in CI.
+(a written review and a structural script will stand in), and sign-off timing comes from Vivado, run
+outside CI (first on the cloud host, else a rented x86 machine), so its reports will be committed rather than
+regenerated in CI; with no Vivado host, v1.0 states its timing as indicative open-flow results (D-003, D-035).
 
 ## License
 

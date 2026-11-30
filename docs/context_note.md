@@ -129,11 +129,9 @@ Gate 3 choice (O-15).
 | D-014 | License and copyright information on every file | headers from the first RTL file on |
 | D-015 | Quality rules for every artifact; light CI now | add one check per error after it is found |
 | D-016 | Verilator PROCASSINIT on for RTL, waived for testbenches | waive it everywhere |
-| D-021 | Every requirement names its basis; behaviour is shown on the pinned tools | treat the study material as the reference design |
-| D-022 | Gate 1 closed on measured error rates; the study guide frozen | sample until a 0-error draw |
 | D-023 | Layout of docs/spec.md, enforced by check 8 | ID, Requirement, Basis and Verify only |
 | D-024 | One executable model and a second reader per behaviour claim at Gates 2-3; all releases by 2026-12-12 | two independent models per claim |
-| D-034 | Formal properties only in checker modules under formal/ | properties inside RTL files under `ifdef FORMAL |
+| D-034 | Formal properties only in checker modules under formal/ | properties inside RTL files under `` `ifdef FORMAL `` |
 | D-035 | Where each FPGA tier runs: bitstream on the cloud host, board programmed from the Mac, Vivado first tried on the cloud host (supersedes D-002 in part) | Tier 2 on the Mac |
 | D-021 | Every requirement names its basis; behaviour is established by evidence on the pinned tools | treat the study material as the reference design |
 | D-022 | Gate 1 closed on measured error rates; the study guide frozen, later changes errata or evidence links | draw samples until one reads 0 content errors |
@@ -177,7 +175,7 @@ have an external face, so Gate 2 states the requirement and Gate 3 the design.
 | O-03 | Write to TXDATA while the TX FIFO is full: drop and flag, PSLVERR, or wait states? (seed 3) **Decided: D-025, D-029** | 2 | the bus (PSLVERR or PREADY) or software (a flag) | D-019 (TX_OVF); the PREADY logic; decide with O-09 |
 | O-04 | Read of RXDATA while the RX FIFO is empty: 0, last value, or PSLVERR? (seed 4) **Decided: D-026** | 2 | the bus: PRDATA and PSLVERR | pop gating and the read mux |
 | O-05 | RX overrun: drop the new byte or overwrite the oldest? (seed 5) | 2 | software: which bytes it receives | RX FIFO write side |
-| O-06 | Error and interrupt clear: W1C, clear on read, or both? (seed 6) | 2 | software: driver idioms | INT_STATUS block; SystemRDL access types |
+| O-06 | Error and interrupt clear: W1C, clear on read, or both? (seed 6; narrowed by D-033 to INT_STATUS, STATUS being read-only) | 2 | software: driver idioms | INT_STATUS block; SystemRDL access types |
 | O-07 | Unmapped or illegal address access: PSLVERR or silent? (seed 7) **Decided: D-027, D-030** | 2 | the bus | address decode |
 | O-08 | BAUDDIV of 0 or too small: forbid, clamp or flag; PSLVERR on the write? (seed 8) | 2 | software (read-back, PSLVERR) and the line | baud generator guard |
 | O-09 | Does the completer insert wait states anywhere, or is it always zero-wait? (seed 9) **Decided: D-028** | 2 | the bus: the length of each transfer to this completer, and how long it holds the bridge | PREADY logic; a registered PRDATA; decide with O-03 |

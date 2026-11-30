@@ -7,7 +7,7 @@ Project:            APB UART
 Current phase/gate: 2 — Requirements (APB batch decided; spec rows in progress; Gate 1 closed 2026-11-27)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   none — Gate 2 deliverable is docs/spec.md with REQ-* IDs
-Last updated:       2026-11-28
+Last updated:       2026-11-30
 ```
 
 ## Gate checklist
@@ -179,6 +179,9 @@ See `docs/decisions.md` (D-001 to D-035).
 - [x] STATUS read-only; events in INT_STATUS — D-033, 2026-11-30
 - [x] Formal properties only in checker modules under formal/ — D-034, 2026-11-30
 - [x] Where each FPGA tier runs (supersedes D-002 in part) — D-035, 2026-11-30
+- [ ] Where the formal checker of D-034 is instantiated (a wrapper under formal/ reading the DUT's ports, or a bind-free
+      instance in the RTL under `ifdef FORMAL`) and how it reaches internal state; a probe before Gate 8 (found by the
+      read of the audit fixes, F-06)
 - [ ] Shadow BAUDDIV load against RX start detection — decide in Phase 3 with the receiver: with the proposed
       up-counter (restart at 0 on a load), a load between a start edge and the tick that detects it delays the
       detection by up to 2D − 2 cycles instead of D − 1, which narrows the receiver's error budget (found 2026-11-27 by
