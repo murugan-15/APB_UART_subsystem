@@ -126,6 +126,9 @@ install_svlint() {
 }
 
 install_pytools() {
+  # setuptools first: wavedrom's sdist does not build with the setuptools 68 of Ubuntu 24.04 (install_layout
+  # error, seen 2026-11-30), and pip's build reads the installed setuptools in this container.
+  pip3 install -q --break-system-packages "$(grep -E '^setuptools==' "$ROOT/requirements-tools.txt" | cut -d' ' -f1)"
   pip3 install -q --break-system-packages -r "$ROOT/requirements-tools.txt"
 }
 
