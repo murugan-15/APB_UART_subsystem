@@ -37,8 +37,8 @@ Model conventions (Gate 3 fixes each; OI-06 and the Gate 3 receiver): field and 
 INT_EN or BAUDDIV write stores PWDATA masked to its fields; BAUDDIV resets to 2; the transmitter starts a frame in
 the cycle it pops; the receiver samples at tick 8 of each bit after the tick that saw the start edge, pushes at the
 first stop bit's sample and has no false-start rejection; a load of BAUDDIV restarts the tick counter (the tick
-interval across a load is not checked). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). Not modelled:
-REQ-PAR-001 (an elaboration check) and REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
+interval across a load is not checked). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
+modelled as the parameter check alone (a sweep of DEPTH 0 to 1024). Not modelled: REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
 receiver pushes given by the stimulus, the state machines idle), B line mode (v0.1), C line mode with v1.0
 loopback. Stimulus rules (unsupported behaviour or open items of the rows): no CTRL write while a uart_rx start bit
 is on the line, RX_EN set only while the uart_rx driver is between frames, a high gap after a 0 stop bit, LOOPBACK
@@ -71,7 +71,7 @@ BAUD_PEND = 1 << 4                                        # STATUS bit
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
 
 ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 17))
-        + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-RST-001'))
+        + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-RST-001', 'REQ-PAR-001'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
     'stall':        ('REQ-IF-001', 'PREADY low for one cycle on a write to a full TX FIFO'),
@@ -90,6 +90,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'push_corrupt': ('REQ-IF-007', 'a TXDATA write pushes PWDATA[7:0] with bit 0 inverted'),
     'err_data':     ('REQ-IF-008', 'an errored read returns 0xEE, not 0'),
     'err_ctrl':     ('REQ-IF-009', 'PSLVERR on a write to CTRL'),
+    'thr_edge':     ('REQ-IF-009', 'a CTRL write with RX_THR equal to DEPTH gets PSLVERR (the legal range off by one)'),
     'err_idle':     ('REQ-IF-010', 'PSLVERR high in a Setup cycle'),
     'ovf_always':   ('REQ-IF-011', 'TX_OVF set by every TXDATA write, accepted or not'),
     'status_pop':   ('REQ-IF-011', 'a STATUS read pops the RX FIFO'),
@@ -107,6 +108,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'wo_read':      ('REQ-ERR-006', 'a TXDATA read completes without PSLVERR (the rejected option of D-030)'),
     'err_side':     ('REQ-ERR-007', 'a write to RXDATA gets PSLVERR but sets TX_OVF'),
     'ovf_nodecode': ('REQ-ERR-007', 'TX_OVF set by any write to the TXDATA word (0x00 to 0x03) when the TX FIFO is full'),
+    'err_store':    ('REQ-ERR-007', 'a CTRL write with RX_THR 0 gets PSLVERR but is stored'),
     'errbits_lost': ('REQ-FUNC-003', 'a byte is stored in the RX FIFO without its framing and parity error bits'),
     'baud_now':     ('REQ-FUNC-004', 'a written BAUDDIV value applies at once, during a frame (the 16550 behaviour D-045 rejects)'),
     'read_active':  ('REQ-FUNC-005', 'a BAUDDIV read returns the divisor in use, not the last value written'),
@@ -137,6 +139,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'tmo_drop':     ('REQ-TIM-002', 'a byte dropped by an overrun does not restart the RX timeout (the rejected option of D-063)'),
     'tick_off':     ('REQ-TIM-003', 'the baud generator ticks every BAUDDIV + 1 cycles'),
     'rst_ctrl':     ('REQ-RST-001', 'CTRL resets with TX_EN 1'),
+    'depth_any':    ('REQ-PAR-001', 'the parameter check accepts DEPTH 512 (the upper bound off by one power of two)'),
     'rst_inten':    ('REQ-RST-001', 'INT_EN resets with the TX-empty enable set, so irq is high out of reset'),
 }
 
@@ -196,6 +199,8 @@ class Slave:
             thr = (pwdata >> THR_SHIFT) & THR_MASK
             if (not 1 <= thr <= DEPTH and p != 'thr0_ok') or (pwdata & LOOPBACK and not self.v10 and p != 'loop_ok'):
                 err = True                                                   # D-048, D-057
+            if p == 'thr_edge' and thr == DEPTH:
+                err = True
         if (p == 'ro_write' and pwrite and off == STATUS) or (p == 'wo_read' and not pwrite and off == TXDATA):
             err = False
         access = psel and penable
@@ -325,6 +330,8 @@ class Slave:
                 wreg = (BAUDDIV, pwdata & BAUD_MASK)
             else:
                 wreg = (INT_EN, pwdata & INTEN_MASK)
+        if p == 'err_store' and pslverr and pwrite and off == CTRL and not (pwdata >> THR_SHIFT) & THR_MASK:
+            wreg = (CTRL, pwdata & CTRL_MASK)
         if (p == 'err_side' and pslverr and pwrite and off == RXDATA) or \
            (p == 'ovf_nodecode' and done and pwrite and paddr < 4 and tx_full):
             set_ovf = True
@@ -373,6 +380,20 @@ class Slave:
                     pop=pop, push=char, uart_rx=uart_rx)
 
 
+def depth_accepted(depth, plant=None):
+    """Slave side of REQ-PAR-001: the elaboration parameter check of D-040 (conventions rule 3 in the RTL)."""
+    top = 512 if plant == 'depth_any' else 256
+    return 4 <= depth <= top and depth & (depth - 1) == 0
+
+
+def check_depth(c, plant):
+    """Checker side of REQ-PAR-001: every value from 0 to 1024, against the legal set written out by hand."""
+    legal = {4, 8, 16, 32, 64, 128, 256}
+    for d in range(1025):
+        if depth_accepted(d, plant) != (d in legal):
+            c.fail('REQ-PAR-001', f'DEPTH {d} {"accepted" if d not in legal else "refused"} by the parameter check')
+
+
 def observe(s):
     return dict(tx=list(s.tx), rx=s.rx_list(), regs=dict(s.regs), active=s.active, pend=s.pend,
                 tx_idle=s.txf is None, rx_idle=s.rxf is None)
@@ -385,6 +406,7 @@ COV = {
           'push with a framing error', 'push with a parity error', 'read of a byte with error bits',
           'receiver set meets its W1C clear', 'INT_STATUS read with a bit set', 'BAUDDIV write of 0',
           'CTRL write with RX_THR 0', 'CTRL write with RX_THR above DEPTH', 'CTRL write with LOOPBACK 1',
+          'BAUDDIV write of 1', 'CTRL write with RX_THR 1', 'CTRL write with RX_THR DEPTH',
           'irq from TX empty', 'irq from RX threshold', 'irq from RX timeout', 'irq from TX_OVF', 'irq from RX_OVR',
           'irq from framing error', 'irq from parity error', 'timeout at 640 ticks', 'timeout at 704 ticks',
           'timeout at 768 ticks', 'timeout restart by a dropped byte', 'timeout restart by a read'),
@@ -518,6 +540,12 @@ class Checker:
                                (loop_bad, 'CTRL write with LOOPBACK 1')):
                 if cond and name in self.cov:
                     self.bump(name, 1)
+            if not expect_err:                     # the legal edges next to the errored values (REQ-IF-009)
+                for cond, name in ((paddr == BAUDDIV and pwdata & BAUD_MASK == 1, 'BAUDDIV write of 1'),
+                                   (paddr == CTRL and t == 1, 'CTRL write with RX_THR 1'),
+                                   (paddr == CTRL and t == DEPTH, 'CTRL write with RX_THR DEPTH')):
+                    if pwrite and cond:
+                        self.bump(name, 1)
             if unmapped and not pslverr:
                 self.fail('REQ-ERR-004', f'no PSLVERR at unmapped offset 0x{paddr:X}')
             if ro_write and not pslverr:
@@ -1112,6 +1140,8 @@ def run(plant, seed=1):
         e = Env(plant, name, mode, v10, stop=plant is not None)
         cs.append(e.c)
         try:
+            if name == 'A':
+                check_depth(e.c, plant)
             fn(e, seed)
         except Stop:
             break
