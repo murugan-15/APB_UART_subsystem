@@ -20,7 +20,9 @@ constants below, so a wrong offset constant would pass both):
            The RX checks of REQ-IF-003 and REQ-IF-005 use the checker's own RX queue, built from the
            receiver's push strobe and byte (the receiver-to-FIFO boundary, D-037) and the pops seen at
            the pins, never the slave's FIFO; the whole-state compare checks that a push adds one entry,
-           and leaves the value stored to REQ-IF-005 (plant rx_store_corrupt). REQ-FUNC-002 detects its
+           and leaves the value stored to REQ-IF-005 (plant rx_store_corrupt). The TX checks likewise use
+           the checker's own TX queue, built from completing TXDATA writes at the pins and the shifter's
+           pop strobe (D-038), never the slave's TX FIFO state. REQ-FUNC-002 detects its
            corner on that queue too. REQ-IF-006 and REQ-ERR-003 remain whole-state transition checks of the
            FIFO (their cells are reviewed with those rows). Until seed decision 5 the stimulus sends no push
            into a full RX FIFO outside a completing RXDATA read, as the cells of REQ-IF-004 and REQ-IF-005 do;
@@ -197,7 +199,8 @@ class Checker:
     """Predicts the next state of every cycle from pins and observations; reports under row IDs."""
     def __init__(self):
         self.fails = []
-        self.q, self.last = [], 0        # RX FIFO as the checker sees it (D-037): receiver push strobe, pops at the pins
+        self.q, self.last = [], 0
+        self.qt = []                     # TX FIFO as the checker sees it (D-038): writes at the pins, shifter pop strobe        # RX FIFO as the checker sees it (D-037): receiver push strobe, pops at the pins
         self.cov = dict.fromkeys(('tx full write', 'write on a shifter pop, tx full', 'errored write, tx full',
                                   'empty read with push', 'w1c clear of a set TX_OVF',
                                   'w1c write of 0, TX_OVF set', 'pop and push, rx full',
@@ -209,9 +212,10 @@ class Checker:
     def check(self, pins, out, before, after, shifter_pop, rx_push):
         psel, penable, pwrite, paddr, pwdata = pins
         pready, pslverr, prdata = out
-        tx0, rx0, r0 = before
+        _, rx0, r0 = before                                        # the TX FIFO is never read (D-038)
         tx1, rx1, r1 = after
-        exp_tx = tx0[1:] if shifter_pop and tx0 else list(tx0)        # what the shifter and receiver do
+        qt0 = list(self.qt)                                        # the checker's own TX FIFO (D-038)
+        exp_tx = qt0[1:] if shifter_pop and qt0 else list(qt0)        # what the shifter and receiver do
         pv = rx1[-1] if rx_push is not None and rx1 else rx_push   # the stored push value is REQ-IF-005's to check
         exp_rx = [rx0 + [pv] if rx_push is not None and len(rx0) < DEPTH else list(rx0)]
         q0 = list(self.q)                                          # the checker's own RX FIFO before this cycle
@@ -233,7 +237,7 @@ class Checker:
             ro_write = pwrite and paddr in (RXDATA, STATUS)
             wo_read = not pwrite and paddr == TXDATA
             expect_err = unmapped or ro_write or wo_read
-            if pwrite and expect_err and len(tx0) == DEPTH:
+            if pwrite and expect_err and len(qt0) == DEPTH:
                 self.cov['errored write, tx full'] += 1
             if unmapped and not pslverr:
                 self.fail('REQ-ERR-004', f'no PSLVERR at unmapped offset 0x{paddr:X}')
@@ -252,7 +256,7 @@ class Checker:
                           'REQ-IF-004' if not pwrite and paddr == RXDATA else 'REQ-IF-009'
                     self.fail(row, f'PSLVERR on a legal access at 0x{paddr:X}')
                 if pwrite and paddr == TXDATA:
-                    if len(tx0) == DEPTH:
+                    if len(qt0) == DEPTH:
                         self.cov['tx full write'] += 1
                         self.cov['write on a shifter pop, tx full'] += shifter_pop
                         if tx1 != exp_tx:
@@ -300,6 +304,7 @@ class Checker:
         # every cycle: nothing changes but what the shifter, the receiver and the row named above change
         if tx1 != exp_tx or rx1 not in exp_rx or r1 != exp_r:     # fields a row check reported already take
             self.fail(own, f'state changed beyond its row at 0x{paddr:X}')   # their observed value above
+        self.qt = exp_tx                 # after a reported failure it follows the observed FIFO
 
 
 def transfer(s, c, pwrite, paddr, pwdata=0, sp=(False, False), rp=(None, None)):

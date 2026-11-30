@@ -718,6 +718,27 @@ Impact:        verify record cells of REQ-IF-003 to REQ-IF-005 (private notes); 
 Decided by:    me (2026-11-30)
 Supersedes:    none
 
+### D-038 — The TX checks observe the shifter's pop at the FIFO-to-shifter boundary (verify record, REQ-IF-007)
+Date:          2026-11-30
+Phase:         2
+Decision:      The checkers of the TX rows take each shifter pop, and its cycle, from the shifter's pop
+               strobe at the FIFO-to-shifter boundary, and each push from a completing TXDATA write at the
+               pins; the model TX level and the expected queue are built from those two alone, never from
+               the TX FIFO's state or flags. The byte each frame carries is taken from a line monitor on
+               uart_tx and compared with the front of the expected queue.
+Alternatives:  Derive the pop from the uart_tx pin with a latency from pop to start bit fixed at Gate 3
+               (black-box, but the TX rows could not be closed before that timing choice, and a latency
+               off by one cycle gets the corner of D-029 wrong).
+Reason:        The pin shows a frame some cycles after its byte leaves the FIFO; D-029 decides a write in
+               the cycle of a pop from a full TX FIFO, which needs that cycle exactly. The pop strobe is the
+               shifter's input, not FIFO state, so a FIFO or flag bug still cannot hide in the checker. The
+               TX counterpart of D-037.
+Impact:        verify record cells of the TX rows (private notes; first REQ-IF-007); scripts/apb_slave_model.py
+               (the checker's own TX queue); the shifter's interface at Gate 3; the open item on reading an
+               internal signal pair on Verilator, which now covers this strobe too.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
