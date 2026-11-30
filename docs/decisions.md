@@ -634,4 +634,5 @@ Corrections to cross-references and counts inside entries; no decision changes (
 |---|---|---|---|---|
 | D-023 | Impact | check 8 (self-test 43 of 43) | the count at adoption; 46 of 46 since 99a437d (project_status.md, Check results) | 2026-11-28 audit, D-3 |
 | D-029 | Impact | REQ-ERR-001, REQ-ERR-002, REQ-IF-006 | REQ-ERR-001, REQ-ERR-002, REQ-IF-007 (the rows were renumbered after the second read; REQ-IF-006 is the RXDATA pop) | 2026-11-28 audit, D-1 |
+| D-019 | Decision | (seed open decision 3, still open) | decided since by D-025 (drop and flag), so D-019 applies unconditionally | 2026-11-28 audit, private P-63 |
 | D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is "a legal transfer completes with PSLVERR low") | 2026-11-28 audit, D-2 |
