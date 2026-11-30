@@ -172,8 +172,8 @@ Other tools (D-013):
    immediate assertions in clocked `always` blocks, using `$past` and an
    `f_past_valid` guard on every check that reads history or state that
    isn't reset yet. (p10, p11, p13)
-10. **Formal checkers are instantiated explicitly under `` `ifdef FORMAL``,
-    never via `bind`.** Yosys drops `bind` without a warning. Their
+10. **Formal checkers are instantiated explicitly under `` `ifdef FORMAL``
+    (and, for simulation, under a simulation define, D-053), never via `bind`.** Yosys drops `bind` without a warning. Their
     properties live only in `formal/`, never in an `rtl/` file (D-034); the
     simulation testbench top instantiates the same checkers under a
     simulation define (D-053). Whether an instance may sit in an `rtl/` file

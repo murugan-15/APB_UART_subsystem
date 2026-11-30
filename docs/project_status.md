@@ -23,6 +23,7 @@ Last updated:       2026-11-30
 | 6 Stage 2 RTL | not started | |
 | 7 Stage 3 verification | not started | |
 | 8 Assertions & formal | not started | |
+| 5-8 v1.0 pass (D-054) | not started | the v1.0 blocks (async FIFOs, per-domain reset synchronizers, register crossings, loopback) pass Gates 5 to 8 a second time after v0.5, with formal and the CDC review |
 | 9 Automation & CI | not started | |
 | 10 Synth / timing / CDC / FPGA | not started | |
 | 11 Readiness review | not started | |
