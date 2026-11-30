@@ -45,9 +45,9 @@ deserializes bytes into an RX FIFO, reports errors, and raises interrupts.
 5. RX overrun policy: drop new byte or overwrite oldest? (decided: D-039)
 6. Error and interrupt clear semantics: W1C, clear-on-read, or both? (narrowed by D-033 to INT_STATUS; decided: D-043)
 7. Illegal/unmapped address access: `pslverr` or silent? (decided: D-027, D-030)
-8. Baud divisor of 0 or too small: forbid, clamp, or flag?
+8. Baud divisor of 0 or too small: forbid, clamp, or flag? (decided: D-044)
 9. Does the APB interface insert wait states (`pready` low) anywhere, or always zero-wait? (decided: D-028)
-10. Single clock (v0.1) and async FIFO later, or dual clock from the start?
+10. Single clock (v0.1) and async FIFO later, or dual clock from the start? (decided: D-051)
 
 ## Candidate non-goals (v0.1)
 
