@@ -1123,6 +1123,41 @@ Impact:        docs/spec.md CTRL rows; the Gate 3 transmitter and receiver; the 
 Decided by:    me (2026-11-30)
 Supersedes:    none
 
+### D-066 — The line rows' checkers read named internal signals, never a FIFO's state (decision set C-11)
+Date:          2026-11-30
+Phase:         2
+Decision:      The checkers of the rows for D-039 to D-065 read these DUT-internal signals at their boundaries and
+               nothing else inside the DUT: the receiver's push strobe and byte and the shifter's pop strobe (as
+               D-037 and D-038 decide for their rows), the baud tick, the IDLE state of the transmitter's and of the
+               receiver's state machine, the receiver's detecting tick, the synchronized uart_rx and its previous
+               sample, and the divisor in use; never a FIFO's state or flags. How the testbench reads them is the
+               open item on how the testbench reads the push and pop strobes (Gate 5).
+Alternatives:  Pins only (the line rows' timing rules, the divisor load and the start-edge rule cannot then be
+               checked at the cycle the rows state); every internal signal the checker finds useful (the checker
+               could then share the DUT's bugs, as a FIFO-flag-based level would).
+Reason:        The rows state behaviour at internal boundaries (a load in an IDLE cycle, a frame start at the
+               detecting tick); reading a named, small set keeps the expected values independent of the DUT's
+               storage, as D-037 does for the RX rows.
+Impact:        the verify cells of the rows for D-039 to D-065 (private verify record); the Gate 5 probe of the open
+               item on the strobes, now covering these signals; the Gate 3 design names each signal.
+Decided by:    me (2026-11-30, accepting the proposal with the verify drafts)
+Supersedes:    none; extends D-037, D-038 and D-056 to these rows and signals
+
+### D-067 — "script" joins the Verify methods of docs/spec.md (decision set C-11)
+Date:          2026-11-30
+Phase:         2
+Decision:      The Verify method of a requirement may also name script: a structural check run on the design by a
+               script (for example the clock of every flop), which counts with sim, assertion, formal and board as
+               a check that runs, so review still never stands alone. check_docs check 8 accepts it.
+Alternatives:  Keep the five methods and waive check 8 for a structural row such as REQ-NF-001 (a waiver for a row
+               whose check does run); write such a row as sim (wrong: nothing is simulated).
+Reason:        A structural requirement is checked by a script on the netlist, with its own planted failure; naming
+               that method keeps the column true and check 8 unwaived.
+Impact:        scripts/check_docs.py check 8 (methods and self-test); REQ-NF-001 (script, review); D-023's list of
+               methods.
+Decided by:    me (2026-11-30)
+Supersedes:    D-023 in part (the list of Verify methods)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
