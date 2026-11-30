@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+"""Generate and check the files made from the register map rdl/uart_regs.rdl (D-007, D-071).
+
+Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs/register_map.md
+        python3 scripts/rdl_gen.py --check    self-test, then refuse (exit 1) when
+          R1  a generated file differs from what the pinned PeakRDL makes of the map now (stale or edited by hand);
+          R2  a constant of the cycle model scripts/apb_slave_model.py (offsets, field masks, reset values)
+              differs from the map, so the model and the map cannot drift apart.
+The self-test plants one error of each kind (one changed character in a generated file; one model constant off
+by one bit) and must see each refused before the real check runs.
+"""
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from systemrdl import RDLCompiler
+from systemrdl.node import FieldNode, RegNode
+
+ROOT = Path(__file__).resolve().parent.parent
+RDL = ROOT / 'rdl/uart_regs.rdl'
+OUTS = {'c-header': ROOT / 'rdl/gen/uart_regs.h', 'markdown': ROOT / 'docs/register_map.md'}
+
+
+def generate(outdir):
+    """Run each PeakRDL exporter into outdir; returns {committed path: generated text}."""
+    res = {}
+    for cmd, dest in OUTS.items():
+        tmp = Path(outdir) / dest.name
+        subprocess.run(['peakrdl', cmd, str(RDL), '-o', str(tmp)], check=True, capture_output=True, text=True)
+        res[dest] = tmp.read_text()
+    return res
+
+
+def stale(gen, committed):
+    """R1: the committed files that differ from the generated text."""
+    return [f'R1 {p.relative_to(ROOT)}: differs from the map (run `make rdl`)'
+            for p, text in gen.items() if committed.get(p) != text]
+
+
+def rdl_map():
+    """{register: (offset, {field: (mask, reset)})} from the compiled map."""
+    rdlc = RDLCompiler()
+    rdlc.compile_file(str(RDL))
+    top = rdlc.elaborate().top
+    regs = {}
+    for reg in top.descendants(unroll=True):
+        if isinstance(reg, RegNode):
+            fields = {f.inst_name: (((1 << f.width) - 1) << f.lsb, f.get_property('reset') or 0)
+                      for f in reg.children() if isinstance(f, FieldNode)}
+            regs[reg.inst_name] = (reg.address_offset, fields)
+    return regs
+
+
+def model_constants():
+    """The model's view of the map, in the same shape as the facts rdl_map() gives (names as the map's)."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import apb_slave_model as m
+    return {
+        'offset': {n: getattr(m, n) for n in ('TXDATA', 'RXDATA', 'STATUS', 'CTRL', 'BAUDDIV', 'INT_EN', 'INT_STATUS')},
+        'mask': {('RXDATA', 'FE'): m.FE_BIT, ('RXDATA', 'PE'): m.PE_BIT,
+                 ('STATUS', 'TX_IDLE'): m.TX_IDLE, ('STATUS', 'BAUD_PEND'): m.BAUD_PEND,
+                 ('CTRL', 'TX_EN'): m.TX_EN, ('CTRL', 'RX_EN'): m.RX_EN, ('CTRL', 'PARITY_EN'): m.PAR_EN,
+                 ('CTRL', 'PARITY_ODD'): m.PAR_ODD, ('CTRL', 'STOP2'): m.STOP2, ('CTRL', 'LOOPBACK'): m.LOOPBACK,
+                 ('CTRL', 'RX_THR'): m.THR_MASK << m.THR_SHIFT, ('BAUDDIV', 'DIV'): m.BAUD_MASK,
+                 ('INT_STATUS', 'TX_OVF'): m.TX_OVF, ('INT_STATUS', 'RX_OVR'): m.RX_OVR, ('INT_STATUS', 'FE'): m.FE,
+                 ('INT_STATUS', 'PE'): m.PE, ('INT_STATUS', 'TX_DONE'): m.TX_DONE,
+                 ('INT_EN', 'TX_EMPTY'): m.EN_TXE, ('INT_EN', 'RX_THR'): m.EN_THR, ('INT_EN', 'RX_TIMEOUT'): m.EN_TMO,
+                 ('INT_EN', 'TX_OVF'): m.TX_OVF << m.EN_SHIFT, ('INT_EN', 'TX_DONE'): m.TX_DONE << m.EN_SHIFT},
+        'regmask': {'CTRL': m.CTRL_MASK, 'INT_EN': m.INTEN_MASK},
+        'sticky': m.STICKY,
+        'reset': {'CTRL': m.CTRL_RST, 'BAUDDIV': m.BAUD_RST, 'INT_EN': 0, 'INT_STATUS': 0},
+    }
+
+
+def drift(regs, mc):
+    """R2: every model constant that differs from the map."""
+    probs = []
+    for n, off in mc['offset'].items():
+        if regs.get(n, (None,))[0] != off:
+            probs.append(f'R2 offset of {n}: model 0x{off:X}, map {regs.get(n, ("none",))[0]}')
+    for (r, f), mask in mc['mask'].items():
+        got = regs[r][1].get(f, (None,))[0]
+        if got != mask:
+            probs.append(f'R2 {r}.{f} mask: model 0x{mask:X}, map {got if got is None else hex(got)}')
+    for r, mask in mc['regmask'].items():
+        got = sum(m for m, _ in regs[r][1].values())
+        if got != mask:
+            probs.append(f'R2 {r} stored bits: model 0x{mask:X}, map 0x{got:X}')
+    sticky = sum(mk for f, (mk, _) in regs['INT_STATUS'][1].items() if f not in ('TX_EMPTY', 'RX_THR', 'RX_TIMEOUT'))
+    if sticky != mc['sticky']:
+        probs.append(f'R2 INT_STATUS sticky bits: model 0x{mc["sticky"]:X}, map 0x{sticky:X}')
+    for r, rst in mc['reset'].items():
+        got = sum(v << ((mk & -mk).bit_length() - 1) for mk, v in regs[r][1].values()
+                  if r != 'INT_STATUS' or mk & sticky)           # INT_STATUS: the model stores the sticky bits only
+        if got != rst:
+            probs.append(f'R2 {r} reset: model 0x{rst:X}, map 0x{got:X}')
+    return probs
+
+
+def selftest(gen, regs, mc):
+    """Each planted error must be refused: returns the names of the plants that were not."""
+    import copy
+    missed = []
+    p = next(iter(gen))
+    bad = dict(gen)
+    bad[p] = gen[p].replace('0x', '0X', 1)
+    if not stale(gen, bad):
+        missed.append('R1 one changed character in a generated file')
+    bad_mc = copy.deepcopy(mc)
+    bad_mc['mask'][('INT_STATUS', 'TX_OVF')] <<= 1
+    if not drift(regs, bad_mc):
+        missed.append('R2 a model field mask off by one bit')
+    bad_mc = copy.deepcopy(mc)
+    bad_mc['reset']['BAUDDIV'] = 2
+    if not drift(regs, bad_mc):
+        missed.append('R2 a model reset value that differs from the map')
+    return missed
+
+
+def main():
+    if any(a != '--check' for a in sys.argv[1:]):
+        print(__doc__)
+        return 2
+    with tempfile.TemporaryDirectory() as d:
+        gen = generate(d)
+    if '--check' not in sys.argv:
+        for p, text in gen.items():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        print('rdl_gen: wrote ' + ', '.join(str(p.relative_to(ROOT)) for p in gen))
+        return 0
+    regs, mc = rdl_map(), model_constants()
+    missed = selftest(gen, regs, mc)
+    print(f'rdl_gen self-test: {3 - len(missed)} of 3 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
+    committed = {p: p.read_text() if p.exists() else None for p in gen}
+    probs = stale(gen, committed) + drift(regs, mc)
+    for p in probs:
+        print('  ' + p)
+    print(f'rdl_gen check: {"pass" if not probs else "FAIL"} ({len(regs)} registers, '
+          f'{sum(len(f) for _, f in regs.values())} fields; {len(gen)} generated files current; '
+          f'{len(mc["mask"]) + len(mc["offset"]) + len(mc["reset"]) + len(mc["regmask"]) + 1} model constants agree)')
+    return 1 if probs or missed else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

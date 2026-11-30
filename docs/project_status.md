@@ -6,7 +6,7 @@ Read at the start of every session; updated at the end of every session.
 Project:            APB UART
 Current phase/gate: 3 — Architecture (Gate 2 closed 2026-11-30; Gate 1 closed 2026-11-27)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
-Active milestone:   none — Gate 3 deliverable: the architecture, opening with the SystemRDL map (D-007)
+Active milestone:   none — Gate 3 deliverable: the architecture; the register map is done (D-071, rdl/uart_regs.rdl)
 Last updated:       2026-11-30
 ```
 
@@ -131,7 +131,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-070).
+See `docs/decisions.md` (D-001 to D-071).
 
 ## Open decisions (mine to make)
 
@@ -225,7 +225,11 @@ See `docs/decisions.md` (D-001 to D-070).
 
 ## Next step
 
-Gate 3 (DESIGN). Gate 2 closed 2026-11-30: `docs/spec.md` (54 rows, D-025 to D-070), its second read done (0 ERROR,
-8 WARN, 7 NOTE, all fixed or logged). Next: open Gate 3 with the SystemRDL map (closes OI-06 and OI-08, generates the
-header and docs, D-007), then one decision set: FIFO storage, receiver and RX re-arm (against REQ-TIM-004), the register
-map, v1.0 clocking (OI-11, OI-16); the toolchain rebuild and a Tier 2 openXC7 probe in the background.
+Gate 3 (DESIGN). The register map is decided and built (2026-11-30): D-071 (decision set M-1, closes OI-06 and OI-08),
+`rdl/uart_regs.rdl`, generated `rdl/gen/uart_regs.h` and `docs/register_map.md` (`make rdl`); `scripts/rdl_gen.py --check`
+in `make check-docs` refuses a stale generated file or a cycle-model constant that differs from the map (self-test 3 of
+3); the model follows the map (68 of 68 plants caught). Waiting on the owner: the second read of this change; the new
+rows D-071 needs (the STATUS read value: the FIFO flags and TX_IDLE; the INT_STATUS live bits; REQ-RST-001 widened to
+BAUDDIV 54, INT_STATUS 0 and STATUS; RXDATA[31:10] and unnamed bits read 0), as one verify batch. Then one decision
+set: FIFO storage (OI-14's budget), the receiver and RX re-arm (against REQ-TIM-004), v1.0 clocking (OI-11, OI-16).
+The toolchain rebuild runs (scripts/install_toolchain.sh); a Tier 2 openXC7 probe follows it.

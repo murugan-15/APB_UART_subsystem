@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+//
+// APB UART register map: the one source of every software-visible fact (D-007). The layout and reset values
+// are D-071 (decision set M-1, closes OI-06 and OI-08); the behaviour rules each desc names are the decisions
+// cited there. Generated from this file by `make rdl` (scripts/rdl_gen.py): rdl/gen/uart_regs.h and
+// docs/register_map.md; `make check-docs` refuses a stale generated file or a cycle-model constant
+// (scripts/apb_slave_model.py) that differs from this map. The register RTL is written by hand (D-007).
+//
+// Rules SystemRDL cannot state, which the checkers carry: an access to an offset with no register, a
+// write to STATUS, RXDATA or a read of TXDATA gets PSLVERR with no side effect and PRDATA 0 (D-027, D-030); a
+// BAUDDIV write whose DIV is 0 (D-044), a CTRL write whose RX_THR is 0 or above DEPTH (D-048), and before v1.0 a
+// CTRL write with LOOPBACK 1 (D-057) get PSLVERR and store nothing. Bits no field names read 0 and ignore
+// writes (D-071).
+
+addrmap uart_regs {
+    name = "APB UART";
+    desc = "Registers of the APB UART. 32-bit registers on a 4-byte stride; offsets as in the seed map (A-02).";
+    default regwidth = 32;
+    default accesswidth = 32;
+
+    reg {
+        name = "Transmit data";
+        desc = "A write pushes DATA into the TX FIFO; with the TX FIFO full the byte is dropped and INT_STATUS.TX_OVF is set (D-025, D-029). Write-only: a read gets PSLVERR (D-030).";
+        field { sw = w; hw = r; swmod; desc = "Byte to transmit."; } DATA[7:0];
+    } TXDATA @ 0x00;
+
+    reg {
+        name = "Receive data";
+        desc = "A read pops the head of the RX FIFO and returns it with its error bits; with the RX FIFO empty it returns 0 and pops nothing (D-026). Read-only: a write gets PSLVERR (D-027).";
+        field { sw = r; hw = w; swacc; desc = "Received byte."; } DATA[7:0];
+        field { sw = r; hw = w; desc = "Framing error of this byte: its first stop bit was sampled 0 (D-041, D-062)."; } FE[8:8];
+        field { sw = r; hw = w; desc = "Parity error of this byte (D-041)."; } PE[9:9];
+    } RXDATA @ 0x04;
+
+    reg {
+        name = "Status";
+        desc = "Live flags; read-only, a read has no side effect, a write gets PSLVERR (D-033, D-027).";
+        field { sw = r; hw = w; desc = "TX FIFO empty flag (level 0)."; } TX_EMPTY[0:0] = 1;
+        field { sw = r; hw = w; desc = "TX FIFO full flag (level DEPTH)."; } TX_FULL[1:1] = 0;
+        field { sw = r; hw = w; desc = "RX FIFO empty flag (level 0)."; } RX_EMPTY[2:2] = 1;
+        field { sw = r; hw = w; desc = "RX FIFO full flag (level DEPTH)."; } RX_FULL[3:3] = 0;
+        field { sw = r; hw = w; desc = "1 when the TX FIFO is empty and the transmitter state machine is in IDLE: all written bytes have left uart_tx (D-071)."; } TX_IDLE[4:4] = 1;
+        field { sw = r; hw = w; desc = "1 while a written BAUDDIV value waits for both state machines to be in IDLE (D-045, D-060)."; } BAUD_PEND[5:5] = 0;
+    } STATUS @ 0x08;
+
+    reg {
+        name = "Control";
+        desc = "Enables, frame format, RX threshold and loopback (D-050). A frame-format change applies from the next frame in each direction (D-065).";
+        field { sw = rw; hw = r; desc = "Transmitter enable. With 0, TXDATA writes still fill the TX FIFO and no new frame starts (D-050)."; } TX_EN[0:0] = 0;
+        field { sw = rw; hw = r; desc = "Receiver enable. With 0, no new frame is received; RXDATA reads still drain the RX FIFO (D-050)."; } RX_EN[1:1] = 0;
+        field { sw = rw; hw = r; desc = "Parity bit sent and checked."; } PARITY_EN[2:2] = 0;
+        field { sw = rw; hw = r; desc = "Odd parity when 1, even when 0; no effect while PARITY_EN is 0 (reset value D-071)."; } PARITY_ODD[3:3] = 0;
+        field { sw = rw; hw = r; desc = "Two stop bits sent when 1; the receiver checks the first only (D-062)."; } STOP2[4:4] = 0;
+        field { sw = rw; hw = r; desc = "Internal loopback (D-052). Before v1.0 it reads 0 and a write of 1 gets PSLVERR (D-057)."; } LOOPBACK[5:5] = 0;
+        field { sw = rw; hw = r; desc = "RX threshold, 1 to DEPTH; a write of 0 or above DEPTH gets PSLVERR and stores no field (D-048). 9 bits hold DEPTH 256 (D-040)."; } RX_THR[16:8] = 1;
+    } CTRL @ 0x0C;
+
+    reg {
+        name = "Baud divisor";
+        desc = "One 16x tick every DIV cycles. A written value takes effect when both state machines are in IDLE (D-045); a read returns the last written value (REQ-FUNC-005). A write of 0 gets PSLVERR and is not stored (D-044).";
+        field { sw = rw; hw = r; swmod; desc = "Divisor; reset 54 gives 115200 at PCLK 100 MHz (D-071, scripts/baud_tolerance.py)."; } DIV[15:0] = 54;
+    } BAUDDIV @ 0x10;
+
+    reg {
+        name = "Interrupt enable";
+        desc = "One enable per interrupt source, at the bit of that source in INT_STATUS (D-046, D-071); all 0 at reset (D-058).";
+        field { sw = rw; hw = r; desc = "Enable for TX FIFO empty."; } TX_EMPTY[0:0] = 0;
+        field { sw = rw; hw = r; desc = "Enable for RX level at or above RX_THR."; } RX_THR[1:1] = 0;
+        field { sw = rw; hw = r; desc = "Enable for the RX timeout."; } RX_TIMEOUT[2:2] = 0;
+        field { sw = rw; hw = r; desc = "Enable for TX_OVF."; } TX_OVF[3:3] = 0;
+        field { sw = rw; hw = r; desc = "Enable for RX_OVR."; } RX_OVR[4:4] = 0;
+        field { sw = rw; hw = r; desc = "Enable for the framing error event."; } FE[5:5] = 0;
+        field { sw = rw; hw = r; desc = "Enable for the parity error event."; } PE[6:6] = 0;
+        field { sw = rw; hw = r; desc = "Enable for TX_DONE."; } TX_DONE[7:7] = 0;
+    } INT_EN @ 0x14;
+
+    reg {
+        name = "Interrupt status";
+        desc = "Bits [2:0] read the live sources and ignore writes; bits [7:3] are sticky events, cleared by a write of 1 (D-043); a set by a source other than the APB in the cycle of the clear wins (D-042, D-049). A read has no side effect. irq is the OR of every bit with its INT_EN bit (D-046).";
+        field { sw = r; hw = w; desc = "Live: the TX FIFO empty flag."; } TX_EMPTY[0:0] = 1;
+        field { sw = r; hw = w; desc = "Live: RX level at or above CTRL.RX_THR (D-048)."; } RX_THR[1:1] = 0;
+        field { sw = r; hw = w; desc = "Live: the RX timeout condition (D-047, D-061)."; } RX_TIMEOUT[2:2] = 0;
+        field { sw = rw; hw = w; woclr; hwset; desc = "A TXDATA write met a full TX FIFO (D-019, D-025)."; } TX_OVF[3:3] = 0;
+        field { sw = rw; hw = w; woclr; hwset; desc = "A received byte was dropped by an overrun (D-039, D-063)."; } RX_OVR[4:4] = 0;
+        field { sw = rw; hw = w; woclr; hwset; desc = "A byte with a framing error was stored (D-041)."; } FE[5:5] = 0;
+        field { sw = rw; hw = w; woclr; hwset; desc = "A byte with a parity error was stored (D-041)."; } PE[6:6] = 0;
+        field { sw = rw; hw = w; woclr; hwset; desc = "The last stop bit was sent with the TX FIFO empty (D-020)."; } TX_DONE[7:7] = 0;
+    } INT_STATUS @ 0x18;
+};
