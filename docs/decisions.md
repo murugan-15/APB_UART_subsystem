@@ -942,6 +942,65 @@ Impact:        docs/spec.md loopback row; the board test (D-008); scripts/apb_sl
 Decided by:    me (2026-11-30)
 Supersedes:    none
 
+### D-053 — The simulation testbench instantiates the formal/ checkers, so every ASSUME also runs as an assert in simulation (amends D-034's instantiation)
+Date:          2026-11-30
+Phase:         2
+Decision:      Each checker module under formal/ (D-034) is instantiated by the formal wrapper under FORMAL
+               and also by the simulation testbench top under a simulation define; there its ASSUMEs expand to
+               asserts (conventions rule 11). A probe at Gate 5 entry shows the instance compiling on Verilator
+               and an ASSUME firing on illegal stimulus before anything relies on it.
+Alternatives:  A hand-written simulation assertion in assertions/ for each ASSUME (no probe, but two copies of
+               every environment constraint that can drift apart).
+Reason:        One source for each property; a constraint that formal assumes is checked on the testbench that
+               drives the same inputs, so the two flows cannot contradict each other (rule 11's purpose).
+Impact:        conventions rules 10 and 11 and section 5; the open item on where the formal checker is instantiated; a
+               probe before Gate 5.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-054 — The v1.0 structure is designed at Gate 3 and built in a second pass through Phases 5 to 8 after v0.5
+Date:          2026-11-30
+Phase:         2
+Decision:      Gate 3 designs the single-clock structure and the v1.0 structure together (D-051, D-052), with
+               one FIFO interface and synchronous and asynchronous variants. Phases 5 to 8 build and verify the
+               single-clock design for v0.1 and v0.5. The v1.0 blocks (the asynchronous FIFOs, the per-domain
+               reset synchronizers, the register crossings and the loopback mux) then pass through Phases 5 to
+               8 a second time, with formal and the CDC review, before Phase 10.
+Alternatives:  Build the two-clock design from the start behind a parameter, v0.1 and v0.5 set to one clock
+               (one pass, but the first RTL carries the CDC complexity before anything is verified).
+Reason:        v0.1 and v0.5 are verified on the simpler design first; the v1.0 changes are confined to blocks
+               behind one interface, so the second pass re-verifies only what changed.
+Impact:        PLANS.md section 3 and the phase list; the sprint plan; Gate 3's architecture deliverable.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-055 — Before the v0.5 cut, CI on every push runs lint, the regression and the formal jobs
+Date:          2026-11-30
+Phase:         2
+Decision:      Before v0.5 is cut, a CI workflow runs on every push the three lint readers (conventions rule
+               16), the regression and the formal jobs on the pinned toolchain; the GHCR image, Codespaces and the
+               rest of D-010 stay at Gate 9.
+Alternatives:  v0.5 with the light CI of D-015 only and its RTL results from local runs with stamped reports.
+Reason:        v0.5 is the first release whose RTL claims rest on CI; pulling these jobs forward makes them
+               evidence anyone can rerun (D-010's aim) without waiting for the image.
+Impact:        PLANS.md section 3 and the Phase 8 exit; conventions section 8; Gate 9 scope.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-056 — D-037's method also covers REQ-IF-006 and REQ-ERR-003
+Date:          2026-11-30
+Phase:         2
+Decision:      The checkers of REQ-IF-006 (one pop per read) and REQ-ERR-003 (an empty read leaves the RX
+               FIFO) also take each receiver push from the push strobe and each pop from a completing RXDATA
+               read at the pins, never from the RX FIFO's state or flags, as D-037 decides for its rows.
+Alternatives:  Leave those two rows to checks on the FIFO's own state (a FIFO or flag bug could then hide in
+               the checker, the failure D-037 exists to prevent).
+Reason:        The empty-read-with-push corner of REQ-ERR-003 and the pop count of REQ-IF-006 need the push
+               cycle exactly, as D-037's rows do.
+Impact:        verify record cells of REQ-IF-006 and REQ-ERR-003 (private notes).
+Decided by:    me (2026-11-30), by agreeing the cell of REQ-IF-006 and approving the cell of REQ-ERR-003
+Supersedes:    D-037 in part (its list of rows)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
@@ -955,3 +1014,7 @@ changes (see the note at the top).
 | D-029, D-030 | Decided by | me (no preference given 2026-11-28; ...) | confirmed explicitly by the owner on 2026-11-30 (AGENTS.md §1: protocol and error behaviour are the owner's call) | 2026-11-28 audit, D-4 |
 | D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is the row on PSLVERR low for a legal transfer) | 2026-11-28 audit, D-2 |
 | D-037 | Impact | the probe of the open item on D-034 below | the probe of the open item in project_status.md (how the testbench reads the receiver's push strobe and byte on Verilator), a separate item from the formal checker of D-034 | 2026-11-30 re-read of the verify rows 1-5 fix, finding 4 |
+| D-040 | Alternatives | a depth of 2 or 3 makes coverage bins coincide | a depth of 2 makes the bin 1 to DEPTH-2 empty (with 3 the four bins stay distinct) | 2026-11-30 Gate 2 exit check, records R-01 |
+| D-051 | Impact | the port list at v1.0; Gate 3 CDC design (O-12); ... | adds: every rule written for one clock that compares a PCLK event with a transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL and the INT_STATUS sets) gets its v1.0 rule from the open item on clock-domain crossings (owner, Gate 3) | 2026-11-30 Gate 2 exit check, records R-02 |
+| D-042 | Supersedes | none | none; its scope is extended to every non-APB set by D-049 | 2026-11-30 Gate 2 exit check, records R-09 |
+| D-035 | Alternatives | and the open flow's macOS support is community-maintained, | to be read without that clause: a fact about a real tool that cites no reference (AGENTS.md section 11); the owner's lack of an x86 machine is the reason | 2026-11-30 Gate 2 exit check, records R-10 |

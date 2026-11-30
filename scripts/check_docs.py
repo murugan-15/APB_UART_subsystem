@@ -28,6 +28,8 @@ Checks (each prints one line per problem; exit 1 if any):
      Assumptions (A-NN, with the impact if wrong), Non-goals (NG-NN, with a basis), Unsupported behaviour
      (UB-NN, with what happens) and Open items (OI-NN, naming who decides and a gate from 2 to 12); an empty
      section says "None.". Before spec.md exists the self-test runs the check on a built-in fixture.
+  9. every unchecked item of project_status.md "Open decisions" names who decides (owner) and when (a gate 2 to 12,
+     or "after v1.0"), as AGENTS.md section 12 asks of open questions (Gate 2 exit check, rules R-22).
 Not checked (read these by eye): a second, stale quote beside a correct one; whether a cited probe
 tests the claim that cites it; tool versions in section 1.1; numbers a probe asserts (38 of 40).
 
@@ -134,6 +136,12 @@ def check(t):
             probs.append(f'6 conventions.md: says svlint has {n} rules; .svlint.toml switches on {n_sv}')
     if t['spec'] is not None:
         probs += check_spec(t, ids)
+    sec = t['st'].split('## Open decisions', 1)[-1].split('\n## ', 1)[0]
+    for item in re.findall(r'^- \[ \] (.+(?:\n {6}.+)*)', sec, re.M):
+        txt = ' '.join(item.split())
+        gate = re.search(r'\bGate ([2-9]|1[0-2])\b|after v1\.0', txt)
+        if 'owner' not in txt or not gate:
+            probs.append(f'9 project_status.md: open item without {"owner" if "owner" not in txt else "a gate"}: {txt[:70]}')
     return probs, (len(ids), len(t['probes']), len(rules), base)
 
 
@@ -309,6 +317,8 @@ def mutations(t):
     base = re.search(r'\d+ PASS / \d+ FAIL', t['conv']).group()
     return [
         ('a decision without its Reason', 'dec', 'Reason:', 'Because:', '1'),
+        ('an open item that names no decider', 'st', '- [ ] Soft CPU running the C driver on the board — owner,', '- [ ] Soft CPU running the C driver on the board —', '9'),
+        ('an open item that names no gate', 'st', '; its scope: owner, Gate 3, with the', '; its scope: owner, with the', '9'),
         ('a decision that does not exist', 'st', last, 'D-999', '2'),
         ('a probe that does not exist', 'readme', 'p01_sv_basics', 'p99_nothing', '2'),
         ('a probe left out of the baseline', 'exp', 'p02_interfaces', 'pXX_interfaces', '3'),

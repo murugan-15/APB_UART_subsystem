@@ -7,7 +7,7 @@ the section); the others are checked by review until a check is added. If the ba
 may no longer hold. Re-read the affected section before running `make probe-accept`.
 
 Decided once, reused across projects. A project may override an item only by recording the
-reason in `docs/decisions.md`. Items marked **PROPOSED** are awaiting approval.
+reason in `docs/decisions.md`.
 
 ## 1. Toolchain
 
@@ -74,8 +74,8 @@ Host: Apple Silicon Mac, macOS 26.6.1, Homebrew 6.0.22.
 | Board-level capture | `sigrok-cli` | — | UART line capture + protocol decode during bring-up |
 | Target hardware | Digilent Basys 3 (Artix-7 XC7A35T) | — | see §6 |
 
-Scripts must activate `~/fpga-env` themselves when they call `sby`, `apio`, or other tools
-installed there, and must fail with a clear message if the environment is missing.
+On that host, scripts activated `~/fpga-env` themselves when they called `sby`, `apio` or other tools installed
+there. Historical: on the cloud host the tools are in `/opt/eda` (§1.1), and no current flow uses Apio (§6, D-035).
 
 ---
 
@@ -173,11 +173,15 @@ Other tools (D-013):
    `f_past_valid` guard on every check that reads history or state that
    isn't reset yet. (p10, p11, p13)
 10. **Formal checkers are instantiated explicitly under `` `ifdef FORMAL``,
-    never via `bind`.** Yosys drops `bind` without a warning. They live only
-    in `formal/`, never in an `rtl/` file (D-034). (p12)
+    never via `bind`.** Yosys drops `bind` without a warning. Their
+    properties live only in `formal/`, never in an `rtl/` file (D-034); the
+    simulation testbench top instantiates the same checkers under a
+    simulation define (D-053). Whether an instance may sit in an `rtl/` file
+    is the open item on where the formal checker is instantiated. (p12)
 11. **Input requirements use `` `ASSUME``**: assume in formal, assert in sim.
-    Every assumption must be matched by an assertion where the input is
-    driven. (p13)
+    The simulation half runs because the testbench instantiates the checker
+    (rule 10, D-053; shown by a probe before Gate 5). Every assumption must be
+    matched by an assertion where the input is driven. (p13)
 12. **Every property set has a must-fail twin** (or a cover) proving it is
     not vacuous. (p07, p09, p10, p12)
 13. **Report BMC results as "no failure up to depth N".** Only a passing
@@ -276,7 +280,8 @@ results. The table below keeps the Mac suite's own probe numbers.
   FPGA memory initialization, documented), no `$display` in synthesizable paths.
 
 **Naming**
-- `clk` / `clk_<domain>`; active-low signals end in `_n` (`rst_n`).
+- `clk` / `clk_<domain>`; active-low signals end in `_n` (`rst_n`). The names of the APB clock and the v1.0 UART
+  clock (D-051) are fixed at Gate 3 (spec open item OI-07).
 - Registers: `<name>_q`; next-state combinational value: `<name>_d`.
 - Parameters `UPPER_CASE`; derived constants as `localparam`.
 - Port direction is visible from the port list (ANSI style); no `i_`/`o_` prefixes required.
@@ -287,7 +292,7 @@ results. The table below keeps the Mac suite's own probe numbers.
 - `always_comb` for combinational logic with blocking assignments; assign defaults at the top
   of every `always_comb` to prevent latches.
 - Explicit widths on all literals where width matters; no implicit truncation/extension.
-- Derived widths via `$clog2`, guarded for edge cases (e.g. `DEPTH = 1`).
+- Derived widths via `$clog2`, guarded for edge cases (a width of 1, a value at the end of a legal range).
 
 **FSMs**
 - `typedef enum logic [N-1:0] { ... } state_t;` with explicit encoding where it matters.
@@ -317,13 +322,17 @@ This applies to every project unless overridden by a later entry in `docs/decisi
 
 Goal: a small set of high-quality properties that never clash between simulation and formal.
 
-- **Formal properties** live only in checker modules under `formal/` (D-034), instantiated under `` `ifdef FORMAL ``,
+- **Formal properties** live only in checker modules under `formal/` (D-034), instantiated under `` `ifdef FORMAL ``
+  by the formal wrapper and under a simulation define by the simulation testbench top (D-053),
   written in the subset that open-source Yosys accepts: immediate `assert`/`assume`/`cover`
   inside clocked `always` blocks, using `$past` with an `f_past_valid` guard. Treat
   concurrent SVA as unsupported in formal unless a probe proves otherwise.
 - **Environment constraints** use an `ASSUME` macro that expands to `assume` under `FORMAL`
-  and to `assert` in simulation. This way the same property is a constraint when proving the
-  DUT and a check on the testbench when simulating — they cannot contradict each other.
+  and to `assert` in simulation. Because the testbench instantiates the same checker (D-053), the same
+  property is a constraint when proving the DUT and a check on the testbench when simulating, so the two
+  flows cannot contradict each other.
+- **Lint of the checkers:** Verilator `--lint-only -Wall` and slang also read the `formal/` checker modules;
+  svlint's rule file is for `rtl/` (rule 16).
 - **Simulation-only temporal checks** (richer SVA) live in `assertions/`, attached via `bind`
   or a checker instance, and only if the probe in §2 passes.
 - Each property has an ID tying it to a requirement (`// REQ-IF-001`; the ID form is D-023's).
@@ -346,7 +355,9 @@ Rules:
 - RTL in `rtl/` is vendor-neutral: no Xilinx primitives or vendor attributes. Board-specific
   logic lives in `rtl/board/` (board top, clock/reset input buffering, LED/switch glue).
 - One constraint file, `constraints/basys3.xdc`, holds pin LOC/IOSTANDARD and the 100 MHz
-  `create_clock`. Vivado uses all of it; the open flow uses the pin constraints. If a flow
+  `create_clock`. The v1.0 UART clock (D-051) needs a source (a clocking primitive in `rtl/board/` or a pin)
+  and its asynchronous-clock and Gray-pointer path constraints; both are designed at Gate 3 and added here
+  before Gate 10. Vivado uses all of it; the open flow uses the pin constraints. If a flow
   needs a different format, generate it from the XDC with a script rather than maintaining
   two files.
 - Every reported timing or resource number names the tier and tool version it came from.
@@ -399,6 +410,7 @@ Since 2026-11-15 a light workflow (`.github/workflows/checks.yml`, D-015) runs o
 pull request: `make check-docs`, `make license`, `shellcheck` and `ruff` on the scripts. It needs
 no EDA tool.
 
-From Gate 9 (D-010) a second workflow runs on the pinned image and also runs `make probe`, lint,
+Before the v0.5 cut (D-055) a workflow on every push runs the three lint readers, the regression and the formal
+jobs on the pinned toolchain. From Gate 9 (D-010) the full workflow runs on the pinned image and also runs `make probe`, lint,
 the regression and formal; a tool version that differs from §1.1 fails the job, and a planted
 failing test must turn it red before it is trusted.
