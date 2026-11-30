@@ -1208,6 +1208,35 @@ Impact:        docs/spec.md REQ-NF-003 (Stage, Basis, cell).
 Decided by:    me (2026-11-30)
 Supersedes:    D-069 in part (from v0.5)
 
+### D-071 — Register map: bit layout and reset values (decision set M-1; closes OI-06 and OI-08)
+Date:          2026-11-30
+Phase:         3
+Decision:      The map in rdl/uart_regs.rdl, offsets as the seed map. RXDATA: [7:0] the byte, [8] its framing error,
+               [9] its parity error. STATUS: [0] TX FIFO empty flag, [1] TX FIFO full flag, [2] RX FIFO empty flag,
+               [3] RX FIFO full flag, [4] TX_IDLE (the TX FIFO empty flag and the transmitter state machine in its
+               IDLE state, both), [5] BAUD_PEND. CTRL: [0] TX_EN, [1] RX_EN, [2] PARITY_EN, [3] PARITY_ODD, [4] STOP2,
+               [5] LOOPBACK, [16:8] RX_THR (9 bits at every DEPTH). BAUDDIV: [15:0] the divisor, reset 54. INT_EN and
+               INT_STATUS share positions: [0] TX FIFO empty, [1] RX level at or above RX_THR, [2] RX timeout (live,
+               read-only in INT_STATUS, a write of 1 to them does nothing), [3] TX_OVF, [4] RX_OVR, [5] framing error,
+               [6] parity error, [7] TX_DONE (sticky, W1C). Bits no field names read 0 and ignore writes (no PSLVERR).
+               Reset: PARITY_ODD 0, INT_STATUS sticky bits 0, the FIFOs empty, so STATUS reads TX empty, RX empty
+               and TX_IDLE 1 and the other bits 0.
+Alternatives:  RXDATA error bits at [31:30]; RX_THR as wide as DEPTH needs (5 bits at DEPTH 16); BAUDDIV of 10
+               bits (slowest rate 6110 at 100 MHz) or 12 bits; INT_STATUS holding only the five sticky bits, the live
+               conditions read from STATUS; FIFO levels in STATUS; PSLVERR on a write of 1 to an unnamed bit.
+Reason:        FE and PE at [8] and [9] follow the PL011 data register [R3 §3.3.1, Table 3-2]. A fixed RX_THR field
+               keeps one layout for software at any DEPTH, and values above DEPTH already get PSLVERR (D-048). 16
+               divisor bits reach 95 baud at 100 MHz and leave room for the v1.0 UART clock (OI-16); 54 gives 115200
+               at 100 MHz (scripts/baud_tolerance.py). Shared INT_EN and INT_STATUS positions let software find the
+               cause of irq in one read. No requirement asks for FIFO levels. PSLVERR stays limited to the rules
+               decided (D-027, D-044, D-048, D-057).
+Impact:        rdl/uart_regs.rdl, rdl/gen/uart_regs.h, docs/register_map.md (make rdl, scripts/rdl_gen.py);
+               scripts/apb_slave_model.py constants (checked against the map by rdl_gen.py R2); docs/spec.md OI-06
+               and OI-08 closed, every "OI-06"/"OI-08" reference swept; new rows needed for the STATUS read value
+               (TX_IDLE and the FIFO flags) and the INT_STATUS live bits (owner, verify batch).
+Decided by:    me (2026-11-30, "I accept M-1")
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

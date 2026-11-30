@@ -4,7 +4,7 @@ SHELL := /bin/bash
 EDA   ?= /opt/eda
 export PATH := $(EDA)/bin:$(PATH)
 
-.PHONY: help toolchain probe probe-accept probe-mac license check-docs clean
+.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl clean
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
@@ -13,6 +13,7 @@ help:
 	@echo "make probe-mac     run the original Mac M0 suite (tb/probes/mac_suite)"
 	@echo "make license       check SPDX license headers on every file (reuse lint)"
 	@echo "make check-docs    the project documents agree with each other and with the repository"
+	@echo "make rdl           generate the C header and register docs from rdl/uart_regs.rdl"
 	@echo "make clean         remove build/"
 
 toolchain:
@@ -39,6 +40,11 @@ check-docs:
 	python3 scripts/check_docs.py --selftest
 	python3 scripts/check_docs.py
 	python3 scripts/baud_tolerance.py --docs
+	python3 scripts/rdl_gen.py --check
+
+# Generated files from the register map (D-007, D-071); check-docs refuses a stale one.
+rdl:
+	python3 scripts/rdl_gen.py
 
 clean:
 	rm -rf build

@@ -383,7 +383,7 @@ save the decoded log under `build/reports/bringup/`. That is hard evidence for t
 | `make sim TEST=<name> SEED=<n>` | One test, one seed, waveform dump | exits nonzero on failure | planned |
 | `make regression` | All tests × seeds × configs; summary table | `build/reports/regression.txt` | planned |
 | `make lint` | The three readers of rule 16 on all RTL: `verilator --lint-only -Wall`, slang (`scripts/slang_check.py`) and svlint with `.svlint.toml` | warnings listed, not hidden | planned |
-| `make rdl` | Generates the C header and register documentation from the SystemRDL source (D-007); CI checks the generated files are current | exits nonzero on a stale file | planned |
+| `make rdl` | Generates `rdl/gen/uart_regs.h` and `docs/register_map.md` from `rdl/uart_regs.rdl` (D-007, D-071); `make check-docs` (and so CI) runs `scripts/rdl_gen.py --check`, which refuses a stale generated file or a cycle-model constant that differs from the map | exits nonzero on a stale file or a drifted constant | yes |
 | `make ci` | Runs every check CI runs, locally or in a Codespace (D-010) | exits nonzero on any failure | planned |
 | `make formal` | All `.sby` jobs | per-job pass/fail + depth | planned |
 | `make synth` | Tier 1: Yosys `synth_xilinx` resource report | `build/reports/synth.txt` | planned |

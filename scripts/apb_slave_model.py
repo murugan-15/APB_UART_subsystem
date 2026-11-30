@@ -33,8 +33,9 @@ positions and reset values, so a wrong constant would pass both):
            strobes and the pins, never from the slave's FIFOs; the expected received frames come from the
            stimulus (the uart_rx driver's frames, or the transmitter's in loopback).
 
-Model conventions (Gate 3 fixes each; OI-06 and the Gate 3 receiver): field and bit positions below; a CTRL,
-INT_EN or BAUDDIV write stores PWDATA masked to its fields; BAUDDIV resets to 2; the transmitter starts a frame in
+Model conventions (Gate 3 fixes each; the Gate 3 receiver): field and bit positions below are the register map
+of D-071 (rdl/uart_regs.rdl); a CTRL, INT_EN or BAUDDIV write stores PWDATA masked to its fields; BAUDDIV resets
+to 54 (D-071); the transmitter starts a frame in
 the cycle it pops; the receiver samples at tick 8 of each bit after the tick that saw the start edge, pushes at the
 first stop bit's sample and has no false-start rejection; a load of BAUDDIV restarts the tick counter (the tick
 interval across a load is not checked). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
@@ -61,17 +62,17 @@ DEPTH = 4
 WINDOW = 0x1000
 TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS = 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18
 REGS = (TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS)
-TX_OVF, RX_OVR, FE, PE, TX_DONE = 1, 2, 4, 8, 16          # INT_STATUS bits (positions: model choice, OI-06)
-STICKY = 0x1F
-EN_TXE, EN_THR, EN_TMO, EN_SHIFT = 1, 2, 4, 3             # INT_EN: three live sources, then INT_STATUS bit k at 3 + k
+TX_OVF, RX_OVR, FE, PE, TX_DONE = 8, 16, 32, 64, 128     # INT_STATUS sticky W1C bits [7:3] (D-071)
+STICKY = 0xF8
+EN_TXE, EN_THR, EN_TMO, EN_SHIFT = 1, 2, 4, 0             # INT_EN and INT_STATUS: live sources [2:0], events [7:3]
 INTEN_MASK = 0xFF
 TX_EN, RX_EN, PAR_EN, PAR_ODD, STOP2, LOOPBACK = 1, 2, 4, 8, 16, 32   # CTRL fields
 FMT = PAR_EN | PAR_ODD | STOP2
 THR_SHIFT, THR_MASK = 8, 0x1FF                            # RX_THR: 9 bits hold 1 to 256 (D-040, D-048)
 CTRL_MASK = 0x3F | THR_MASK << THR_SHIFT
 CTRL_RST = 1 << THR_SHIFT                                 # D-050: all off, 8N1, RX_THR 1, LOOPBACK 0
-BAUD_MASK, BAUD_RST = 0xFFFF, 2
-BAUD_PEND = 1 << 4                                        # STATUS bit
+BAUD_MASK, BAUD_RST = 0xFFFF, 54                          # D-071: 115200 at PCLK 100 MHz
+TX_IDLE, BAUD_PEND = 1 << 4, 1 << 5                       # STATUS bits (D-071); [3:0] the FIFO flags
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
 
 ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 17))
@@ -297,12 +298,14 @@ class Slave:
                     prdata = self.last_pop
             elif off == STATUS:
                 prdata = (len(self.tx) == 0) | (tx_full << 1) | (rx_empty << 2) | ((self.rx_level() == DEPTH) << 3) \
-                    | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
+                    | (TX_IDLE if not self.tx and txf is None else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
                 pop_rx = p == 'status_pop' and not rx_empty
             elif off == BAUDDIV:
                 prdata = self.active if p == 'read_active' else self.regs[BAUDDIV]
             else:
                 prdata = self.regs.get(off, 0)
+                if off == INT_STATUS:                       # the live sources read at [2:0], read-only (D-071)
+                    prdata |= sum(1 << i for i, src in enumerate(live) if src)
                 if off == INT_STATUS and p == 'read_clears':
                     clear = STICKY
         setup = psel and not penable
@@ -478,7 +481,7 @@ class Checker:
         en, thr = r0[INT_EN], ctrl0 >> THR_SHIFT & THR_MASK
         limit = 64 * (10 + (1 if ctrl0 & PAR_EN else 0) + (1 if ctrl0 & STOP2 else 0))
         tmo = bool(q0) and self.ticks >= limit
-        srcs = [not qt0, len(q0) >= thr, tmo] + [bool(r0[INT_STATUS] >> k & 1) for k in range(5)]
+        srcs = [not qt0, len(q0) >= thr, tmo] + [bool(r0[INT_STATUS] >> k & 1) for k in range(3, 8)]
         act = [i for i, s in enumerate(srcs) if s and en >> (i if i < 3 else i) & 1]
         exp_irq = bool(act)
         if out['irq'] != exp_irq:
@@ -631,8 +634,10 @@ class Checker:
                 elif paddr == INT_STATUS:
                     if r0[INT_STATUS] and 'INT_STATUS read with a bit set' in self.cov:
                         self.bump('INT_STATUS read with a bit set', 1)
-                    if prdata != r0[INT_STATUS]:
-                        self.fail('REQ-FUNC-001', f'INT_STATUS read 0x{prdata:X}, holds 0x{r0[INT_STATUS]:X}')
+                    exp_rd = r0[INT_STATUS] | sum(1 << i for i in range(3) if srcs[i])   # live [2:0] (D-071)
+                    if prdata != exp_rd:                    # a live bit is the source's row, a sticky bit the W1C row
+                        self.fail('REQ-FUNC-007' if (prdata ^ exp_rd) & 7 else 'REQ-FUNC-001',
+                                  f'INT_STATUS read 0x{prdata:X}, expected 0x{exp_rd:X}')
                 elif paddr == BAUDDIV:
                     if before['pend'] and r0[BAUDDIV] != a0:
                         self.bump('BAUDDIV read while pending', line)
