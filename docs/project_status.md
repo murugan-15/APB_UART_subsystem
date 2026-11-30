@@ -131,7 +131,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-067).
+See `docs/decisions.md` (D-001 to D-069).
 
 ## Open decisions (mine to make)
 
