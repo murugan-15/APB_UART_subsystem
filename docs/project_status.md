@@ -130,7 +130,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-036).
+See `docs/decisions.md` (D-001 to D-037).
 
 ## Open decisions (mine to make)
 
@@ -180,6 +180,7 @@ See `docs/decisions.md` (D-001 to D-036).
 - [x] Formal properties only in checker modules under formal/ — D-034, 2026-11-30
 - [x] Where each FPGA tier runs (supersedes D-002 in part) — D-035, 2026-11-30
 - [x] Receiver push kept when a read pops a full RX FIFO (read before write) — D-036, 2026-11-30
+- [x] RX checks observe the receiver's push strobe at the receiver-to-FIFO boundary — D-037, 2026-11-30
 - [ ] Where the formal checker of D-034 is instantiated (a wrapper under formal/ reading the DUT's ports, or a bind-free
       instance in the RTL under `ifdef FORMAL`) and how it reaches internal state; a probe before Gate 8 (found by the
       read of the audit fixes, F-06)

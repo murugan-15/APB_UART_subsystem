@@ -113,6 +113,7 @@ Gate 3 choice (O-15).
 | D-032 | A transfer changes state only in the cycle that completes it | no rule beyond one entry per transfer | Gate 2 |
 | D-033 | STATUS is read-only (live levels); every latched event is in INT_STATUS | W1C error bits in STATUS | Gate 2 |
 | D-036 | A receiver push in the cycle a read pops a full RX FIFO is kept; the read returns the old entry (read before write) | drop it, as D-029 does on the TX side | Gate 2 |
+| D-037 | The RX checks take each receiver push from the receiver's push strobe at the receiver-to-FIFO boundary, never from FIFO state | derive it from the uart_rx pin with a push latency fixed at Gate 3 | Gate 2 |
 
 ### 4.2 Choices about the project and its evidence
 

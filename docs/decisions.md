@@ -697,6 +697,27 @@ Impact:        docs/spec.md REQ-FUNC-002 and REQ-IF-005; the RX overrun rows (se
 Decided by:    me (2026-11-30)
 Supersedes:    none
 
+### D-037 — The RX checks observe the receiver's push at the receiver-to-FIFO boundary (second read of the verify record, finding 9)
+Date:          2026-11-30
+Phase:         2
+Decision:      The checkers of the RX rows (REQ-IF-003 to REQ-IF-005, REQ-FUNC-002) take each receiver push,
+               its cycle and its byte, from the receiver's push strobe and byte at the receiver-to-FIFO
+               boundary, and each pop from a completing RXDATA read at the pins; the model RX level and the
+               expected queue are built from those two alone, never from the RX FIFO's state or flags. The
+               line monitor on uart_rx gives the byte each frame carries, and the scoreboard compares it with
+               the byte at the push strobe.
+Alternatives:  Derive the push from the uart_rx pin with a push latency fixed at Gate 3 (black-box, but the
+               RX rows could not be closed before that timing choice, and a latency off by one cycle fails a
+               correct design or silences the check at the empty-read-with-push corner).
+Reason:        The pin shows a frame, not the cycle in which its byte enters the FIFO; the same-cycle corners
+               of D-026 and D-036 need that cycle exactly. The push strobe is the receiver's output, not FIFO
+               state, so a FIFO or flag bug still cannot hide in the checker.
+Impact:        verify record cells of REQ-IF-003 to REQ-IF-005 (private notes); scripts/apb_slave_model.py
+               (the checker's own RX queue, plant rx_store_corrupt); the receiver's interface at Gate 3; how the
+               testbench reaches an internal signal pair (the probe of the open item on D-034 below).
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
