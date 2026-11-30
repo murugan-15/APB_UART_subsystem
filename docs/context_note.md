@@ -111,6 +111,7 @@ Gate 3 choice (O-15).
 | D-030 | A read of the write-only TXDATA gets PSLVERR, PRDATA 0 and no side effect | PRDATA 0 with no error | Gate 2 |
 | D-031 | PSLVERR is low in every cycle that is not the last cycle of a transfer | any value outside the last cycle | Gate 2 |
 | D-032 | A transfer changes state only in the cycle that completes it | no rule beyond one entry per transfer | Gate 2 |
+| D-033 | STATUS is read-only (live levels); every latched event is in INT_STATUS | W1C error bits in STATUS | Gate 2 |
 
 ### 4.2 Choices about the project and its evidence
 
@@ -132,6 +133,8 @@ Gate 3 choice (O-15).
 | D-022 | Gate 1 closed on measured error rates; the study guide frozen | sample until a 0-error draw |
 | D-023 | Layout of docs/spec.md, enforced by check 8 | ID, Requirement, Basis and Verify only |
 | D-024 | One executable model and a second reader per behaviour claim at Gates 2-3; all releases by 2026-12-12 | two independent models per claim |
+| D-034 | Formal properties only in checker modules under formal/ | properties inside RTL files under `ifdef FORMAL |
+| D-035 | Where each FPGA tier runs: bitstream on the cloud host, board programmed from the Mac, Vivado first tried on the cloud host (supersedes D-002 in part) | Tier 2 on the Mac |
 | D-021 | Every requirement names its basis; behaviour is established by evidence on the pinned tools | treat the study material as the reference design |
 | D-022 | Gate 1 closed on measured error rates; the study guide frozen, later changes errata or evidence links | draw samples until one reads 0 content errors |
 

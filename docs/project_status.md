@@ -130,7 +130,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-032).
+See `docs/decisions.md` (D-001 to D-035).
 
 ## Open decisions (mine to make)
 
@@ -176,6 +176,9 @@ See `docs/decisions.md` (D-001 to D-032).
 - [x] Read of the write-only TXDATA: PSLVERR, PRDATA 0, no side effect — D-030, 2026-11-28
 - [x] PSLVERR low outside the last cycle of a transfer — D-031, 2026-11-28
 - [x] APB side effects only in the cycle that completes the transfer — D-032, 2026-11-28
+- [x] STATUS read-only; events in INT_STATUS — D-033, 2026-11-30
+- [x] Formal properties only in checker modules under formal/ — D-034, 2026-11-30
+- [x] Where each FPGA tier runs (supersedes D-002 in part) — D-035, 2026-11-30
 - [ ] Shadow BAUDDIV load against RX start detection — decide in Phase 3 with the receiver: with the proposed
       up-counter (restart at 0 on a load), a load between a start edge and the tick that detects it delays the
       detection by up to 2D − 2 cycles instead of D − 1, which narrows the receiver's error budget (found 2026-11-27 by
