@@ -38,6 +38,7 @@ license:
 check-docs:
 	python3 scripts/check_docs.py --selftest
 	python3 scripts/check_docs.py
+	python3 scripts/baud_tolerance.py --docs
 
 clean:
 	rm -rf build
