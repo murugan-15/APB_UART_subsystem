@@ -676,6 +676,27 @@ Impact:        conventions section 6; Gate 10 plan; README limits.
 Decided by:    me (2026-11-30)
 Supersedes:    D-002 in part: where each tier runs. Its tiers and their evidence rules stand.
 
+
+### D-036 — A receiver push in the cycle a read pops a full RX FIFO is kept (spec open item OI-04)
+Date:          2026-11-30
+Phase:         2
+Decision:      When a RXDATA read completes (D-032) while the RX FIFO full flag is set and the receiver
+               pushes a byte in the same cycle, the read pops the oldest entry and returns it, and the
+               pushed byte is stored as the newest entry: the level stays at the depth, FIFO order is
+               kept, and no overrun occurs in that cycle. With the FIFO full the read and the write
+               address the same storage slot in that cycle, so the read returns the old entry (read
+               before write); the Gate 3 storage choice (seed decision 2) shows that it does.
+Alternatives:  Drop the pushed byte, the full flag of the cycle deciding alone as D-029 does on the TX
+               side (no term from the APB read in the receiver's push logic, but a byte is lost in a
+               race the software cannot avoid by checking a flag first).
+Reason:        A dropped TX write can be retried by software after reading the TX-full status; a lost
+               RX byte cannot, since the far end does not resend it. The cost is one term from the
+               completing RXDATA read into the receiver's push and overrun logic, inside the block.
+Impact:        docs/spec.md REQ-FUNC-002 and REQ-IF-005; the RX overrun rows (seed decision 5);
+               scripts/apb_slave_model.py (plants full_pop_drop, write_first); Gate 3 storage choice.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

@@ -22,8 +22,9 @@ Conditions, as the rows state them: "TX FIFO full" is the TX FIFO full flag (lev
 in the Access cycle of the write; "RX FIFO empty" is the RX FIFO empty flag (level 0) in the Access cycle
 of the read. The shifter's pop and the receiver's push of that cycle act after the APB access has read
 those flags. Register map: the seed draft map (finalised at Gate 3). Window: 4 KB here (a parameter,
-OI-03). Not modelled: the RX overrun policy (seed decision 5; a push into a full RX FIFO is dropped here,
-and with a pop in the same cycle either outcome passes, OI-04), read values of STATUS and of the R/W
+OI-03). A receiver push in the cycle a RXDATA read pops a full RX FIFO is kept as the newest entry, and the
+read returns the old head (read before write, D-036). Not modelled: the RX overrun policy (seed decision 5; a
+push into a full RX FIFO with no pop in that cycle is dropped here), read values of STATUS and of the R/W
 registers and the value a R/W write stores (OI-06). Not reachable: the PREADY-low clause of
 REQ-IF-012, since D-028 allows no wait states; the 'stall' plant breaks REQ-IF-001 first.
 
@@ -42,7 +43,7 @@ TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS = 0x00, 0x04, 0x08, 0x
 TX_OVF = 1 << 0          # bit position is a Gate 3 choice; the model needs only one bit
 REGS = (TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS)
 
-ROWS = tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + ('REQ-FUNC-001',) + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 8))
+ROWS = tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + ('REQ-FUNC-001', 'REQ-FUNC-002') + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 8))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
     'stall':        ('REQ-IF-001', 'PREADY low for one cycle on a write to a full TX FIFO'),
@@ -50,6 +51,8 @@ PLANTS = {                                   # name: (row it breaks, description
     'stale_read':   ('REQ-IF-003', 'an empty RXDATA read returns the last popped byte'),
     'err_rxread':   ('REQ-IF-004', 'PSLVERR on every RXDATA read'),
     'head_wrong':   ('REQ-IF-005', 'a RXDATA read returns the head with bit 0 inverted'),
+    'write_first':  ('REQ-IF-005', 'a read of a full RX FIFO with a receiver push in that cycle returns the new byte (write before read)'),
+    'full_pop_drop': ('REQ-FUNC-002', 'a receiver push in the cycle a read pops a full RX FIFO is dropped (the rejected option of D-036)'),
     'pop_two':      ('REQ-IF-006', 'a RXDATA read with two or more entries pops two in its Access cycle'),
     'double_pop':   ('REQ-IF-012', 'a RXDATA read pops in Setup as well as in Access'),
     'setup_push':   ('REQ-IF-012', 'a TXDATA write pushes in Setup as well as in Access'),
@@ -117,6 +120,8 @@ class Slave:
             elif off == RXDATA:
                 if not rx_empty:
                     prdata, pop_rx = self.mem[self.rd % DEPTH] ^ (p == 'head_wrong'), True
+                    if p == 'write_first' and rx_push is not None and self.rx_level() == DEPTH:
+                        prdata = rx_push
                 elif p == 'pop_ungated':
                     pop_rx = True
                 elif p == 'stale_read':
@@ -165,6 +170,8 @@ class Slave:
             self.tx.pop(0)
         if push_tx:
             self.tx.append((pwdata & 0xFF) ^ (p == 'push_corrupt'))
+        if p == 'full_pop_drop' and pop_rx and rx_push is not None and self.rx_level() == DEPTH - 1:
+            rx_push = None                                   # the level was DEPTH before this cycle's pop
         if rx_push is not None and self.rx_level() < DEPTH:
             self.mem[self.wr % DEPTH] = rx_push
             self.wr = (self.wr + 1) % (2 * DEPTH)
@@ -183,7 +190,7 @@ class Checker:
         self.fails = []
         self.cov = dict.fromkeys(('tx full write', 'write on a shifter pop, tx full', 'errored write, tx full',
                                   'empty read with push', 'w1c clear of a set TX_OVF',
-                                  'w1c write of 0, TX_OVF set'), 0)
+                                  'w1c write of 0, TX_OVF set', 'pop and push, rx full'), 0)
 
     def fail(self, req, msg):
         self.fails.append(f'{req}: {msg}')
@@ -252,9 +259,12 @@ class Checker:
                     else:
                         if prdata & 0xFF != rx0[0]:
                             self.fail('REQ-IF-005', f'RXDATA read returned 0x{prdata:X}, head 0x{rx0[0]:X}')
-                        exp_rx = [rx0[1:] + ([rx_push] if rx_push is not None and len(rx0) < DEPTH else [])]
-                        if rx_push is not None and len(rx0) == DEPTH:      # pop and push on a full RX FIFO:
-                            exp_rx.append(rx0[1:] + [rx_push])           # overrun policy open (OI-04)
+                        exp_rx = [rx0[1:] + ([rx_push] if rx_push is not None else [])]   # D-036: kept when full
+                        if rx_push is not None and len(rx0) == DEPTH:
+                            self.cov['pop and push, rx full'] += 1
+                            if rx1 != exp_rx[0]:
+                                self.fail('REQ-FUNC-002', 'a receiver push in the cycle a read popped a full RX FIFO was not kept as the newest entry')
+                                exp_rx = [rx1]
                         if rx1 not in exp_rx:
                             self.fail('REQ-IF-006', 'a RXDATA read with data did not pop exactly one entry')
                             exp_rx = [rx1]

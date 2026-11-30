@@ -112,6 +112,7 @@ Gate 3 choice (O-15).
 | D-031 | PSLVERR is low in every cycle that is not the last cycle of a transfer | any value outside the last cycle | Gate 2 |
 | D-032 | A transfer changes state only in the cycle that completes it | no rule beyond one entry per transfer | Gate 2 |
 | D-033 | STATUS is read-only (live levels); every latched event is in INT_STATUS | W1C error bits in STATUS | Gate 2 |
+| D-036 | A receiver push in the cycle a read pops a full RX FIFO is kept; the read returns the old entry (read before write) | drop it, as D-029 does on the TX side | Gate 2 |
 
 ### 4.2 Choices about the project and its evidence
 
