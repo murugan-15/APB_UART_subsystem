@@ -130,7 +130,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-043).
+See `docs/decisions.md` (D-001 to D-052).
 
 ## Open decisions (mine to make)
 
@@ -142,7 +142,7 @@ See `docs/decisions.md` (D-001 to D-043).
       covergroup p26, FST dump p27, `--coverage` p17; the original suite stays in
       `tb/probes/mac_suite/`
 - [x] Delete the original-line branch — done 2026-10-14 (the public repo then had `main` only; review branches have been pushed since, and the throwaway `ci-must-fail-twin` is still to be deleted)
-- [ ] Async FIFO / separate UART clock (the only CDC content) — decide in Phase 3
+- [x] Async FIFO / separate UART clock — D-051 (at v1.0), 2026-11-30; its CDC design at Gate 3
 - [x] Register description — D-007 (SystemRDL for docs and header, hand-written RTL), 2026-10-23
 - [x] FPGA APB driver — D-008 (on-board test sequencer), 2026-10-23
 - [ ] Soft CPU running the C driver on the board — revisit after v1.0
@@ -185,6 +185,10 @@ See `docs/decisions.md` (D-001 to D-043).
 - [x] FIFO and errors batch, seed decisions 1, 5, 6 — D-039 to D-043, 2026-11-30 (RX overrun: drop the new byte, set
       RX_OVR; DEPTH a power of two 4 to 256, default 16; a byte with a framing or parity error pushed with its error
       bits; a receiver set beats a W1C clear in the same cycle; INT_STATUS W1C only, reads have no side effect)
+- [x] Registers batch, seed decisions 8, 10 and O-13, O-14, O-18 — D-044 to D-052, 2026-11-30 (BAUDDIV 0: PSLVERR;
+      BAUDDIV applies when both directions idle, STATUS.BAUD_PEND; irq from live data conditions and sticky events; RX
+      timeout 4 character times; RX_THR 1 to DEPTH; any non-APB set beats a clear; CTRL fields and reset; one clock in
+      v0.1/v0.5, a UART clock with async FIFOs at v1.0; loopback at v1.0)
 - [ ] How the simulation testbench reads the receiver's push strobe and byte (D-037) and the shifter's pop strobe
       (D-038) on Verilator: a hierarchical
       reference or a bind into a checker module; owner, a probe in `tb/probes/` before the Gate 5 RX tests (found by

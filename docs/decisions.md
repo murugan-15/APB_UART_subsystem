@@ -814,6 +814,134 @@ Impact:        docs/spec.md REQ-FUNC-001; the verify cells that read INT_STATUS;
 Decided by:    me (2026-11-30)
 Supersedes:    none
 
+### D-044 — A write of 0 to BAUDDIV gets PSLVERR and is not stored (seed decision 8, O-08)
+Date:          2026-11-30
+Phase:         2
+Decision:      A BAUDDIV write of 0 completes with PSLVERR and leaves BAUDDIV unchanged, as D-027 treats
+               an errored write; every value from 1 up is stored. If the Gate 3 receiver model shows a higher
+               minimum, every value below it is treated the same way. The reset value is nonzero, set at Gate 3.
+Alternatives:  Divide by the value + 1, so every value is legal (as the SiFive UART does, R21 §18.9; BAUDDIV
+               would no longer equal D); clamp 0 to 1 (silent, a driver bug goes unseen).
+Reason:        A divisor of 0 cannot run the baud generator; the PL011 calls an integer divisor of 0 invalid
+               [R3 §3.3.6], and here software is told at once.
+Impact:        docs/spec.md BAUDDIV rows; scripts/apb_slave_model.py; the baud generator guard.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-045 — A new BAUDDIV value applies when the transmitter and the receiver are both idle; STATUS.BAUD_PEND shows it pending (O-14)
+Date:          2026-11-30
+Phase:         2
+Decision:      A written BAUDDIV value is held and takes effect at the first cycle in which no frame is in
+               flight in either direction (the transmitter and the receiver both idle). A BAUDDIV read returns
+               the last value written. A live STATUS bit BAUD_PEND is high from the write until the value is in
+               use.
+Alternatives:  Load at once, as the 16550 does [R2 §8.3] (a frame in flight is corrupted; software must wait for
+               idle); a divisor per direction, each switching at its own frame end (two shadow registers, two
+               pending bits).
+Reason:        A divisor change never corrupts a frame in flight, as the PL011 waits for the current character
+               [R3 §3.3.6]; one divisor serves both directions, so both must be idle.
+Impact:        docs/spec.md BAUDDIV and STATUS rows; the baud generator; the Phase 3 item on BAUDDIV loads against RX
+               start detection, now designed around this rule.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-046 — One irq from live data conditions and sticky events, each with an INT_EN bit (O-13, O-18)
+Date:          2026-11-30
+Phase:         2
+Decision:      irq is the OR of: three live conditions, TX FIFO empty, RX level at or above RX_THR (D-048) and
+               the RX timeout (D-047), each cleared by filling or draining the FIFO; and the sticky W1C events of
+               INT_STATUS, TX_OVF, RX_OVR, framing error, parity error and TX_DONE (D-020), each set by its
+               event. Every source has its own INT_EN bit.
+Alternatives:  Every source a sticky event, TX_EMPTY and RX_AVAIL set on the transition (one mechanism, but a
+               driver that clears RX_AVAIL while bytes remain gets no new interrupt until the next byte).
+Reason:        Data interrupts that follow the FIFO level cannot be lost by a clear; D-020's reason assumes a TX
+               level interrupt, and D-033 keeps only latched events in INT_STATUS.
+Impact:        docs/spec.md interrupt rows; INT_EN and INT_STATUS maps at Gate 3; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-047 — The RX timeout: 4 character times with data waiting and no new character or RXDATA read
+Date:          2026-11-30
+Phase:         2
+Decision:      The RX timeout condition is high while the RX FIFO is not empty and neither a received
+               character nor a completed RXDATA read has occurred for 4 character times, counted in baud ticks; a
+               character or a RXDATA read restarts the count.
+Alternatives:  A sticky event after 32 bit periods, cleared by a W1C write or by draining the FIFO, as the PL011
+               does [R3 §2.8.4] (two clear paths).
+Reason:        Bytes below the threshold are never stranded; 4 character times is the 16550's rule [R2 §8.11],
+               and counting in ticks scales it with the rate.
+Impact:        docs/spec.md RX timeout row; the receiver's timer; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-048 — RX_THR in CTRL holds 1 to DEPTH; an illegal value gets PSLVERR and nothing is stored
+Date:          2026-11-30
+Phase:         2
+Decision:      CTRL.RX_THR holds a level from 1 to DEPTH (its width follows D-040), reset 1. A CTRL write
+               whose RX_THR is 0 or above DEPTH completes with PSLVERR and stores no field of CTRL.
+Alternatives:  Four fixed levels in a 2-bit code, as the 16550's FCR6-7 select [R2 §8.5] (no illegal value,
+               less choice).
+Reason:        Any level suits any DEPTH; an illegal value is refused like a BAUDDIV of 0 (D-044), and reset 1
+               behaves as RX not empty.
+Impact:        docs/spec.md CTRL rows; CTRL width at Gate 3; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-049 — A set by any source other than the APB beats a W1C clear of the same bit (extends D-042)
+Date:          2026-11-30
+Phase:         2
+Decision:      Every INT_STATUS bit set by a source other than the APB (the receiver's bits, TX_DONE, and any
+               later event) stays set when a completing INT_STATUS write clears it in the same cycle.
+Alternatives:  Keep D-042 for the receiver's bits only (TX_DONE's clear would win, and a finished transmission
+               could go unseen).
+Reason:        One rule for the register; no event is ever lost to a clear of an earlier one.
+Impact:        docs/spec.md REQ-FUNC-001; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-050 — CTRL fields, reset values and the disabled behaviour
+Date:          2026-11-30
+Phase:         2
+Decision:      CTRL holds TX_EN, RX_EN, PARITY_EN, PARITY_ODD, STOP2, RX_THR (D-048) and LOOPBACK (D-052),
+               positions at Gate 3. Reset: both directions disabled, no parity, one stop bit, RX_THR 1, LOOPBACK 0.
+               With TX_EN 0, TXDATA writes still fill the TX FIFO, no new frame starts (a frame in flight
+               finishes) and uart_tx stays idle high; with RX_EN 0, no new frame is received and RXDATA reads
+               still drain the RX FIFO.
+Alternatives:  Enabled at reset with 8N1 (the block talks out of reset, but the receiver may capture line noise
+               first); PSLVERR on a TXDATA write while TX_EN is 0 (no preload).
+Reason:        Software configures, then enables, so nothing runs on the line with a half-written setup, and it
+               can preload the TX FIFO.
+Impact:        docs/spec.md CTRL rows; the SystemRDL map at Gate 3; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-051 — One clock in v0.1 and v0.5; a separate UART clock with asynchronous FIFOs at v1.0 (seed decision 10, O-10)
+Date:          2026-11-30
+Phase:         2
+Decision:      v0.1 and v0.5 run on PCLK alone. v1.0 adds a UART clock input: the transmitter, the receiver
+               and the baud generator run on it, and the TX and RX FIFOs become asynchronous FIFOs between PCLK
+               and the UART clock; each clock domain has its own reset synchronizer (D-001). The CDC design is
+               Gate 3's.
+Alternatives:  One clock in every version, the async FIFO a non-goal (the only crossing the uart_rx
+               synchronizer).
+Reason:        The CDC talking point the seed names; the Gray-pointer FIFO designs of R18 and R20 are in the
+               references.
+Impact:        the port list at v1.0; Gate 3 CDC design (O-12); formal and CDC review at Gates 8 and 10; the sprint plan.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-052 — Internal loopback at v1.0
+Date:          2026-11-30
+Phase:         2
+Decision:      At v1.0, CTRL.LOOPBACK set routes the transmitter's serial output to the receiver inside the
+               block, ignores uart_rx and holds uart_tx at idle high.
+Alternatives:  No loopback (the board test then needs an external loop on the pins).
+Reason:        One mux, and a self-test for the board test sequencer (D-008) with no wiring; the 16550 sets its
+               serial output to the marking state and loops the transmitter into the receiver [R2 §8.8].
+Impact:        docs/spec.md loopback row; the board test (D-008); scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

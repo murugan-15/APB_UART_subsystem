@@ -120,6 +120,15 @@ Gate 3 choice (O-15).
 | D-041 | A byte with a framing or parity error is pushed with its error bits, read above PRDATA[7:0] | sticky bits only; drop the byte | Gate 2 |
 | D-042 | A receiver set of an INT_STATUS bit beats a W1C clear of it in the same cycle | the clear wins | Gate 2 |
 | D-043 | INT_STATUS bits clear only by a write of 1; reads have no side effect | clear on read; both | Gate 2 |
+| D-044 | A BAUDDIV write of 0 gets PSLVERR and is not stored | divide by value + 1; clamp | Gate 2 |
+| D-045 | A new BAUDDIV applies when TX and RX are both idle; STATUS.BAUD_PEND while pending | load at once; per direction | Gate 2 |
+| D-046 | irq: live TX-empty, RX-threshold and RX-timeout conditions plus sticky W1C events, each enabled | every source sticky | Gate 2 |
+| D-047 | RX timeout after 4 character times with data waiting and no character or RXDATA read | 32 bit periods, sticky | Gate 2 |
+| D-048 | CTRL.RX_THR 1 to DEPTH, reset 1; an illegal value gets PSLVERR | four fixed levels | Gate 2 |
+| D-049 | Any non-APB set beats a W1C clear of the same bit (extends D-042) | receiver bits only | Gate 2 |
+| D-050 | CTRL fields; reset disabled, 8N1; disabled directions keep their FIFOs live and the line idle | enabled at reset; PSLVERR when disabled | Gate 2 |
+| D-051 | One clock in v0.1/v0.5; a UART clock with async FIFOs at v1.0 | one clock always | Gate 2 |
+| D-052 | Internal loopback at v1.0, uart_tx held idle | no loopback | Gate 2 |
 
 ### 4.2 Choices about the project and its evidence
 
@@ -178,24 +187,24 @@ have an external face, so Gate 2 states the requirement and Gate 3 the design.
 
 | # | Question | Gate | Who would see it | Blocks |
 |---|---|---|---|---|
-| O-01 | FIFO depth: default, allowed range, power of two only? (seed 1) | 2 | software: threshold range and level fields | field widths; pointer design (lap bit or wrap compare) |
+| O-01 | FIFO depth: default, allowed range, power of two only? (seed 1) **Decided: D-040** | 2 | software: threshold range and level fields | field widths; pointer design (lap bit or wrap compare) |
 | O-02 | FIFO storage: inferred RAM or flops? (seed 2) | 3 | nobody outside, while reads stay zero-wait | FIFO microarchitecture and its read latency |
 | O-03 | Write to TXDATA while the TX FIFO is full: drop and flag, PSLVERR, or wait states? (seed 3) **Decided: D-025, D-029** | 2 | the bus (PSLVERR or PREADY) or software (a flag) | D-019 (TX_OVF); the PREADY logic; decide with O-09 |
 | O-04 | Read of RXDATA while the RX FIFO is empty: 0, last value, or PSLVERR? (seed 4) **Decided: D-026** | 2 | the bus: PRDATA and PSLVERR | pop gating and the read mux |
-| O-05 | RX overrun: drop the new byte or overwrite the oldest? (seed 5) | 2 | software: which bytes it receives | RX FIFO write side |
-| O-06 | Error and interrupt clear: W1C, clear on read, or both? (seed 6; narrowed by D-033 to INT_STATUS, STATUS being read-only) | 2 | software: driver idioms | INT_STATUS block; SystemRDL access types |
+| O-05 | RX overrun: drop the new byte or overwrite the oldest? (seed 5) **Decided: D-039** | 2 | software: which bytes it receives | RX FIFO write side |
+| O-06 | Error and interrupt clear: W1C, clear on read, or both? (seed 6; narrowed by D-033 to INT_STATUS, STATUS being read-only) **Decided: D-043** | 2 | software: driver idioms | INT_STATUS block; SystemRDL access types |
 | O-07 | Unmapped or illegal address access: PSLVERR or silent? (seed 7) **Decided: D-027, D-030** | 2 | the bus | address decode |
-| O-08 | BAUDDIV of 0 or too small: forbid, clamp or flag; PSLVERR on the write? (seed 8) | 2 | software (read-back, PSLVERR) and the line | baud generator guard |
+| O-08 | BAUDDIV of 0 or too small: forbid, clamp or flag; PSLVERR on the write? (seed 8) **Decided: D-044** | 2 | software (read-back, PSLVERR) and the line | baud generator guard |
 | O-09 | Does the completer insert wait states anywhere, or is it always zero-wait? (seed 9) **Decided: D-028** | 2 | the bus: the length of each transfer to this completer, and how long it holds the bridge | PREADY logic; a registered PRDATA; decide with O-03 |
-| O-10 | One clock in v0.1 and an async FIFO later, or two clocks from the start? (seed 10; recorded for Phase 3) | 3, with the v0.1 clock stated as a Gate 2 assumption | a second clock adds a port | CDC design; reset synchronizers per domain (D-001); O-12 |
+| O-10 | One clock in v0.1 and an async FIFO later, or two clocks from the start? (seed 10; recorded for Phase 3) **Decided: D-051** | 3, with the v0.1 clock stated as a Gate 2 assumption | a second clock adds a port | CDC design; reset synchronizers per domain (D-001); O-12 |
 | O-11 | RX re-arm in a back-to-back burst: re-arm in STOP, a restarted RX counter, or a stated lower limit (§5.2; recorded for Phase 3) | 3, with the required far-end tolerance stated at Gate 2 (the board's far end is the FT2232HQ, F-14 to F-16) | the far end: the tolerance it may have | RX state machine |
 | O-12 | Scope of the structural CDC script (no free CDC sign-off tool, D-013) | 3, with O-10 | nobody outside | Gate 10 CDC review |
-| O-13 | Source of the TX interrupt: the seed proposes a sticky TX-empty status bit, D-020's reason assumes a TX level interrupt, and the study guide's proposed INT_STATUS map has neither: sticky or level, empty or threshold? | 2 | software: when it may refill the TX FIFO | INT_STATUS and INT_EN maps |
-| O-14 | A status bit that shows a BAUDDIV write not yet in use (if the divisor change is deferred to a frame boundary) | 2 | software: when the new rate applies | STATUS map; baud generator update rule |
+| O-13 | Source of the TX interrupt: the seed proposes a sticky TX-empty status bit, D-020's reason assumes a TX level interrupt, and the study guide's proposed INT_STATUS map has neither: sticky or level, empty or threshold? **Decided: D-046** | 2 | software: when it may refill the TX FIFO | INT_STATUS and INT_EN maps |
+| O-14 | A status bit that shows a BAUDDIV write not yet in use (if the divisor change is deferred to a frame boundary) **Decided: D-045** | 2 | software: when the new rate applies | STATUS map; baud generator update rule |
 | O-15 | Number of stages in the `uart_rx` synchronizer, from the MTBF at the chosen clock: MTBF = e^(S/τ) / (T_W · F_C · F_D), where S is the resolution time the stages give [R14 p. 28] | 3 | nobody outside, beyond latency | receiver front end |
 | O-16 | How coverage is reported: the standard defines a covergroup's coverage as the weighted average over its items (F-17), while Verilator's `get_inst_coverage()` gave bins hit over all bins in probe p26 (conventions §2.1) | before Gate 4 names a coverage target | nobody outside | coverage targets in the verification plan |
 | O-17 | A soft CPU running the C driver on the board | after v1.0 | nobody outside | — |
-| O-18 | Source of the RX interrupt: RX not empty or an RX threshold (the seed leaves both) | 2 | software: when it reads RXDATA | INT_STATUS and INT_EN maps; a threshold field in CTRL |
+| O-18 | Source of the RX interrupt: RX not empty or an RX threshold (the seed leaves both) **Decided: D-046, D-047, D-048** | 2 | software: when it reads RXDATA | INT_STATUS and INT_EN maps; a threshold field in CTRL |
 | O-19 | Final register layout: offsets and bit positions (the seed's draft map, to be finalized in Phase 3) | 3, with the fields software sees stated at Gate 2 | software: every offset and bit position | the SystemRDL source (D-007), the C header and the register block |
 
 ## 7. Learning checklist
