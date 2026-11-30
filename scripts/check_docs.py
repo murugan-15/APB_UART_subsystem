@@ -23,8 +23,8 @@ Checks (each prints one line per problem; exit 1 if any):
      context_note.md or spec.md), D-NNN (in decisions.md) or "seed: <item>" (a feature-table area or a
      draft register of uart_spec_seed.md), every reference it names exists, and it never names the study
      material (guide, cards, Doubts, MCQ, a study Set); the Stage is v0.1, v0.5 or v1.0 (D-003); the
-     Verify method lists sim, assertion, formal, board or review, with at least one of the first four (review
-     never stands alone); the last cell is neither empty nor a placeholder. spec.md has the sections
+     Verify method lists sim, assertion, formal, board, script (D-067) or review, with at least one of the first five
+     (review never stands alone); the last cell is neither empty nor a placeholder. spec.md has the sections
      Assumptions (A-NN, with the impact if wrong), Non-goals (NG-NN, with a basis), Unsupported behaviour
      (UB-NN, with what happens) and Open items (OI-NN, naming who decides and a gate from 2 to 12); an empty
      section says "None.". Before spec.md exists the self-test runs the check on a built-in fixture.
@@ -185,8 +185,8 @@ AREAS = {'FUNC', 'IF', 'TIM', 'RST', 'ERR', 'PAR', 'NF'}              # PLANS.md
 VAGUE = re.compile(r'\b(?:should|may|TBD|TBC|etc|and/or|as appropriate)\b', re.I)
 PLACEHOLDER = re.compile(r'^\W*$|\b(?:TBD|TBC|to be (?:decided|defined|determined|confirmed))\b|^(?:n/?a|none)\W*$', re.I)
 STAGES = {'v0.1', 'v0.5', 'v1.0'}
-METHODS = {'sim', 'assertion', 'formal', 'board', 'review'}
-RUN = {'sim', 'assertion', 'formal', 'board'}                        # a test, an assertion or a formal property (AGENTS.md §12)
+METHODS = {'sim', 'assertion', 'formal', 'board', 'script', 'review'}   # script: D-067
+RUN = {'sim', 'assertion', 'formal', 'board', 'script'}                        # a test, an assertion or a formal property (AGENTS.md §12)
 COLS = ('id', 'requirement', 'basis', 'stage', 'verify method', 'how would you verify it?')
 SECTIONS = (                                                          # (heading, ID form, required columns)
     ('Assumptions', r'A-\d{2}', ('id', 'assumption', 'impact if wrong')),
@@ -273,7 +273,7 @@ def check_spec(t, ids):
             if not meths or any(x not in METHODS for x in meths):
                 probs.append(f'8 spec.md: {rid}: the Verify method "{cell["verify method"]}" is not a list of {", ".join(sorted(METHODS))}')
             elif not RUN & set(meths):
-                probs.append(f'8 spec.md: {rid}: the Verify method has no sim, assertion, formal or board (review never stands alone)')
+                probs.append(f'8 spec.md: {rid}: the Verify method has no sim, assertion, formal, board or script (review never stands alone)')
             if PLACEHOLDER.match(cell['how would you verify it?']):
                 probs.append(f'8 spec.md: {rid}: the "How would you verify it?" cell is empty or a placeholder')
     for rid in sorted(set(re.findall(r'\bREQ-[A-Z]+-\d{3}\b', t['spec'])) - seen):
@@ -353,6 +353,7 @@ def mutations(t):
         ('a requirement with no release stage', 'spec', '| seed: Frame | v0.1 |', '| seed: Frame | soon |', '8'),
         ('a requirement with an unknown verify method', 'spec', '| v0.1 | sim |', '| v0.1 | testing |', '8'),
         ('a requirement verified by review alone', 'spec', '| formal, review |', '| review |', '8'),
+        ('a requirement with script misspelled (D-067)', 'spec', '| formal, review |', '| scrpt, review |', '8'),
         ('a spec without an Assumptions section', 'spec', '## Assumptions', '## Notes', '8'),
         ('an assumption with no impact', 'spec', '| divisor table changes |', '|  |', '8'),
         ('an assumption ID not of the form A-NN', 'spec', '| A-01 |', '| A1 |', '8'),

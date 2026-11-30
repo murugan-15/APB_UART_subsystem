@@ -16,7 +16,7 @@ Last updated:       2026-11-30
 |---|---|---|
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
-| 2 Requirements | in progress (all Gate 2 decision batches taken, D-025 to D-065; APB rows drafted, modelled and their verify cells agreed; rows for D-039 to D-052 next) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
+| 2 Requirements | in progress (all Gate 2 decision batches taken, D-025 to D-067; all 51 rows drafted, modelled (67 planted bugs caught) and their verify cells agreed 2026-11-30; docs/spec.md next) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | not started | |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
@@ -56,7 +56,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Probes | pass — matches baseline (48 PASS / 20 FAIL known tool limits / 0 UNAVAIL over 68 checks), 2026-11-15, cloud host, toolchain rebuilt from `scripts/install_toolchain.sh` | `make probe` | `build/probe/results.txt`; baseline `tb/probes/expected.txt` (re-accepted 2026-11-15, D-011 to D-013); summary in `conventions.md` §2 |
 | Probes, original Mac suite | pass — matches its baseline (26 PASS / 8 FAIL / 1 UNAVAILABLE), 2026-11-15, cloud host | `make probe-mac` | `build/reports/probes_mac.txt`; `tb/probes/mac_suite/README.md` |
 | License headers | pass — every file, 2026-11-15 | `make license` | `reuse lint` output; `REUSE.toml` (D-014) |
-| Documents agree with each other and the repository | pass, self-test 48 of 48 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
+| Documents agree with each other and the repository | pass, self-test 49 of 49 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors; the script method of D-067 added 2026-11-30 with 1), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
 | Lint | not run | `make lint` (not implemented) | |
 | Regression | not run | `make regression` (not implemented) | |
 | Formal | not run | `make formal` (not implemented) | |
@@ -131,7 +131,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-065).
+See `docs/decisions.md` (D-001 to D-067).
 
 ## Open decisions (mine to make)
 
@@ -198,6 +198,7 @@ See `docs/decisions.md` (D-001 to D-065).
       per frame format: 640, 704, 768 ticks), D-062 (framing error on the first stop bit), D-063 (a dropped byte sets
       RX_OVR only and restarts the timeout), D-064 (RX_EN off: the frame in flight finishes), D-065 (frame format
       taken at each frame start), 2026-11-30
+- [x] Internal signals the line rows' checkers read — D-066; "script" as a Verify method — D-067, 2026-11-30
 - [ ] Clock-domain crossings at v1.0 (D-051): every rule written for one clock that compares a PCLK event with a
       transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL,
       the INT_STATUS sets, the timeout restart) gets its v1.0 rule; owner, Gate 3 (Gate 2 exit check, records R-02)
@@ -219,8 +220,7 @@ See `docs/decisions.md` (D-001 to D-065).
 
 ## Next step
 
-Gate 2 (REQUIREMENTS). Decided: the APB group (D-025 to D-032, D-036 to D-038), FIFO and errors (D-039 to D-043),
-registers (D-044 to D-052) and the Gate 2 exit check of the rules and records (D-053 to D-056). The 21 APB rows are
-drafted, modelled (`scripts/apb_slave_model.py`) and each has an agreed "How would you verify it?" cell (private verify
-record). Next: the rows for D-039 to D-052 with the model extended and their verify cells; then `docs/spec.md` in the
-layout of D-023 (check 8), which closes Gate 2.
+Gate 2 (REQUIREMENTS). All decision batches are taken (D-025 to D-067). All 51 rows are drafted, modelled
+(`scripts/apb_slave_model.py`: 67 planted bugs, each caught under its row) and each has an agreed "How would you verify
+it?" cell (private verify record, 2026-11-30). Next: `docs/spec.md` in the layout of D-023 (check 8), with O-11's far-end
+tolerance statement computed by script, which closes Gate 2; then Gate 3 as one decision set.
