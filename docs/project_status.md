@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 2 — Requirements (entry; Gate 1 closed 2026-11-27)
+Current phase/gate: 2 — Requirements (APB batch decided; spec rows in progress; Gate 1 closed 2026-11-27)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   none — Gate 2 deliverable is docs/spec.md with REQ-* IDs
-Last updated:       2026-11-27
+Last updated:       2026-11-28
 ```
 
 ## Gate checklist
@@ -15,8 +15,8 @@ Last updated:       2026-11-27
 | Phase | Status (done / in progress / not started / N/A / not run) | Evidence or reason |
 |---|---|---|
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
-| 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
-| 2 Requirements | in progress (entry) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); the revisit list is asked with each seed decision |
+| 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
+| 2 Requirements | in progress (APB batch decided, D-025 to D-032; spec rows drafted and modelled) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | not started | |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
@@ -85,7 +85,7 @@ Two implementations of Gate 0 exist:
 
 - **Original line** (Mac host, 2026-10-10): `90d1ec3` baseline template, `fc6c64b` M0 probes,
   `883f661` solvers + baseline, `571ee98` Gate 0 close + D-003. Pushed later to a separate
-  branch (history rewritten 2026-10-13; tip `f58b124`).
+  branch (history rewritten 2026-10-13; tip `f58b124`; branch deleted 2026-10-14).
   Its probe set was measured as 26 PASS / 8 FAIL / 1 UNAVAILABLE.
 - **Rebuilt line** (cloud host, this branch): built from the handoff summary when the original
   was believed lost. Toolchain built from source at the same pinned versions (D-004). Probes
@@ -164,23 +164,30 @@ See `docs/decisions.md` (D-001 to D-032).
       bit at tick 153 and updates its previous-sample flop on every tick, so a far end more than 3.90 %
       fast at 8N1 (shared tick; 3.53 % at 8E1) loses the next start edge, and ±2 % at each end does not fit. Options: re-arm in
       STOP (4.58 %), the restarted RX counter (4.56 % at D = 54), or a stated lower limit (found
-      2026-11-24 by a cycle model of the proposed receiver, Gate 1 checkpoint)
+      2026-11-24 by a cycle model of the proposed receiver, Gate 1 checkpoint; the numbers come from a study model in
+      the private repository and are claims until the Gate 3 receiver model in `scripts/` reproduces them)
 - [x] Basis of every requirement and evidence of every behaviour — D-021, 2026-11-25 (study material is
       overview only; enforced gate by gate from Gate 2)
 - [x] Gate 1 closed on measured error rates; study guide frozen, later changes are errata or evidence links; new Doubts entries stay allowed — D-022, 2026-11-27
 - [x] Layout of docs/spec.md (ID, Requirement, Basis, Stage, Verify method, How would you verify it?; Assumptions, Non-goals, Unsupported behaviour, Open items) — D-023, 2026-11-27
 - [x] One executable model plus a second reader for behaviour claims at Gates 2-3; all releases within 15 days (by 2026-12-12) — D-024, 2026-11-27
 - [x] APB batch, seed decisions 3, 4, 7, 9 — D-025 to D-028, 2026-11-27 (TXDATA full: drop + TX_OVF; RXDATA empty: 0, no pop; unmapped or read-only write: PSLVERR, no side effect, full decode; no wait states)
+- [x] TXDATA write in the cycle of a shifter pop from a full TX FIFO: dropped — D-029, 2026-11-28
+- [x] Read of the write-only TXDATA: PSLVERR, PRDATA 0, no side effect — D-030, 2026-11-28
+- [x] PSLVERR low outside the last cycle of a transfer — D-031, 2026-11-28
+- [x] APB side effects only in the cycle that completes the transfer — D-032, 2026-11-28
 - [ ] Shadow BAUDDIV load against RX start detection — decide in Phase 3 with the receiver: with the proposed
       up-counter (restart at 0 on a load), a load between a start edge and the tick that detects it delays the
       detection by up to 2D − 2 cycles instead of D − 1, which narrows the receiver's error budget (found 2026-11-27 by
-      the second reader's cycle model, private read fixes8 finding 6; to be re-run in the Gate 3 receiver model)
+      the second reader's cycle model, private read fixes8 finding 6; a claim until the Gate 3 receiver model in
+      `scripts/` re-runs it)
 - [ ] CDC sign-off has no free tool: written review plus a structural script (decide the script's
       scope with the Phase 3 clocking decision)
 
 ## Next step
 
-Gate 2 entry (REQUIREMENTS): the check_docs rule of D-021 and the layout of D-023 are in place (check 8), and the
-private guide_check.py freeze rule of D-022 (check F, baseline at the Gate 1 close-fix commit). Then the owner resolves the seed open decisions that affect external
-behaviour, group by group (APB: 3, 4, 7, 9; FIFO and errors: 5, 1; registers: 6, 8), each with its Gate 2 revisit
-items first, and `docs/spec.md` is written in the layout of D-023.
+Gate 2 (REQUIREMENTS). Entry done (check 8 for D-021 and D-023; the private freeze rule of D-022). The APB group
+(seed decisions 3, 4, 7, 9) is decided (D-025 to D-028, refined by D-029 to D-032); its rows are drafted and modelled
+(`scripts/apb_slave_model.py`), and the owner is writing the "How would you verify it?" cell of each row. Then
+`docs/spec.md` is created in the layout of D-023, and the next groups follow: FIFO and errors (seed decisions 5, 1),
+then registers (6, 8).

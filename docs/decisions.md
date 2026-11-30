@@ -1,7 +1,8 @@
 # Decision Log
 
 One entry per architectural or convention decision. Newest at the bottom. Never edit a past
-entry; supersede it with a new one.
+entry; supersede it with a new one. A wrong cross-reference or a stale count inside an entry, which changes no
+decision, is corrected in the Errata table at the end of this file, never in the entry.
 
 ```text
 ### D-001 — <title>
@@ -624,3 +625,13 @@ Impact:        docs/spec.md REQ-IF-012; scripts/apb_slave_model.py plants double
                setup_ctrl, idle_ovf.
 Decided by:    me (2026-11-28)
 Supersedes:    none
+
+## Errata
+
+Corrections to cross-references and counts inside entries; no decision changes (see the note at the top).
+
+| Entry | Field | Was | Now | Found |
+|---|---|---|---|---|
+| D-023 | Impact | check 8 (self-test 43 of 43) | the count at adoption; 46 of 46 since 99a437d (project_status.md, Check results) | 2026-11-28 audit, D-3 |
+| D-029 | Impact | REQ-ERR-001, REQ-ERR-002, REQ-IF-006 | REQ-ERR-001, REQ-ERR-002, REQ-IF-007 (the rows were renumbered after the second read; REQ-IF-006 is the RXDATA pop) | 2026-11-28 audit, D-1 |
+| D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is "a legal transfer completes with PSLVERR low") | 2026-11-28 audit, D-2 |

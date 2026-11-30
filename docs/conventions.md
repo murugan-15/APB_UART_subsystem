@@ -1,7 +1,9 @@
 # Conventions — APB UART
 
-Every rule below is backed by a probe in `tb/probes/`; `make probe` re-checks
-them against `tb/probes/expected.txt`. If the baseline moves, a rule here
+Every rule of §2.2 is backed by a probe in `tb/probes/` or a bug-log entry (`make check-docs` checks
+the citation); `make probe` re-checks the probes against `tb/probes/expected.txt`. The coding
+conventions of §3 are enforced by svlint where `.svlint.toml` names a rule for them (its comments give
+the section); the others are checked by review until a check is added. If the baseline moves, a rule here
 may no longer hold. Re-read the affected section before running `make probe-accept`.
 
 Decided once, reused across projects. A project may override an item only by recording the
@@ -34,11 +36,12 @@ into `/opt/eda` (the Makefile puts `/opt/eda/bin` on `PATH`).
 | ruff | 0.17.5 | Python lint for `scripts/` (light CI, D-015) |
 | shellcheck | 0.9.0 (Ubuntu 24.04 package) | Shell lint for `scripts/` (light CI, D-015) |
 | FuseSoC, Edalize | 2.4.7, 0.6.8 | IP packaging (Gate 11). Installed; add a probe before the first `.core` file |
-| WaveDrom | 2.0.3 | Timing diagrams from text. Installed; add a probe before the first diagram |
+| WaveDrom | 2.0.3.post3 | Timing diagrams from text. Installed; add a probe before the first diagram |
 
-The Python tools are pinned in `requirements-tools.txt`; lcov, sigrok-cli and gawk come from apt.
-`scripts/install_toolchain.sh` skips a tool that is already at its pinned version and exits
-nonzero if any step fails.
+The Python tools are pinned in `requirements-tools.txt`; lcov, sigrok-cli, shellcheck and gawk come from apt.
+`scripts/install_toolchain.sh` skips a tool that is already at its pinned version (each compiled tool
+is checked by its version output or a VERSION file the script writes; the Python tools are reinstalled
+from `requirements-tools.txt`, which pip skips when the pins match) and exits nonzero if any step fails.
 
 Probe baseline: **48 PASS / 20 FAIL / 0 UNAVAIL** (68 checks, 27 probes, after the second reader's
 review of 2026-11-15 added a Verilator check to p22 and made p15, p19, p21, p22, p23 and p26 assert
@@ -49,7 +52,10 @@ over 57 checks, and again the same day when p24 gave rules 7 and 19 a probe. Unt
 26 / 13 / 1 over 40 checks). Every FAIL below is a confirmed tool limitation (log read, cause
 known), not a probe bug.
 
-### 1.2 Mac host (original line, verified 2026-10-10)
+### 1.2 Mac host (original line, verified 2026-10-10; historical)
+
+Kept as the record of the original line. Current work builds and checks on the cloud host of §1.1;
+where the board flow runs is §6.
 
 Same pinned versions where they overlap, installed with Homebrew.
 
@@ -273,7 +279,7 @@ results. The table below keeps the Mac suite's own probe numbers.
 - Registers: `<name>_q`; next-state combinational value: `<name>_d`.
 - Parameters `UPPER_CASE`; derived constants as `localparam`.
 - Port direction is visible from the port list (ANSI style); no `i_`/`o_` prefixes required.
-- Interfaces/buses use a consistent protocol prefix (`psel`, `penable`, … for APB).
+- Bus signals use a consistent protocol prefix (`psel`, `penable`, … for APB).
 
 **Logic**
 - `always_ff` for sequential logic with nonblocking assignments only.
@@ -319,7 +325,7 @@ Goal: a small set of high-quality properties that never clash between simulation
   DUT and a check on the testbench when simulating — they cannot contradict each other.
 - **Simulation-only temporal checks** (richer SVA) live in `assertions/`, attached via `bind`
   or a checker instance, and only if the probe in §2 passes.
-- Each property has an ID tying it to a requirement (`// REQ-FIFO-003`).
+- Each property has an ID tying it to a requirement (`// REQ-IF-001`; the ID form is D-023's).
 - Every formal run records: depth, mode (`bmc` / `prove`), engine, solver, result, and the
   counterexample trace path if it fails.
 
@@ -364,7 +370,9 @@ save the decoded log under `build/reports/bringup/`. That is hard evidence for t
 | `make probe-accept` | Copies the latest probe results over `tb/probes/expected.txt` (after review) | — | yes |
 | `make sim TEST=<name> SEED=<n>` | One test, one seed, waveform dump | exits nonzero on failure | planned |
 | `make regression` | All tests × seeds × configs; summary table | `build/reports/regression.txt` | planned |
-| `make lint` | `verilator --lint-only -Wall` on all RTL | warnings listed, not hidden | planned |
+| `make lint` | The three readers of rule 16 on all RTL: `verilator --lint-only -Wall`, slang (`scripts/slang_check.py`) and svlint with `.svlint.toml` | warnings listed, not hidden | planned |
+| `make rdl` | Generates the C header and register documentation from the SystemRDL source (D-007); CI checks the generated files are current | exits nonzero on a stale file | planned |
+| `make ci` | Runs every check CI runs, locally or in a Codespace (D-010) | exits nonzero on any failure | planned |
 | `make formal` | All `.sby` jobs | per-job pass/fail + depth | planned |
 | `make synth` | Tier 1: Yosys `synth_xilinx` resource report | `build/reports/synth.txt` | planned |
 | `make fpga` | Tier 2: openXC7 place-and-route + bitstream | `build/fpga/*.bit`, nextpnr log | planned |
@@ -382,8 +390,8 @@ failure exactly.
 
 ## 8. CI
 
-GitHub Actions on every push: `make lint` + `make regression` (Verilator on Ubuntu) and
-`make formal` where installable. Pin tool versions in the workflow and note any difference
+Planned for Gate 9 (D-010), not yet running: GitHub Actions on every push runs `make lint`,
+`make regression` and `make formal` on the pinned image. Pin tool versions in the workflow and note any difference
 from the local versions in §1.
 
 Since 2026-11-15 a light workflow (`.github/workflows/checks.yml`, D-015) runs on every push and

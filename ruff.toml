@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Python lint rules for scripts/ (D-015): one place, so a local `ruff check scripts/` and CI agree.
+[lint]
+select = ["F", "E9", "B"]

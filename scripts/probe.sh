@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
-# M0 toolchain capability probes.
+# Toolchain capability probes (p01 to p27; tb/probes/README.md).
 #
 # Runs every (probe, check) pair, writes one line per check to
 # build/probe/results.txt, and compares against tb/probes/expected.txt.

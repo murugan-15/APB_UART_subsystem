@@ -21,7 +21,7 @@ Lesson:          <one line>
 
 ### BUG-001 — Concurrent-SVA probe: stimulus race made a true property fire
 Date:            2026-10-10
-Found by:        Self-check in probe p04 (good property expected silent)
+Found by:        Self-check in probe p04 (good property expected silent; Mac suite numbering, main suite p09)
 Reproduce:       `make probe` at the pre-fix revision of tb/probes/p04_sva_concurrent.sv (Verilator 5.050)
 Symptom:         `INFO: good_fails=3 bad_fails=3` — the property that holds by construction
                  (`$rose(req) |-> ##1 ack`) fired once per req pulse.
@@ -35,7 +35,8 @@ Root cause:      Race between two processes triggered by the same event (testben
 Classification:  testbench
 Fix:             `ack` became a posedge flop (`always @(posedge clk) ack <= req;`), which is the
                  realistic DUT shape: stimulus changes on negedge, design samples on posedge.
-                 Uncommitted at time of writing (M0 commit).
+                 Uncommitted at time of writing (M0 commit); commit not recorded (original line, its
+                 branch deleted 2026-10-14).
 Regression:      `make probe`: p04 verilator `good_fails=0 bad_fails=3` → PASS.
 Prevention:      Probe keeps a deliberately false property alongside the true one, so both
                  "never fires" and "always fires" are caught.
@@ -44,7 +45,8 @@ Lesson:          Drive stimulus and sample DUT on opposite edges, or use NBAs fr
 
 ### BUG-002 — Probe script masked an elaboration $error (`-Wno-fatal`)
 Date:            2026-10-10
-Found by:        Negative probe p06_param_bad (illegal DEPTH must fail elaboration)
+Found by:        Negative probe p06_param_bad (illegal DEPTH must fail elaboration; Mac suite numbering, main
+                 suite p08)
 Reproduce:       `verilator --binary -Wall -Wno-fatal ... -DP06_DEPTH=3 p06_param_stub.sv p06_param_check.sv`
 Symptom:         Illegal DEPTH=3 built and ran; probe reported "$error ignored".
 Evidence:        Log line `%Warning-USERERROR: p06_param_stub.sv:15:5: ... DEPTH must be a power of two`
@@ -53,7 +55,8 @@ Hypothesis:      Verilator reports elaboration `$error` as the USERERROR *warnin
                  makes all warnings non-fatal.
 Root cause:      Script flag choice (`-Wall -Wno-fatal` to keep TB lint noise non-fatal).
 Classification:  script
-Fix:             Added `-Werror-USERERROR` to the Verilator build line in scripts/probe.sh.
+Fix:             Added `-Werror-USERERROR` to the Verilator build line in scripts/probe.sh (commit not
+                 recorded: original line, its branch deleted 2026-10-14).
 Regression:      `make probe`: p06_param_bad verilator → PASS (rejected with the intended message);
                  p06_param_ok still PASS.
 Prevention:      p06_param_bad stays in `make probe`; the same flag must go into `make sim`/`make lint`.
@@ -90,3 +93,9 @@ tool gaps. Recorded so the lesson is kept.
   "sorry: ... single string argument", for a different reason than intended.
   The probe now uses a single string and pins the format-args gap as its own
   check (`iverilog-fmtargs`).
+- **A formal assertion fails at step 0 without a guard.** p13's assertion first
+  failed under sby at step 0: before reset has taken effect the state is
+  unconstrained (`assume(rst)` constrains only the next state). Fix: guard it
+  with `f_past_valid` (commit 2d11285, its message records the finding; p11
+  pins the same effect as its `noguard` case). Rule 9: every check that reads
+  history or state not yet reset carries the guard.

@@ -23,9 +23,11 @@ Checks (each prints one line per problem; exit 1 if any):
      context_note.md or spec.md), D-NNN (in decisions.md) or "seed: <item>" (a feature-table area or a
      draft register of uart_spec_seed.md), every reference it names exists, and it never names the study
      material (guide, cards, Doubts, MCQ, a study Set); the Stage is v0.1, v0.5 or v1.0 (D-003); the
-     Verify method lists sim, assertion, formal, board or review; the last cell is not empty. spec.md
-     has an "Assumptions" section of A-NN rows and an "Open items" section whose rows name who decides
-     and by which gate. Before spec.md exists the self-test runs the check on a built-in fixture.
+     Verify method lists sim, assertion, formal, board or review, with at least one of the first four (review
+     never stands alone); the last cell is neither empty nor a placeholder. spec.md has the sections
+     Assumptions (A-NN, with the impact if wrong), Non-goals (NG-NN, with a basis), Unsupported behaviour
+     (UB-NN, with what happens) and Open items (OI-NN, naming who decides and a gate from 2 to 12); an empty
+     section says "None.". Before spec.md exists the self-test runs the check on a built-in fixture.
 Not checked (read these by eye): a second, stale quote beside a correct one; whether a cited probe
 tests the claim that cites it; tool versions in section 1.1; numbers a probe asserts (38 of 40).
 
@@ -163,7 +165,7 @@ FIXTURE = """# Fixture (check_docs self-test only)
 
 | ID | Behaviour | What happens |
 |---|---|---|
-| UB-01 | A write with PSTRB other than all ones. | the strobe is ignored |
+| UB-01 | A transfer whose PADDR changes between Setup and Access. | the Access cycle is answered as its signals stand |
 
 ## Open items
 

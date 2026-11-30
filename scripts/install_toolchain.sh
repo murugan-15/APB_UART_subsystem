@@ -11,7 +11,8 @@
 # Usage: sudo scripts/install_toolchain.sh [PREFIX]   (default /opt/eda)
 # Then:  export PATH=/opt/eda/bin:$PATH
 # Takes an estimated 40-60 min on 4 cores the first time (not timed end to end). Logs land in $BUILD/<tool>.log.
-# A tool already installed at its pinned version is skipped, so the script can
+# A tool already installed at its pinned version is skipped (the Python tools are always
+# reinstalled from requirements-tools.txt, which pip skips when the pins match), so the script can
 # be re-run after a version bump or to add the tools of D-013.
 set -euo pipefail
 
@@ -43,7 +44,7 @@ deps() {
     build-essential autoconf automake flex bison help2man perl python3 \
     python3-pip python3-click cmake libfl-dev zlib1g-dev ccache gperf libgmp-dev \
     libreadline-dev tcl-dev libffi-dev pkg-config graphviz clang lld git \
-    gawk lcov sigrok-cli liblz4-dev xxd
+    gawk lcov sigrok-cli shellcheck liblz4-dev xxd
   command -v cargo >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cargo
 }
 
@@ -83,7 +84,8 @@ build_yosys() {
 
 build_sby() {
   fetch https://github.com/YosysHQ/sby "$SBY_TAG" sby
-  cd "$BUILD/sby" && make install PREFIX="$PREFIX"
+  cd "$BUILD/sby" && make install PREFIX="$PREFIX" \
+    && mkdir -p "$PREFIX/share/sby" && echo "$SBY_TAG" >"$PREFIX/share/sby/VERSION"
 }
 
 build_yices() {
@@ -153,7 +155,7 @@ step yices     build_yices     has yices --version "${YICES_TAG#yices-}" &
 wait
 # sby, mcy and eqy install into the yosys prefix, so yosys first.
 step yosys     build_yosys     has yosys -V "Yosys ${YOSYS_TAG#v} "
-step sby       build_sby       test -x "$PREFIX/bin/sby"
+step sby       build_sby       grep -qxF "$SBY_TAG" "$PREFIX/share/sby/VERSION"
 step z3        install_z3      has z3 --version "${Z3_VERSION%.0}"
 step mcy       build_mcy       grep -qxF "$MCY_TAG" "$PREFIX/share/mcy/VERSION"
 step eqy       build_eqy       grep -qxF "$EQY_TAG" "$PREFIX/share/eqy/VERSION"
@@ -169,9 +171,11 @@ sby --help >/dev/null && echo "sby OK"; yices --version | sed -n 1p; z3 --versio
 echo "mcy $(cat "$PREFIX/share/mcy/VERSION" 2>/dev/null || echo missing)"
 echo "eqy $(cat "$PREFIX/share/eqy/VERSION" 2>/dev/null || echo missing)"
 echo "uvm-verilator $(cat "$PREFIX/share/uvm-verilator/VERSION" 2>/dev/null || echo missing)"
-svlint --version; lcov --version | sed -n 1p; sigrok-cli --version | sed -n 1p
+svlint --version; lcov --version | sed -n 1p; sigrok-cli --version | sed -n 1p; shellcheck --version | sed -n 2p
+echo "sby $(cat "$PREFIX/share/sby/VERSION" 2>/dev/null || echo missing)"
 echo "peakrdl $(peakrdl --version 2>&1 | sed -n 1p)"; reuse --version | sed -n 1p
 echo "fusesoc $(fusesoc --version 2>&1 | sed -n 1p)"
+python3 -m pip show ruff edalize wavedrom 2>/dev/null | grep -E '^(Name|Version):' | paste - -
 python3 -c "import pyslang; print('pyslang', pyslang.__version__)"
 # Nonzero exit if any step failed, so a CI image build cannot succeed with a tool missing.
 ! grep -q '^FAIL' "$STATUS"
