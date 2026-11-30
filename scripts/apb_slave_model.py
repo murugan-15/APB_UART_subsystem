@@ -20,7 +20,11 @@ constants below, so a wrong offset constant would pass both):
            The RX checks of REQ-IF-003 and REQ-IF-005 use the checker's own RX queue, built from the
            receiver's push strobe and byte (the receiver-to-FIFO boundary, D-037) and the pops seen at
            the pins, never the slave's FIFO; the whole-state compare checks that a push adds one entry,
-           and leaves the value stored to REQ-IF-005 (plant rx_store_corrupt).
+           and leaves the value stored to REQ-IF-005 (plant rx_store_corrupt). REQ-FUNC-002 detects its
+           corner on that queue too. REQ-IF-006 and REQ-ERR-003 remain whole-state transition checks of the
+           FIFO (their cells are reviewed with those rows). Until seed decision 5 the stimulus sends no push
+           into a full RX FIFO outside a completing RXDATA read, as the cells of REQ-IF-004 and REQ-IF-005 do;
+           the directed cases never push into a full RX FIFO.
 
 Conditions, as the rows state them: "TX FIFO full" is the TX FIFO full flag (level equal to the depth)
 in the Access cycle of the write; "RX FIFO empty" is the RX FIFO empty flag (level 0) in the Access cycle
@@ -215,8 +219,8 @@ class Checker:
         self.q = (q0[1:] if rx_read and q0 else q0)
         if rx_read and q0:
             self.last = q0[0]
-        if rx_push is not None and len(self.q) < DEPTH:       # D-036; a push into a full FIFO with no pop is
-            self.q = self.q + [rx_push]                       # dropped as the slave does (seed decision 5 open)
+        if rx_push is not None and len(self.q) < DEPTH:       # D-036; the stimulus sends no push into a full
+            self.q = self.q + [rx_push]                       # FIFO with no pop (seed decision 5 open)
         exp_r = dict(r0)
         access = psel and penable
         if access and not pready:
@@ -276,9 +280,9 @@ class Checker:
                         if prdata & 0xFF != q0[0]:
                             self.fail('REQ-IF-005', f'RXDATA read returned 0x{prdata:X}, head 0x{q0[0]:X}')
                         exp_rx = [rx0[1:] + ([pv] if rx_push is not None else [])]   # D-036: kept when full
-                        if rx_push is not None and len(rx0) == DEPTH:
+                        if rx_push is not None and len(q0) == DEPTH:
                             self.cov['pop and push, rx full'] += 1
-                            if rx1 != exp_rx[0]:
+                            if rx1 != rx0[1:] + [rx_push]:        # the pushed byte as the strobe gave it (D-037)
                                 self.fail('REQ-FUNC-002', 'a receiver push in the cycle a read popped a full RX FIFO was not kept as the newest entry')
                                 exp_rx = [rx1]
                         if rx1 not in exp_rx:
@@ -352,12 +356,18 @@ def run(plant, seed=1):
     for block in range(8):
         p_pop = 0.4 if block % 2 else 0.02
         for _ in range(600):
+            full = len(c.q) == DEPTH                     # the test's own count (D-037), never the slave's
             if rnd.random() < 0.3:
-                idle(s, c, rnd.random() < p_pop, rnd.randrange(256) if rnd.random() < 0.3 else None)
+                idle(s, c, rnd.random() < p_pop, rnd.randrange(256) if rnd.random() < 0.3 and not full else None)
             else:
                 sp = (rnd.random() < p_pop, rnd.random() < p_pop)
+                pw, off = rnd.random() < 0.5, rnd.choice(offs)
                 rp = tuple(rnd.randrange(256) if rnd.random() < 0.2 else None for _ in range(2))
-                transfer(s, c, rnd.random() < 0.5, rnd.choice(offs), rnd.randrange(256), sp, rp)
+                if full:                                 # no overrun until seed decision 5: a push meets a full
+                    rp = (None, rp[1])                   # FIFO only with a completing read
+                if (full or (rp[0] is not None and len(c.q) == DEPTH - 1)) and not (not pw and off == RXDATA):
+                    rp = (rp[0], None)                   # the Setup push fills it: no push in the Access cycle
+                transfer(s, c, pw, off, rnd.randrange(256), sp, rp)
     return c
 
 
