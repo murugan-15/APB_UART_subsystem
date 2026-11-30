@@ -173,7 +173,8 @@ Other tools (D-013):
    `f_past_valid` guard on every check that reads history or state that
    isn't reset yet. (p10, p11, p13)
 10. **Formal checkers are instantiated explicitly under `` `ifdef FORMAL``,
-    never via `bind`.** Yosys drops `bind` without a warning. (p12)
+    never via `bind`.** Yosys drops `bind` without a warning. They live only
+    in `formal/`, never in an `rtl/` file (D-034). (p12)
 11. **Input requirements use `` `ASSUME``**: assume in formal, assert in sim.
     Every assumption must be matched by an assertion where the input is
     driven. (p13)
@@ -316,7 +317,7 @@ This applies to every project unless overridden by a later entry in `docs/decisi
 
 Goal: a small set of high-quality properties that never clash between simulation and formal.
 
-- **Formal properties** live in the RTL under `` `ifdef FORMAL `` or in `formal/properties/`,
+- **Formal properties** live only in checker modules under `formal/` (D-034), instantiated under `` `ifdef FORMAL ``,
   written in the subset that open-source Yosys accepts: immediate `assert`/`assume`/`cover`
   inside clocked `always` blocks, using `$past` with an `f_past_valid` guard. Treat
   concurrent SVA as unsupported in formal unless a probe proves otherwise.
@@ -331,15 +332,15 @@ Goal: a small set of high-quality properties that never clash between simulation
 
 ---
 
-## 6. FPGA flow (Basys 3 / Artix-7) — APPROVED (D-002, 2026-10-10)
+## 6. FPGA flow (Basys 3 / Artix-7) — APPROVED (D-002, 2026-10-10; hosts D-035, 2026-11-30)
 
 Vivado does not run natively on macOS, so the flow is tiered:
 
 | Tier | Flow | Runs on | When | Evidence produced | Status of numbers |
 |---|---|---|---|---|---|
-| 1. Resources | Yosys `synth_xilinx` | Mac + CI | Every commit, from v0.1 | `build/reports/synth.txt` (LUT/FF/BRAM/LUTRAM/DSP, inferred-memory check) | Pre-P&R estimate |
-| 2. Bring-up | openXC7 (Yosys → nextpnr-xilinx → Project X-Ray) + openFPGALoader (`-b basys3`) | Mac (Linux container as fallback) | v1.0 bring-up, optionally earlier | Bitstream, programmed board, `sigrok-cli` UART decode in `build/reports/bringup/` | Timing indicative only |
-| 3. Sign-off reports | Vivado (free edition, XC7A35T) | x86 Linux/Windows machine (lab PC or cloud VM) | Once per release, at v1.0 | `report_utilization`, `report_timing_summary` against the XDC clock constraint, saved to `build/reports/vivado/` | Quotable implementation results |
+| 1. Resources | Yosys `synth_xilinx` | cloud host + CI (D-035) | Every commit, from v0.1 | `build/reports/synth.txt` (LUT/FF/BRAM/LUTRAM/DSP, inferred-memory check) | Pre-P&R estimate |
+| 2. Bring-up | openXC7 (Yosys → nextpnr-xilinx → Project X-Ray) + openFPGALoader (`-b basys3`) | bitstream on the cloud host; the Mac programs the board and captures (D-035) | v1.0 bring-up, optionally earlier | Bitstream, programmed board, `sigrok-cli` UART decode in `build/reports/bringup/` | Timing indicative only |
+| 3. Sign-off reports | Vivado (free edition, XC7A35T) | first the cloud host at Gate 10 entry, else a rented x86 Linux VM (D-035) | Once per release, at v1.0 | `report_utilization`, `report_timing_summary` against the XDC clock constraint, saved to `build/reports/vivado/` | Quotable implementation results |
 
 Rules:
 - RTL in `rtl/` is vendor-neutral: no Xilinx primitives or vendor attributes. Board-specific
@@ -350,8 +351,8 @@ Rules:
   two files.
 - Every reported timing or resource number names the tier and tool version it came from.
   Tier 1 and Tier 2 numbers are never presented as Vivado results.
-- Tier 2 setup on macOS is community-supported; if it fails, record the limitation in
-  `project_status.md` and move bring-up to the Tier 3 machine.
+- Tier 2 runs on the cloud host (D-035); if the open flow fails there, record the limitation in
+  `project_status.md`. With no Tier 3 host, v1.0 states its timing as Tier 1/2 (D-003, D-035).
 - Vivado runs are scripted in Tcl (`scripts/vivado_build.tcl`, non-project mode) so they
   are reproducible on any x86 machine.
 

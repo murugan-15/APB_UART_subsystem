@@ -626,6 +626,55 @@ Impact:        docs/spec.md REQ-IF-012; scripts/apb_slave_model.py plants double
 Decided by:    me (2026-11-28)
 Supersedes:    none
 
+
+### D-033 — STATUS is read-only; error events live in INT_STATUS (spec open item OI-05)
+Date:          2026-11-30
+Phase:         2
+Decision:      STATUS holds live levels only and is read-only: a write to it gets PSLVERR with no side
+               effect (D-027). Every latched event, the receive errors included, is a bit of INT_STATUS,
+               so seed decision 6 (clear semantics) concerns INT_STATUS only.
+Alternatives:  Error bits in STATUS, cleared by writing 1 (the seed's "R (+W1C on error bits?)"): two
+               registers with clear rules, and REQ-ERR-005 would cover RXDATA only.
+Reason:        One rule per register: STATUS shows levels, INT_STATUS latches events (the model D-019
+               already uses for TX_OVF); a write to STATUS is then always a driver error, which the bus
+               reports.
+Impact:        docs/spec.md REQ-ERR-005, REQ-IF-009, REQ-IF-011; the registers batch (seed decision 6);
+               scripts/apb_slave_model.py (plant ro_write).
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-034 — Formal properties live only in checker modules under formal/
+Date:          2026-11-30
+Phase:         2 (applies from Gate 5)
+Decision:      Formal properties are written only in checker modules under formal/, instantiated under
+               `ifdef FORMAL (conventions rule 10); no file in rtl/ holds a formal property. svlint reads
+               rtl/ only.
+Alternatives:  Properties inside RTL files under `ifdef FORMAL (conventions section 5 as first written),
+               which needs a probe of how svlint treats ifdef blocks, since its rule file forbids plain
+               `always` and formal properties use clocked `always` blocks (rule 9, p11, p13).
+Reason:        The conflict between the style lint and the formal idiom disappears without a tool run;
+               RTL files stay free of verification code, so the three readers of make lint see only RTL.
+Impact:        conventions sections 2.2 (rule 10) and 5; formal/ layout at Gate 8; make lint scope.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-035 — Where each FPGA tier runs (supersedes D-002 in part)
+Date:          2026-11-30
+Phase:         2 (applies at Gates 5 and 10)
+Decision:      Tier 1 (Yosys resources) runs on the cloud host and in CI. Tier 2: the openXC7 bitstream
+               is built on the cloud host (x86_64 Linux); the owner programs the Basys 3 from the Mac
+               with openFPGALoader and captures the line with sigrok-cli. Tier 3 (Vivado reports) is
+               first tried on the cloud host at Gate 10 entry, with the installer run by the owner; if
+               that fails, a short-lived rented x86 Linux VM; with neither, v1.0 ships with its timing
+               stated as Tier 1/2 (indicative), as D-003 allows.
+Alternatives:  D-002 as written (Tier 2 bring-up on the Mac, Linux container as fallback): the owner
+               has no x86 machine, and the open flow is community-supported on macOS only.
+Reason:        The cloud host already runs the pinned toolchain; only programming and capture need the
+               board, which is at the Mac.
+Impact:        conventions section 6; Gate 10 plan; README limits.
+Decided by:    me (2026-11-30)
+Supersedes:    D-002 in part: where each tier runs. Its tiers and their evidence rules stand.
+
 ## Errata
 
 Corrections to cross-references and counts inside entries; no decision changes (see the note at the top).
@@ -635,4 +684,5 @@ Corrections to cross-references and counts inside entries; no decision changes (
 | D-023 | Impact | check 8 (self-test 43 of 43) | the count at adoption; 46 of 46 since 99a437d (project_status.md, Check results) | 2026-11-28 audit, D-3 |
 | D-029 | Impact | REQ-ERR-001, REQ-ERR-002, REQ-IF-006 | REQ-ERR-001, REQ-ERR-002, REQ-IF-007 (the rows were renumbered after the second read; REQ-IF-006 is the RXDATA pop) | 2026-11-28 audit, D-1 |
 | D-019 | Decision | (seed open decision 3, still open) | decided since by D-025 (drop and flag), so D-019 applies unconditionally | 2026-11-28 audit, private P-63 |
+| D-029, D-030 | Decided by | me (no preference given 2026-11-28; ...) | confirmed explicitly by the owner on 2026-11-30 (AGENTS.md §1: protocol and error behaviour are the owner's call) | 2026-11-28 audit, D-4 |
 | D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is "a legal transfer completes with PSLVERR low") | 2026-11-28 audit, D-2 |
