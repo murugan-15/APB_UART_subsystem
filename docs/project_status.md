@@ -4,7 +4,7 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 2 — Requirements (APB batch decided; spec rows in progress; Gate 1 closed 2026-11-27)
+Current phase/gate: 2 — Requirements (docs/spec.md written, its second read pending; Gate 1 closed 2026-11-27)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   none — Gate 2 deliverable is docs/spec.md with REQ-* IDs
 Last updated:       2026-11-30
@@ -16,7 +16,7 @@ Last updated:       2026-11-30
 |---|---|---|
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
-| 2 Requirements | in progress (all Gate 2 decision batches taken, D-025 to D-067; all 51 rows drafted, modelled (67 planted bugs caught) and their verify cells agreed 2026-11-30; docs/spec.md next) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
+| 2 Requirements | in progress (`docs/spec.md` written 2026-11-30: 54 rows, D-025 to D-069, check 8 passes; every behaviour row modelled, 68 planted bugs caught; every verify cell agreed; its second read running) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | not started | |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
@@ -166,7 +166,11 @@ See `docs/decisions.md` (D-001 to D-069).
       fast at 8N1 (shared tick; 3.53 % at 8E1) loses the next start edge, and ±2 % at each end does not fit. Options: re-arm in
       STOP (4.58 %), the restarted RX counter (4.56 % at D = 54), or a stated lower limit (found
       2026-11-24 by a cycle model of the proposed receiver, Gate 1 checkpoint; the numbers come from a study model in
-      the private repository and are claims until the Gate 3 receiver model in `scripts/` reproduces them)
+      the private repository and are claims until the Gate 3 receiver model in `scripts/` reproduces them). Target
+      since D-068: the far end ±3 % at every promised rate and format (REQ-TIM-004); the Gate 2 model receiver (one
+      sample at tick 8, push at the first stop sample) passes it in `scripts/apb_slave_model.py` (a claim, D-024)
+- [x] Far-end tolerance ±3 % and the rates promised at PCLK 100 MHz — D-068; clock target PCLK 100 MHz, resource
+      budget and power as open items — D-069, 2026-11-30
 - [x] Basis of every requirement and evidence of every behaviour — D-021, 2026-11-25 (study material is
       overview only; enforced gate by gate from Gate 2)
 - [x] Gate 1 closed on measured error rates; study guide frozen, later changes are errata or evidence links; new Doubts entries stay allowed — D-022, 2026-11-27
@@ -220,7 +224,6 @@ See `docs/decisions.md` (D-001 to D-069).
 
 ## Next step
 
-Gate 2 (REQUIREMENTS). All decision batches are taken (D-025 to D-067). All 51 rows are drafted, modelled
-(`scripts/apb_slave_model.py`: 67 planted bugs, each caught under its row) and each has an agreed "How would you verify
-it?" cell (private verify record, 2026-11-30). Next: `docs/spec.md` in the layout of D-023 (check 8), with O-11's far-end
-tolerance statement computed by script, which closes Gate 2; then Gate 3 as one decision set.
+Gate 2 (REQUIREMENTS). `docs/spec.md` holds 54 rows (D-025 to D-069), each modelled or a structure row, each with an
+agreed verify cell; check 8 passes on it. Next: the second read of what is new in it, its fixes, then close Gate 2
+(gate row, tools check row 2) and open Gate 3 (DESIGN) with the SystemRDL map, as one decision set.
