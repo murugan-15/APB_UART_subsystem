@@ -16,7 +16,7 @@ Last updated:       2026-11-30
 |---|---|---|
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
-| 2 Requirements | in progress (APB batch decided, D-025 to D-032; spec rows drafted and modelled) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
+| 2 Requirements | in progress (all Gate 2 decision batches taken, D-025 to D-056; APB rows drafted, modelled and their verify cells agreed; rows for D-039 to D-052 next) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | not started | |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
@@ -55,7 +55,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Probes | pass — matches baseline (48 PASS / 20 FAIL known tool limits / 0 UNAVAIL over 68 checks), 2026-11-15, cloud host, toolchain rebuilt from `scripts/install_toolchain.sh` | `make probe` | `build/probe/results.txt`; baseline `tb/probes/expected.txt` (re-accepted 2026-11-15, D-011 to D-013); summary in `conventions.md` §2 |
 | Probes, original Mac suite | pass — matches its baseline (26 PASS / 8 FAIL / 1 UNAVAILABLE), 2026-11-15, cloud host | `make probe-mac` | `build/reports/probes_mac.txt`; `tb/probes/mac_suite/README.md` |
 | License headers | pass — every file, 2026-11-15 | `make license` | `reuse lint` output; `REUSE.toml` (D-014) |
-| Documents agree with each other and the repository | pass, self-test 46 of 46 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass), 2026-11-27 | `make check-docs` | `scripts/check_docs.py` output |
+| Documents agree with each other and the repository | pass, self-test 48 of 48 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
 | Lint | not run | `make lint` (not implemented) | |
 | Regression | not run | `make regression` (not implemented) | |
 | Formal | not run | `make formal` (not implemented) | |
@@ -130,7 +130,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-052).
+See `docs/decisions.md` (D-001 to D-056).
 
 ## Open decisions (mine to make)
 
@@ -145,7 +145,7 @@ See `docs/decisions.md` (D-001 to D-052).
 - [x] Async FIFO / separate UART clock — D-051 (at v1.0), 2026-11-30; its CDC design at Gate 3
 - [x] Register description — D-007 (SystemRDL for docs and header, hand-written RTL), 2026-10-23
 - [x] FPGA APB driver — D-008 (on-board test sequencer), 2026-10-23
-- [ ] Soft CPU running the C driver on the board — revisit after v1.0
+- [ ] Soft CPU running the C driver on the board — owner, revisit after v1.0
 - [x] License — D-009 (Apache-2.0), 2026-10-23
 - [x] CI — D-010 (own pinned toolchain image on GHCR, CI on every push, Codespaces), 2026-10-23
 - [x] ASIC flow (OpenLane / SKY130) — not pursued (2026-10-23)
@@ -160,7 +160,7 @@ See `docs/decisions.md` (D-001 to D-052).
 - [x] Verification register model from SystemRDL, in principle — D-018, 2026-11-17 (confirm at Gate 4 after a probe)
 - [x] TX_OVF as a W1C INT_STATUS event with an enable — D-019, 2026-11-17 (applies: seed decision 3 taken as drop and flag, D-025)
 - [x] tx_done means the transmitter is idle — D-020, 2026-11-17
-- [ ] RX re-arm in a back-to-back burst — decide in Phase 3: as proposed, the receiver decides the stop
+- [ ] RX re-arm in a back-to-back burst — owner, Gate 3: as proposed, the receiver decides the stop
       bit at tick 153 and updates its previous-sample flop on every tick, so a far end more than 3.90 %
       fast at 8N1 (shared tick; 3.53 % at 8E1) loses the next start edge, and ±2 % at each end does not fit. Options: re-arm in
       STOP (4.58 %), the restarted RX counter (4.56 % at D = 54), or a stated lower limit (found
@@ -189,25 +189,32 @@ See `docs/decisions.md` (D-001 to D-052).
       BAUDDIV applies when both directions idle, STATUS.BAUD_PEND; irq from live data conditions and sticky events; RX
       timeout 4 character times; RX_THR 1 to DEPTH; any non-APB set beats a clear; CTRL fields and reset; one clock in
       v0.1/v0.5, a UART clock with async FIFOs at v1.0; loopback at v1.0)
+- [x] Gate 2 exit check of the rules and records — D-053 (the testbench instantiates the formal/ checkers), D-054 (v1.0
+      designed at Gate 3, built in a second pass after v0.5), D-055 (lint, regression and formal in CI before v0.5), D-056
+      (D-037's method also for REQ-IF-006 and REQ-ERR-003), 2026-11-30
+- [ ] Clock-domain crossings at v1.0 (D-051): every rule written for one clock that compares a PCLK event with a
+      transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL,
+      the INT_STATUS sets, the timeout restart) gets its v1.0 rule; owner, Gate 3 (Gate 2 exit check, records R-02)
 - [ ] How the simulation testbench reads the receiver's push strobe and byte (D-037) and the shifter's pop strobe
       (D-038) on Verilator: a hierarchical
-      reference or a bind into a checker module; owner, a probe in `tb/probes/` before the Gate 5 RX tests (found by
+      reference or a bind into a checker module; owner, Gate 5 (a probe in `tb/probes/` before the RX tests) (found by
       the re-read of the verify rows 1-5 fix, finding 4)
 - [ ] Where the formal checker of D-034 is instantiated (a wrapper under formal/ reading the DUT's ports, or a bind-free
-      instance in the RTL under `ifdef FORMAL`) and how it reaches internal state; a probe before Gate 8 (found by the
+      instance in the RTL under `ifdef FORMAL`; the simulation instance of D-053 too) and how it reaches internal state;
+      owner, Gate 5 for the simulation instance (D-053's probe), Gate 8 for formal (found by the
       read of the audit fixes, F-06)
-- [ ] Shadow BAUDDIV load against RX start detection — decide in Phase 3 with the receiver: with the proposed
+- [ ] Shadow BAUDDIV load against RX start detection (loads now restricted to idle by D-045) — owner, Gate 3, with the receiver: with the proposed
       up-counter (restart at 0 on a load), a load between a start edge and the tick that detects it delays the
       detection by up to 2D − 2 cycles instead of D − 1, which narrows the receiver's error budget (found 2026-11-27 by
       the second reader's cycle model, private read fixes8 finding 6; a claim until the Gate 3 receiver model in
       `scripts/` re-runs it)
-- [ ] CDC sign-off has no free tool: written review plus a structural script (decide the script's
-      scope with the Phase 3 clocking decision)
+- [ ] CDC sign-off has no free tool: written review plus a structural script; its scope: owner, Gate 3, with the
+      v1.0 clocking (D-051)
 
 ## Next step
 
-Gate 2 (REQUIREMENTS). Entry done (check 8 for D-021 and D-023; the private freeze rule of D-022). The APB group
-(seed decisions 3, 4, 7, 9) is decided (D-025 to D-028, refined by D-029 to D-032); its rows are drafted and modelled
-(`scripts/apb_slave_model.py`), and the owner is writing the "How would you verify it?" cell of each row. Then
-`docs/spec.md` is created in the layout of D-023, and the next groups follow: FIFO and errors (seed decisions 5, 1),
-then registers (6, 8).
+Gate 2 (REQUIREMENTS). Decided: the APB group (D-025 to D-032, D-036 to D-038), FIFO and errors (D-039 to D-043),
+registers (D-044 to D-052) and the Gate 2 exit check of the rules and records (D-053 to D-056). The 21 APB rows are
+drafted, modelled (`scripts/apb_slave_model.py`) and each has an agreed "How would you verify it?" cell (private verify
+record). Next: the rows for D-039 to D-052 with the model extended and their verify cells; then `docs/spec.md` in the
+layout of D-023 (check 8), which closes Gate 2.
