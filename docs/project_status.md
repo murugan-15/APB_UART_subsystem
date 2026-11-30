@@ -181,6 +181,9 @@ See `docs/decisions.md` (D-001 to D-037).
 - [x] Where each FPGA tier runs (supersedes D-002 in part) — D-035, 2026-11-30
 - [x] Receiver push kept when a read pops a full RX FIFO (read before write) — D-036, 2026-11-30
 - [x] RX checks observe the receiver's push strobe at the receiver-to-FIFO boundary — D-037, 2026-11-30
+- [ ] How the simulation testbench reads the receiver's push strobe and byte (D-037) on Verilator: a hierarchical
+      reference or a bind into a checker module; owner, a probe in `tb/probes/` before the Gate 5 RX tests (found by
+      the re-read of the verify rows 1-5 fix, finding 4)
 - [ ] Where the formal checker of D-034 is instantiated (a wrapper under formal/ reading the DUT's ports, or a bind-free
       instance in the RTL under `ifdef FORMAL`) and how it reaches internal state; a probe before Gate 8 (found by the
       read of the audit fixes, F-06)

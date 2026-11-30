@@ -730,3 +730,4 @@ changes (see the note at the top).
 | D-019 | Decision | (seed open decision 3, still open) | decided since by D-025 (drop and flag), so D-019 applies unconditionally | 2026-11-28 audit, private P-63 |
 | D-029, D-030 | Decided by | me (no preference given 2026-11-28; ...) | confirmed explicitly by the owner on 2026-11-30 (AGENTS.md §1: protocol and error behaviour are the owner's call) | 2026-11-28 audit, D-4 |
 | D-031 | Impact | REQ-IF-009 | REQ-IF-010 (REQ-IF-009 is the row on PSLVERR low for a legal transfer) | 2026-11-28 audit, D-2 |
+| D-037 | Impact | the probe of the open item on D-034 below | the probe of the open item in project_status.md (how the testbench reads the receiver's push strobe and byte on Verilator), a separate item from the formal checker of D-034 | 2026-11-30 re-read of the verify rows 1-5 fix, finding 4 |
