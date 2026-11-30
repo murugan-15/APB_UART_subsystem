@@ -15,12 +15,24 @@ error), under F-16's statement that the driver uses the closest divisor (stated 
 Mismatch: what the receiver must absorb is the ratio of the two rates; the worst case pairs the own
 error with the far-end bound of the opposite sign, so it is printed as |own| + far bound.
 
-Usage: python3 scripts/baud_tolerance.py [--plant]   (prints the table; exit 1 if a self-check fails;
-       --plant truncates the divisor, which the self-check must catch)
+Worst mismatch at the far-end limit (D-068): the far end at +-3 % of nominal against the block's own rate, the larger of
+1.03 / (1 + own) - 1 and 1 - 0.97 / (1 + own) over the promised rates: what the receiver must absorb.
+
+Docs check (--docs): every number D-068 and docs/spec.md print from this script is compared with the computed value
+(the promised rate list, 0.469 %, -3.119 % at D = 14 and 7, the 1.36 % far-end bound, the worst mismatch); its
+self-test changes one printed number and must see it refused. The model imports PROMISED from here (one list).
+
+Usage: python3 scripts/baud_tolerance.py [--plant] [--docs]   (prints the table; exit 1 if a self-check fails;
+       --plant truncates the divisor, which the self-check must catch; --docs also checks the documents)
 """
+import re
 import sys
+from pathlib import Path
 
 RATES = [9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
+PROMISED = RATES[:6]         # D-068: the rates promised at PCLK 100 MHz
+LIMIT = 0.03                 # D-068: the far end within +-3 % of nominal
+ROOT = Path(__file__).resolve().parent.parent
 PCLK_BOARD = 100e6           # F-13: the Basys 3 oscillator
 FT_CLOCKS = {"x10": 120e6 / 10, "x16": 120e6 / 16}
 FT_PRESCALER_MAX = 2 ** 14 - 1
@@ -55,6 +67,52 @@ def table(pclk):
     return rows
 
 
+def worst_mismatch(pclk=PCLK_BOARD):
+    """Largest relative rate mismatch between a far end at +-LIMIT and the block, over the promised rates."""
+    best = (0.0, None)
+    for r in PROMISED:
+        e = own(pclk, r)[1]
+        m = max((1 + LIMIT) / (1 + e) - 1, 1 - (1 - LIMIT) / (1 + e))
+        best = max(best, (m, r))
+    return best
+
+
+def doc_numbers():
+    """The strings the documents must print, from the computed values."""
+    rows = {r: (d, e, f) for r, d, e, f, _ in table(PCLK_BOARD)}
+    own_max = max(abs(rows[r][1]) for r in PROMISED)
+    far_max = max(rows[r][2] for r in PROMISED)
+    unprom = [r for r in RATES if r not in PROMISED]
+    m, mr = worst_mismatch()
+    return {
+        'rates': ', '.join(str(r) for r in PROMISED[:-1]) + f' and {PROMISED[-1]}',
+        'own': f'{own_max * 100:.3f} %',
+        'unpromised': f'{rows[unprom[0]][1] * 100:.3f} %',
+        'divisors': f'D = {rows[unprom[0]][0]} and {rows[unprom[1]][0]}',
+        'far': f'{far_max * 100:.2f} %',
+        'mismatch': f'{m * 100:.2f} % at {mr}',
+    }
+
+
+def docs_problems(texts, nums):
+    """texts: {name: text}. Every expected string must appear in the place that prints it."""
+    want = {'D-068': ('rates', 'own', 'unpromised', 'divisors', 'mismatch'), 'REQ-TIM-004': ('rates', 'far')}
+    probs = []
+    for name, keys in want.items():
+        for k in keys:
+            if nums[k] not in texts[name]:
+                probs.append(f'{name} does not print {k} as "{nums[k]}"')
+    return probs
+
+
+def doc_texts():
+    dec = (ROOT / 'docs/decisions.md').read_text()
+    d068 = re.search(r'^### D-068 .*?(?=^### |^## )', dec, re.M | re.S).group(0)
+    spec = (ROOT / 'docs/spec.md').read_text()
+    row = re.search(r'^\| REQ-TIM-004 \|.*$', spec, re.M).group(0)
+    return {'D-068': re.sub(r'\s+', ' ', d068), 'REQ-TIM-004': row}
+
+
 def self_check():
     """Hand-checkable anchors: 115200 at 100 MHz gives D = 54 (54.25 rounded), +0.469 %."""
     d, e = own(100e6, 115200)
@@ -69,10 +127,23 @@ def main():
     print(f"{'rate':>8} {'D':>5} {'own %':>8} {'far bound %':>12} {'|own|+far %':>12}")
     for r, d, e, f, m in table(PCLK_BOARD):
         print(f"{r:>8} {d:>5} {e * 100:>+8.3f} {f * 100:>12.3f} {m * 100:>12.3f}")
+    m, mr = worst_mismatch()
+    print(f"worst mismatch with the far end at +-{LIMIT * 100:.0f} % (promised rates): {m * 100:.2f} % at {mr}")
     if not self_check():
         print("self-check: FAIL")
         return 1
     print("self-check: pass")
+    if "--docs" in sys.argv:
+        nums, texts = doc_numbers(), doc_texts()
+        planted = dict(texts, **{'D-068': texts['D-068'].replace(nums['own'], '0.470 %')})
+        if not docs_problems(planted, nums):
+            print("docs check self-test: FAIL (a changed number was not refused)")
+            return 1
+        probs = docs_problems(texts, nums)
+        for p in probs:
+            print(f"docs check: {p}")
+        print(f"docs check: {'FAIL' if probs else 'pass'} (self-test: a changed number refused)")
+        return 1 if probs else 0
     return 0
 
 

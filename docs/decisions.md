@@ -1170,8 +1170,9 @@ Alternatives:  ±2 % (no source in the references); the board's far end only (th
 Reason:        FTDI states that a link should work without errors when the actual rate is within ±3 % of the
                required one [R15 p. 4] (F-16, stated for its older devices). The block's own error at the promised
                rates is at most 0.469 %, and -3.119 % at 460800 and 921600 (D = 14 and 7), by
-               scripts/baud_tolerance.py. The Gate 2 model receiver passes ±3 % at every promised rate and format
-               (scripts/apb_slave_model.py, 72 back-to-back bursts), a claim until the Gate 5 tests pass (D-024).
+               scripts/baud_tolerance.py, so the receiver must absorb a mismatch of up to 3.47 % at 57600 (the same
+               script). The Gate 2 model receiver passes ±3 % at every promised rate and format
+               (scripts/apb_slave_model.py, 108 back-to-back bursts, a phase sweep at 230400 among them), a claim until the Gate 5 tests pass (D-024).
 Impact:        docs/spec.md REQ-TIM-004 and the coverage of REQ-FUNC-016; open item OI-13 closed; the Gate 3
                receiver must keep this tolerance (O-11: its re-arm and sample point are chosen against it).
 Decided by:    me (2026-11-30)
@@ -1193,6 +1194,19 @@ Impact:        docs/spec.md REQ-NF-003 and open items OI-14 (resource budget) an
                timing evidence.
 Decided by:    me (2026-11-30)
 Supersedes:    none
+
+### D-070 — The clock target of D-069 holds from v1.0, not v0.5
+Date:          2026-11-30
+Phase:         2
+Decision:      REQ-NF-003 (PCLK 100 MHz met on the XC7A35T) is a v1.0 requirement: its evidence is the Gate 10
+               timing report (Tier 2, then Tier 3 where a host exists, D-035); v0.5 states no timing.
+Alternatives:  Keep v0.5 and run the Tier 2 timing script before the v0.5 cut at the Phase 8 exit (pulls Gate 10
+               work into the sprint).
+Reason:        v0.5 is cut at the Phase 8 exit (D-003), before any timing report exists, and no timing is claimed
+               without the tool report (AGENTS.md §11); found by the second read of docs/spec.md (S-01).
+Impact:        docs/spec.md REQ-NF-003 (Stage, Basis, cell).
+Decided by:    me (2026-11-30)
+Supersedes:    D-069 in part (from v0.5)
 
 ## Errata
 

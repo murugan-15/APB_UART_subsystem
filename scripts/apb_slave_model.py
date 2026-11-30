@@ -41,7 +41,8 @@ interval across a load is not checked). Not reachable: the PREADY-low clause of 
 modelled as the parameter check alone (a sweep of DEPTH 0 to 1024). Not modelled: REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
 receiver pushes given by the stimulus, the state machines idle), B line mode (v0.1), C line mode with v1.0
 loopback; then the far end (REQ-TIM-004, D-068): a uart_rx driver on its own clock, +-3 % off each promised rate at
-PCLK 100 MHz, back-to-back bursts in each format, checked at the pins (RXDATA reads). Stimulus rules (unsupported behaviour or open items of the rows): no CTRL write while a uart_rx start bit
+PCLK 100 MHz, back-to-back bursts in each format, with a first-edge phase sweep at the fastest rate, checked at the pins (RXDATA
+reads). Stimulus rules (unsupported behaviour or open items of the rows): no CTRL write while a uart_rx start bit
 is on the line, RX_EN set only while the uart_rx driver is between frames, a high gap after a 0 stop bit, LOOPBACK
 changed only with both directions idle.
 
@@ -53,6 +54,8 @@ caught first under the row it names.
 import argparse
 import random
 import sys
+
+from baud_tolerance import PROMISED   # scripts/baud_tolerance.py: the promised rates (D-068)
 
 DEPTH = 4
 WINDOW = 0x1000
@@ -1153,7 +1156,8 @@ def run(plant, seed=1):
 
 
 FAR_PCLK = 100e6                                   # F-13: the board's PCLK
-FAR_RATES = (9600, 19200, 38400, 57600, 115200, 230400)   # D-068: the rates promised at PCLK 100 MHz
+FAR_RATES = tuple(PROMISED)                          # D-068: the rates promised at PCLK 100 MHz (one list)
+FAR_SWEEP = (0, PAR_EN)                              # 8N1, 8E1: every 3rd first-edge phase at the fastest rate
 FAR_OFFSETS = (-0.03, 0.03)                          # D-068: the far end at either limit of its +-3 %
 FAR_FORMATS = (0, PAR_EN, PAR_EN | PAR_ODD, STOP2, PAR_EN | STOP2, PAR_EN | PAR_ODD | STOP2)   # 8N1 ... 8O2
 FAR_BYTES = (0x55, 0xA3, 0x0F)                       # one back-to-back burst
@@ -1166,49 +1170,51 @@ def far_end(plant, rates=FAR_RATES):
     each must equal what was sent with no error bit, then the RX FIFO must be empty (a read returns 0, D-026).
     Returns the failures and the number of bursts run."""
     fails, runs = [], 0
-    for rate in rates:
+    cases = [(r, f, x, None) for r in rates for f in FAR_FORMATS for x in FAR_OFFSETS]
+    if rates[-1] == FAR_RATES[-1]:                    # a phase sweep at the fastest rate (fewest cycles per tick)
+        d_top = round(FAR_PCLK / (16 * rates[-1]))
+        cases += [(rates[-1], f, x, ph) for f in FAR_SWEEP for x in FAR_OFFSETS for ph in range(0, d_top, 3)]
+    for rate, fmt, x, phase in cases:
         d = round(FAR_PCLK / (16 * rate))
-        for fmt in FAR_FORMATS:
-            for x in FAR_OFFSETS:
-                s, cyc = Slave(plant, 'line'), [0]
-                bits = []
-                for b in FAR_BYTES:
-                    data = [(b >> j) & 1 for j in range(8)]
-                    bits += [0] + data
-                    if fmt & PAR_EN:
-                        bits.append((sum(data) + (1 if fmt & PAR_ODD else 0)) % 2)
-                    bits += [1, 1] if fmt & STOP2 else [1]
-                period = FAR_PCLK / (rate * (1 + x))           # far-end bit time, in PCLK cycles
-                start = [None]
+        s, cyc = Slave(plant, 'line'), [0]
+        bits = []
+        for b in FAR_BYTES:
+            data = [(b >> j) & 1 for j in range(8)]
+            bits += [0] + data
+            if fmt & PAR_EN:
+                bits.append((sum(data) + (1 if fmt & PAR_ODD else 0)) % 2)
+            bits += [1, 1] if fmt & STOP2 else [1]
+        period = FAR_PCLK / (rate * (1 + x))           # far-end bit time, in PCLK cycles
+        start = [None]
 
-                def line(c, bits=bits, period=period, start=start):
-                    if start[0] is None or c < start[0]:
-                        return 1
-                    i = int((c - start[0]) / period)
-                    return bits[i] if i < len(bits) else 1
+        def line(c, bits=bits, period=period, start=start):
+            if start[0] is None or c < start[0]:
+                return 1
+            i = int((c - start[0]) / period)
+            return bits[i] if i < len(bits) else 1
 
-                def step(pins, s=s, cyc=cyc, line=line):
-                    out = s.cycle(*pins, False, None, line(cyc[0]))
-                    cyc[0] += 1
-                    return out
+        def step(pins, s=s, cyc=cyc, line=line):
+            out = s.cycle(*pins, False, None, line(cyc[0]))
+            cyc[0] += 1
+            return out
 
-                def xfer(w, a, v=0, step=step):
-                    step((True, False, w, a, v))
-                    return step((True, True, w, a, v))
-                xfer(True, BAUDDIV, d)
-                xfer(True, CTRL, RX_EN | fmt | 1 << THR_SHIFT)
-                for _ in range(3 * d):
-                    step((False, False, False, 0, 0))
-                start[0] = cyc[0] + (cyc[0] * 7919) % d        # the first edge at a varied cycle between ticks
-                end = start[0] + int(len(bits) * period) + 40 * d
-                while cyc[0] < end:
-                    step((False, False, False, 0, 0))
-                got = [xfer(False, RXDATA)['prdata'] for _ in range(len(FAR_BYTES) + 1)]
-                runs += 1
-                want = list(FAR_BYTES) + [0]
-                if got != want:
-                    fails.append(f'REQ-TIM-004: {rate} baud (D = {d}), CTRL format 0x{fmt:02X}, far end '
-                                 f'{x * 100:+.1f} %: read {[hex(g) for g in got]}, sent {[hex(w) for w in want]}')
+        def xfer(w, a, v=0, step=step):
+            step((True, False, w, a, v))
+            return step((True, True, w, a, v))
+        xfer(True, BAUDDIV, d)
+        xfer(True, CTRL, RX_EN | fmt | 1 << THR_SHIFT)
+        for _ in range(3 * d):
+            step((False, False, False, 0, 0))
+        start[0] = cyc[0] + ((cyc[0] * 7919) % d if phase is None else phase)   # first edge between ticks
+        end = start[0] + int(len(bits) * period) + 40 * d
+        while cyc[0] < end:
+            step((False, False, False, 0, 0))
+        got = [xfer(False, RXDATA)['prdata'] for _ in range(len(FAR_BYTES) + 1)]
+        runs += 1
+        want = list(FAR_BYTES) + [0]
+        if got != want:
+            fails.append(f'REQ-TIM-004: {rate} baud (D = {d}), CTRL format 0x{fmt:02X}, far end '
+                         f'{x * 100:+.1f} %: read {[hex(g) for g in got]}, sent {[hex(w) for w in want]}')
     return fails, runs
 
 
