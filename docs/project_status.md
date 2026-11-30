@@ -130,7 +130,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-038).
+See `docs/decisions.md` (D-001 to D-043).
 
 ## Open decisions (mine to make)
 
@@ -182,6 +182,9 @@ See `docs/decisions.md` (D-001 to D-038).
 - [x] Receiver push kept when a read pops a full RX FIFO (read before write) — D-036, 2026-11-30
 - [x] RX checks observe the receiver's push strobe at the receiver-to-FIFO boundary — D-037, 2026-11-30
 - [x] TX checks observe the shifter's pop strobe at the FIFO-to-shifter boundary — D-038, 2026-11-30
+- [x] FIFO and errors batch, seed decisions 1, 5, 6 — D-039 to D-043, 2026-11-30 (RX overrun: drop the new byte, set
+      RX_OVR; DEPTH a power of two 4 to 256, default 16; a byte with a framing or parity error pushed with its error
+      bits; a receiver set beats a W1C clear in the same cycle; INT_STATUS W1C only, reads have no side effect)
 - [ ] How the simulation testbench reads the receiver's push strobe and byte (D-037) and the shifter's pop strobe
       (D-038) on Verilator: a hierarchical
       reference or a bind into a checker module; owner, a probe in `tb/probes/` before the Gate 5 RX tests (found by

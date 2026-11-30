@@ -739,6 +739,81 @@ Impact:        verify record cells of the TX rows (private notes; first REQ-IF-0
 Decided by:    me (2026-11-30)
 Supersedes:    none
 
+### D-039 — An RX overrun drops the new byte and sets RX_OVR (seed decision 5)
+Date:          2026-11-30
+Phase:         2
+Decision:      When the receiver completes a byte while the RX FIFO full flag is set and no RXDATA read
+               completes in that cycle, the byte is dropped, the RX FIFO is unchanged, and RX_OVR is set,
+               a write-1-to-clear bit in INT_STATUS with its own INT_EN bit (the pattern of D-019). The
+               cycle of a completing read is D-036's: no overrun occurs in it.
+Alternatives:  Overwrite the oldest entry and store the new byte (software keeps the newest data, but the bytes
+               it reads are no longer contiguous, and the FIFO write side needs a pop on overrun).
+Reason:        The FIFO keeps contiguous data, as the 16550 [R2 §8.4] and the PL011 [R3 §2.4.3] do: both
+               overwrite the new character in the shift register and do not transfer it to the FIFO. The
+               flag follows the TX side (D-019, D-025), so software handles both directions alike.
+Impact:        docs/spec.md RX overrun rows; scripts/apb_slave_model.py (the drop it already models, plus RX_OVR); the
+               register map at Gate 3 (RX_OVR's bit).
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-040 — FIFO depth: a power of two from 4 to 256, default 16 (seed decision 1)
+Date:          2026-11-30
+Phase:         2
+Decision:      One parameter DEPTH sets both FIFOs. It is a power of two from 4 to 256, default 16,
+               and an illegal value stops elaboration with a parameter check (conventions §2.2 rule 3).
+Alternatives:  Any integer from 2 to 256 (the pointers need a wrap compare instead of a free-running lap
+               bit, and a depth of 2 or 3 makes coverage bins coincide); a fixed depth of 16 (no reuse).
+Reason:        A power of two keeps each pointer a plain counter with a lap bit, as the model already does;
+               a minimum of 4 keeps the coverage bins 0, 1 to DEPTH-2, DEPTH-1 and DEPTH distinct; 256 bounds
+               the level fields to 9 bits. The default matches the 16-byte FIFOs of the 16550 [R2, General
+               Description].
+Impact:        RTL parameter and its check; level field widths at Gate 3; scripts/apb_slave_model.py DEPTH; coverage bins of
+               REQ-IF-002 and REQ-IF-004.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-041 — A received byte with a framing or parity error is pushed with its error bits
+Date:          2026-11-30
+Phase:         2
+Decision:      A byte received with a framing or parity error is pushed into the RX FIFO with its framing
+               and parity error bits stored beside it, and a RXDATA read returns them above PRDATA[7:0] (bit
+               positions at Gate 3, OI-06); the matching INT_STATUS bits are set as well (D-033).
+Alternatives:  Push the byte and set only the INT_STATUS bits (software cannot tell which byte was bad); drop
+               the byte (software never sees bad data but loses it, and the byte count no longer matches).
+Reason:        Software can tell which byte was bad and still receives every byte; the PL011 stores three
+               error bits with each character in its receive FIFO [R3 §2.4.3]. Cost: two bits per RX FIFO
+               entry.
+Impact:        docs/spec.md receive error rows; RX FIFO width; OI-06 (RXDATA upper bits); scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-042 — An INT_STATUS bit set by the receiver in the cycle of a W1C write that clears it stays set
+Date:          2026-11-30
+Phase:         2
+Decision:      When the receiver sets an INT_STATUS bit (RX_OVR, framing error, parity error) in the cycle in
+               which a completing INT_STATUS write clears that bit, the bit stays set.
+Alternatives:  The clear wins (the new event is lost and can go unseen).
+Reason:        An event that has just happened again must not be hidden by the clear of the earlier one;
+               software sees it at its next read. TX_OVF cannot meet a clear in one cycle (both need a
+               completed APB write; spec Conditions), so the rule concerns the receiver's bits.
+Impact:        docs/spec.md REQ-FUNC-001 and the receive error rows; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-043 — INT_STATUS bits clear only by a write of 1; reads have no side effect (seed decision 6)
+Date:          2026-11-30
+Phase:         2
+Decision:      Every INT_STATUS bit clears only when a completing INT_STATUS write has a 1 in its position
+               (write-1-to-clear); a read of INT_STATUS, like every read but a RXDATA read, has no side effect.
+Alternatives:  Clear on read (any read, a debugger's or a second driver's, loses events, and a read gets a side
+               effect); both W1C and clear on read (the side-effect drawbacks of clear on read, and harder to
+               verify).
+Reason:        One rule for the whole register, matching D-019; a status poll or a debugger can read INT_STATUS
+               without destroying an event.
+Impact:        docs/spec.md REQ-FUNC-001; the verify cells that read INT_STATUS; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

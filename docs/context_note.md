@@ -115,6 +115,11 @@ Gate 3 choice (O-15).
 | D-036 | A receiver push in the cycle a read pops a full RX FIFO is kept; the read returns the old entry (read before write) | drop it, as D-029 does on the TX side | Gate 2 |
 | D-037 | The RX checks take each receiver push from the receiver's push strobe at the receiver-to-FIFO boundary, never from FIFO state | derive it from the uart_rx pin with a push latency fixed at Gate 3 | Gate 2 |
 | D-038 | The TX checks take each shifter pop from the shifter's pop strobe at the FIFO-to-shifter boundary, never from FIFO state | derive it from the uart_tx pin with a latency fixed at Gate 3 | Gate 2 |
+| D-039 | An RX overrun drops the new byte and sets RX_OVR (W1C, with an enable) | overwrite the oldest entry | Gate 2 |
+| D-040 | DEPTH is a power of two from 4 to 256, default 16, one parameter for both FIFOs | any depth 2 to 256; fixed 16 | Gate 2 |
+| D-041 | A byte with a framing or parity error is pushed with its error bits, read above PRDATA[7:0] | sticky bits only; drop the byte | Gate 2 |
+| D-042 | A receiver set of an INT_STATUS bit beats a W1C clear of it in the same cycle | the clear wins | Gate 2 |
+| D-043 | INT_STATUS bits clear only by a write of 1; reads have no side effect | clear on read; both | Gate 2 |
 
 ### 4.2 Choices about the project and its evidence
 
