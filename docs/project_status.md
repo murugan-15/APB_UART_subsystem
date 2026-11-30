@@ -16,7 +16,7 @@ Last updated:       2026-11-30
 |---|---|---|
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
-| 2 Requirements | in progress (all Gate 2 decision batches taken, D-025 to D-056; APB rows drafted, modelled and their verify cells agreed; rows for D-039 to D-052 next) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
+| 2 Requirements | in progress (all Gate 2 decision batches taken, D-025 to D-065; APB rows drafted, modelled and their verify cells agreed; rows for D-039 to D-052 next) | Input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | not started | |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
@@ -131,7 +131,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-056).
+See `docs/decisions.md` (D-001 to D-065).
 
 ## Open decisions (mine to make)
 
@@ -193,6 +193,11 @@ See `docs/decisions.md` (D-001 to D-056).
 - [x] Gate 2 exit check of the rules and records — D-053 (the testbench instantiates the formal/ checkers), D-054 (v1.0
       designed at Gate 3, built in a second pass after v0.5), D-055 (lint, regression and formal in CI before v0.5), D-056
       (D-037's method also for REQ-IF-006 and REQ-ERR-003), 2026-11-30
+- [x] Decision set for the rows of D-039 to D-052 — D-057 (LOOPBACK before v1.0: PSLVERR), D-058 (INT_EN resets
+      to 0), D-059 (break: unsupported, stated), D-060 (D-045's idle is each state machine's IDLE), D-061 (RX timeout
+      per frame format: 640, 704, 768 ticks), D-062 (framing error on the first stop bit), D-063 (a dropped byte sets
+      RX_OVR only and restarts the timeout), D-064 (RX_EN off: the frame in flight finishes), D-065 (frame format
+      taken at each frame start), 2026-11-30
 - [ ] Clock-domain crossings at v1.0 (D-051): every rule written for one clock that compares a PCLK event with a
       transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL,
       the INT_STATUS sets, the timeout restart) gets its v1.0 rule; owner, Gate 3 (Gate 2 exit check, records R-02)

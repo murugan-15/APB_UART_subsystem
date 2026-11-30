@@ -1001,6 +1001,128 @@ Impact:        verify record cells of REQ-IF-006 and REQ-ERR-003 (private notes)
 Decided by:    me (2026-11-30), by agreeing the cell of REQ-IF-006 and approving the cell of REQ-ERR-003
 Supersedes:    D-037 in part (its list of rows)
 
+### D-057 — CTRL.LOOPBACK before v1.0: reads 0, a write of 1 gets PSLVERR and stores no field (decision set C-1)
+Date:          2026-11-30
+Phase:         2
+Decision:      In v0.1 and v0.5, which have no loopback mux (D-052, D-054), CTRL.LOOPBACK reads 0, and a CTRL
+               write with LOOPBACK 1 completes with PSLVERR and stores no field of CTRL, as D-048 treats an
+               illegal RX_THR. From v1.0 the bit is stored and acts as D-052 states.
+Alternatives:  The bit reads 0 and a 1 is ignored while the other fields are stored (a driver that relies on
+               loopback gets no sign that it is absent); build the loopback mux already in v0.1 (changes D-052 and
+               D-054, which make it a second-pass block).
+Reason:        Software is told at once that the feature is absent, with the one refusal rule CTRL already has
+               (D-048).
+Impact:        docs/spec.md CTRL rows; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-058 — INT_EN resets to 0 (decision set C-2)
+Date:          2026-11-30
+Phase:         2
+Decision:      Every INT_EN bit resets to 0, so irq is low out of reset.
+Alternatives:  The sticky error events enabled at reset (irq could rise before software has configured the block).
+Reason:        The live TX-empty condition (D-046) is true out of reset, so any enabled source would raise irq at
+               once; the 16550 resets its Interrupt Enable Register to all zeros [R2 Table I].
+Impact:        docs/spec.md interrupt rows; the register map at Gate 3; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-059 — A break on uart_rx is unsupported behaviour, stated with its outcome (decision set C-3)
+Date:          2026-11-30
+Phase:         2
+Decision:      Break detection stays a non-goal (seed: non-goals). The spec states, as unsupported behaviour, that
+               a break (uart_rx low for longer than a frame) is received as a byte 0x00 with its framing error bit
+               (D-041) and sets the INT_STATUS framing error bit, with no break indication; how many such bytes
+               one break gives is fixed by the Gate 3 receiver.
+Alternatives:  Leave the outcome unstated (an input the block can see would have no stated result).
+Reason:        Every input gets a defined or stated outcome; the count depends on how the receiver re-arms (D-017
+               and the Gate 3 receiver), so it is named for Gate 3. The 16550 loads one zero character per break
+               [R2 §8.4].
+Impact:        docs/spec.md Unsupported behaviour; the Gate 3 receiver; a directed test at Gate 5.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-060 — The idle D-045 reads is each state machine's IDLE state (decision set C-4)
+Date:          2026-11-30
+Phase:         2
+Decision:      A held BAUDDIV value applies in the first cycle in which the transmitter's state machine is in its
+               IDLE state (no frame in flight; the TX FIFO may hold bytes) and the receiver's state machine is in
+               its IDLE state (no start edge being checked and no frame being received). A frame that starts in
+               that cycle runs at the new divisor.
+Alternatives:  Also wait for the TX FIFO empty (STATUS.tx_idle): a TX FIFO that software keeps fed never lets the
+               value apply.
+Reason:        D-045 asks for no frame in flight, which the state machines show; BAUD_PEND tells software when the
+               value applies.
+Impact:        docs/spec.md BAUDDIV rows; the baud generator; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-061 — The RX timeout counts the character time of the frame format in CTRL (decision set C-5)
+Date:          2026-11-30
+Phase:         2
+Decision:      The 4 character times of D-047 are counted in 16x ticks for the frame format CTRL selects: 640
+               ticks at 8N1, 704 at 8N2 or with parity and 1 stop bit, 768 with parity and 2 stop bits
+               (scripts/rx_timeout_ticks.py).
+Alternatives:  One compare value of 768 ticks for every format (20.0 % longer than needed at 8N1, by the same
+               script).
+Reason:        The 16550 counts the programmed frame, the second stop bit included [R2 §8.11]; the compare is a mux
+               of three constants on a 10-bit counter.
+Impact:        docs/spec.md RX timeout row; the receiver's timer; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-062 — The framing error checks the first stop bit only (decision set C-6)
+Date:          2026-11-30
+Phase:         2
+Decision:      A received byte has a framing error when the stop bit after its last data or parity bit is sampled
+               0. With CTRL.STOP2 set, the second stop bit is not checked.
+Alternatives:  Check both stop bits (stricter; the receiver stays busy through the second stop bit).
+Reason:        The 16550 sets its framing error when the stop bit following the last data bit or parity bit is
+               detected as a logic 0 [R2 §8.4]; the transmitter still sends two stop bits, which is what the far
+               end needs.
+Impact:        docs/spec.md receive error rows; the Gate 3 receiver; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-063 — A byte dropped by an RX overrun sets only RX_OVR, and restarts the RX timeout (decision set C-7)
+Date:          2026-11-30
+Phase:         2
+Decision:      When an RX overrun drops a byte (D-039), only RX_OVR is set: the byte's framing and parity errors
+               set no INT_STATUS bit. Every character the receiver completes, pushed or dropped, restarts the RX
+               timeout count (D-047).
+Alternatives:  Set the framing and parity bits for the dropped byte too (INT_STATUS would report an error in a
+               byte software never sees); restart the timeout only on a pushed byte.
+Reason:        The framing and parity bits stay tied to bytes software can read (D-041); the 16550's timeout
+               counts every received character [R2 §8.11].
+Impact:        docs/spec.md receive error and RX timeout rows; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-064 — A frame being received when RX_EN is cleared finishes and is pushed (decision set C-9)
+Date:          2026-11-30
+Phase:         2
+Decision:      Clearing CTRL.RX_EN stops new frames from starting; a frame whose start edge the receiver has
+               already detected finishes and is pushed (or dropped by an overrun) as usual.
+Alternatives:  Abort the frame and return the receiver to IDLE at once (a partial byte is lost without a sign).
+Reason:        The same rule as the transmitter (D-050): a frame in flight is never cut.
+Impact:        docs/spec.md CTRL rows; the Gate 3 receiver; scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-065 — A frame-format change applies from the next frame in each direction (decision set C-10)
+Date:          2026-11-30
+Phase:         2
+Decision:      The transmitter and the receiver each take PARITY_EN, PARITY_ODD and STOP2 at the start of a frame
+               and keep them to its end; a CTRL write during a frame applies from the next frame in that direction.
+Alternatives:  No capture: a change during a frame is unsupported behaviour and can corrupt that frame (software
+               waits for idle).
+Reason:        A frame in flight is never corrupted, as D-045 decides for the divisor; the cost is about three
+               flops per direction.
+Impact:        docs/spec.md CTRL rows; the Gate 3 transmitter and receiver; the RX timeout compare (D-061 reads the
+               format in CTRL); scripts/apb_slave_model.py.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
