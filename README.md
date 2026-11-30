@@ -7,7 +7,7 @@ SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 A UART peripheral with FIFOs, controlled over an AMBA APB3 bus, built in gated stages toward a
 verified block that runs on a Basys 3 FPGA board.
 
-**Status: Gate 1 of 12 (learning the block). There is no RTL yet.** The live state is in
+**Status: Gate 2 (requirements), of Gates 0 to 12. There is no RTL yet.** The live state is in
 [`docs/project_status.md`](docs/project_status.md). Nothing in this file is claimed beyond what the
 commands below reproduce.
 
@@ -17,10 +17,12 @@ commands below reproduce.
 |---|---|---|
 | Pinned open-source toolchain | [`scripts/install_toolchain.sh`](scripts/install_toolchain.sh), [`requirements-tools.txt`](requirements-tools.txt) | The same tool versions on every machine: Verilator, Icarus Verilog, Yosys, SymbiYosys, Yices, Z3, and the tools for coverage reports, mutation coverage, equivalence, UVM, register generation and lint (versions in [`docs/conventions.md`](docs/conventions.md) §1.1) |
 | Capability probes | [`tb/probes/`](tb/probes/README.md) | 27 small tests of what each tool can and cannot do. Most keep a run that must fail, so a tool that silently ignores a feature shows up |
+| Context note | [`docs/context_note.md`](docs/context_note.md) | The Gate 1 deliverable: the facts about the block, each cited to a primary reference, the design choices and the open questions |
+| Requirement checks and models | [`scripts/check_docs.py`](scripts/check_docs.py) (check 8), [`scripts/apb_slave_model.py`](scripts/apb_slave_model.py) | Every requirement must name its basis and a way to verify it (D-021, D-023); a cycle model of the decided APB behaviour, with planted bugs it must catch (D-024). Models are claims until the RTL tests pass |
 | Conventions | [`docs/conventions.md`](docs/conventions.md) | Coding, testbench, assertion and formal rules, each backed by a probe or a bug-log entry |
 | Decision log | [`docs/decisions.md`](docs/decisions.md) | One record per decision, with the alternatives that were rejected and why |
 | Bug log | [`docs/bug_log.md`](docs/bug_log.md) | Real bugs only, each with its evidence and the check that now prevents it |
-| Seed specification | [`docs/uart_spec_seed.md`](docs/uart_spec_seed.md) | The starting point for the requirements. Nothing in it is approved yet |
+| Seed specification | [`docs/uart_spec_seed.md`](docs/uart_spec_seed.md) | The starting point for the requirements. Nothing in it is approved unless a decision names it; its open decisions are being taken at Gate 2 (D-025 onwards) |
 
 ## Reproduce it
 
@@ -45,7 +47,7 @@ and is released in three cuts (decision D-003):
 
 | Cut | Adds | State |
 |---|---|---|
-| v0.1 | specification, architecture, RTL, directed self-checking tests, lint, resource report | not started |
+| v0.1 | specification, architecture, RTL, directed self-checking tests, lint, resource report | in progress (specification) |
 | v0.5 | constrained-random tests with logged seeds, assertions, coverage, CI | not started |
 | v1.0 | formal results, a UVM testbench on Verilator, FPGA bring-up evidence, design review | not started |
 

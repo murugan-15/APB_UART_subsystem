@@ -101,11 +101,16 @@ Gate 3 choice (O-15).
 | D-011 | No SystemVerilog interfaces in synthesizable RTL; plain ports or packed structs | allow interfaces and drop Icarus as the second simulator | Gate 5 |
 | D-017 | The receiver's start-edge detector updates its previous-sample flop on 16× ticks only | update it every clock and hold an edge flag until the next tick | Gate 3 |
 | D-018 | The verification register model is generated from the SystemRDL source, in principle | a hand-written register model | confirmed or rejected at Gate 4, after a probe |
-| D-019 | If a write to a full TX FIFO is dropped with a flag, the flag TX_OVF is a W1C bit in INT_STATUS with its own INT_EN bit | the same bit with no enable | Gate 2; conditional on O-03 |
+| D-019 | The flag TX_OVF of a dropped write to a full TX FIFO is a W1C bit in INT_STATUS with its own INT_EN bit | the same bit with no enable | Gate 2; applies, since O-03 was decided as drop and flag (D-025) |
 | D-020 | `tx_done` is set when the last stop bit has left the shift register and the TX FIFO is empty | set it when the last byte leaves the FIFO | Gate 2 |
-
-D-019 exists only if O-03 picks drop and flag; if O-03 picks PSLVERR or wait states, Gate 2 revisits
-D-019 together with O-03.
+| D-025 | A TXDATA write to a full TX FIFO completes without a wait state or PSLVERR, leaves the FIFO unchanged and sets TX_OVF | stall with PREADY low until a slot frees | Gate 2 |
+| D-026 | A RXDATA read of an empty RX FIFO completes without a wait state or PSLVERR, returns 0 and does not pop | a valid flag in the RXDATA word | Gate 2 |
+| D-027 | The address window is fully decoded; an unmapped offset or a write to a read-only register gets PSLVERR, PRDATA 0 and no side effect | read as zero, write ignored, no error | Gate 2 |
+| D-028 | PREADY is high in every Access cycle: no wait states | wait states for a synchronous-RAM read | Gate 2 |
+| D-029 | A TXDATA write in the cycle of a shifter pop from a full TX FIFO is dropped: the full flag of that cycle decides | accept the write when the same cycle frees a slot | Gate 2 |
+| D-030 | A read of the write-only TXDATA gets PSLVERR, PRDATA 0 and no side effect | PRDATA 0 with no error | Gate 2 |
+| D-031 | PSLVERR is low in every cycle that is not the last cycle of a transfer | any value outside the last cycle | Gate 2 |
+| D-032 | A transfer changes state only in the cycle that completes it | no rule beyond one entry per transfer | Gate 2 |
 
 ### 4.2 Choices about the project and its evidence
 
@@ -123,6 +128,10 @@ D-019 together with O-03.
 | D-014 | License and copyright information on every file | headers from the first RTL file on |
 | D-015 | Quality rules for every artifact; light CI now | add one check per error after it is found |
 | D-016 | Verilator PROCASSINIT on for RTL, waived for testbenches | waive it everywhere |
+| D-021 | Every requirement names its basis; behaviour is shown on the pinned tools | treat the study material as the reference design |
+| D-022 | Gate 1 closed on measured error rates; the study guide frozen | sample until a 0-error draw |
+| D-023 | Layout of docs/spec.md, enforced by check 8 | ID, Requirement, Basis and Verify only |
+| D-024 | One executable model and a second reader per behaviour claim at Gates 2-3; all releases by 2026-12-12 | two independent models per claim |
 | D-021 | Every requirement names its basis; behaviour is established by evidence on the pinned tools | treat the study material as the reference design |
 | D-022 | Gate 1 closed on measured error rates; the study guide frozen, later changes errata or evidence links | draw samples until one reads 0 content errors |
 
@@ -148,8 +157,8 @@ stated at Gate 2 (O-19; the seed's draft map marks it for Phase 3), and the asyn
 | As proposed (shared 16× tick, stop bit decided at the last stop sample, previous-sample flop updated on ticks only, D-017), the receiver loses the next start edge in a back-to-back burst when the far end is more than 3.90 % fast at 8N1 (3.53 % at 8E1), so the usual ±2 % at each end does not fit | `project_status.md`, open decision "RX re-arm" (limits and options) | O-11 at Gate 3, then a directed test against the RTL (D-021) |
 
 The model (`scripts/cp_l5_model.py`, private repo) was written for the proposed receiver, with
-D-017's tick-only previous sample. The Gate 2-3 double modelling (D-021) re-runs this claim on the
-receiver Gate 3 chooses (O-11).
+D-017's tick-only previous sample. The Gate 3 receiver model (D-024: one executable model in `scripts/`,
+read by a second reader) re-runs this claim on the receiver Gate 3 chooses (O-11).
 
 ## 6. Open questions
 
@@ -162,13 +171,13 @@ have an external face, so Gate 2 states the requirement and Gate 3 the design.
 |---|---|---|---|---|
 | O-01 | FIFO depth: default, allowed range, power of two only? (seed 1) | 2 | software: threshold range and level fields | field widths; pointer design (lap bit or wrap compare) |
 | O-02 | FIFO storage: inferred RAM or flops? (seed 2) | 3 | nobody outside, while reads stay zero-wait | FIFO microarchitecture and its read latency |
-| O-03 | Write to TXDATA while the TX FIFO is full: drop and flag, PSLVERR, or wait states? (seed 3) | 2 | the bus (PSLVERR or PREADY) or software (a flag) | D-019 (TX_OVF); the PREADY logic; decide with O-09 |
-| O-04 | Read of RXDATA while the RX FIFO is empty: 0, last value, or PSLVERR? (seed 4) | 2 | the bus: PRDATA and PSLVERR | pop gating and the read mux |
+| O-03 | Write to TXDATA while the TX FIFO is full: drop and flag, PSLVERR, or wait states? (seed 3) **Decided: D-025, D-029** | 2 | the bus (PSLVERR or PREADY) or software (a flag) | D-019 (TX_OVF); the PREADY logic; decide with O-09 |
+| O-04 | Read of RXDATA while the RX FIFO is empty: 0, last value, or PSLVERR? (seed 4) **Decided: D-026** | 2 | the bus: PRDATA and PSLVERR | pop gating and the read mux |
 | O-05 | RX overrun: drop the new byte or overwrite the oldest? (seed 5) | 2 | software: which bytes it receives | RX FIFO write side |
 | O-06 | Error and interrupt clear: W1C, clear on read, or both? (seed 6) | 2 | software: driver idioms | INT_STATUS block; SystemRDL access types |
-| O-07 | Unmapped or illegal address access: PSLVERR or silent? (seed 7) | 2 | the bus | address decode |
+| O-07 | Unmapped or illegal address access: PSLVERR or silent? (seed 7) **Decided: D-027, D-030** | 2 | the bus | address decode |
 | O-08 | BAUDDIV of 0 or too small: forbid, clamp or flag; PSLVERR on the write? (seed 8) | 2 | software (read-back, PSLVERR) and the line | baud generator guard |
-| O-09 | Does the completer insert wait states anywhere, or is it always zero-wait? (seed 9) | 2 | the bus: the length of each transfer to this completer, and how long it holds the bridge | PREADY logic; a registered PRDATA; decide with O-03 |
+| O-09 | Does the completer insert wait states anywhere, or is it always zero-wait? (seed 9) **Decided: D-028** | 2 | the bus: the length of each transfer to this completer, and how long it holds the bridge | PREADY logic; a registered PRDATA; decide with O-03 |
 | O-10 | One clock in v0.1 and an async FIFO later, or two clocks from the start? (seed 10; recorded for Phase 3) | 3, with the v0.1 clock stated as a Gate 2 assumption | a second clock adds a port | CDC design; reset synchronizers per domain (D-001); O-12 |
 | O-11 | RX re-arm in a back-to-back burst: re-arm in STOP, a restarted RX counter, or a stated lower limit (§5.2; recorded for Phase 3) | 3, with the required far-end tolerance stated at Gate 2 (the board's far end is the FT2232HQ, F-14 to F-16) | the far end: the tolerance it may have | RX state machine |
 | O-12 | Scope of the structural CDC script (no free CDC sign-off tool, D-013) | 3, with O-10 | nobody outside | Gate 10 CDC review |

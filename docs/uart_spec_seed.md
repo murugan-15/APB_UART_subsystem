@@ -1,7 +1,8 @@
 # Seed Spec — APB UART with FIFOs (Project 1)
 
-Input to Phase 2. Nothing here is approved; it is a starting point. Items under
-**Open decisions** are mine to make before Phase 3 closes.
+Input to Phase 2. Nothing here is approved unless a decision names it; it is a starting point. Items
+under **Open decisions** are mine to make: before Phase 2 closes for anything software, the bus or the far
+end sees, before Phase 3 closes for the rest (context note §6).
 
 ## Purpose
 
@@ -39,13 +40,13 @@ deserializes bytes into an RX FIFO, reports errors, and raises interrupts.
 
 1. FIFO depth default and allowed range; power-of-two only?
 2. FIFO storage: inferred RAM module vs register array (BRAM/LUTRAM vs flops — PPA tradeoff).
-3. Write to TXDATA when TX FIFO is full: drop + error flag, `pslverr`, or wait states via `pready`?
-4. Read of RXDATA when RX FIFO is empty: return 0, last value, or `pslverr`?
+3. Write to TXDATA when TX FIFO is full: drop + error flag, `pslverr`, or wait states via `pready`? (decided: D-025, D-029)
+4. Read of RXDATA when RX FIFO is empty: return 0, last value, or `pslverr`? (decided: D-026)
 5. RX overrun policy: drop new byte or overwrite oldest?
 6. Error and interrupt clear semantics: W1C, clear-on-read, or both?
-7. Illegal/unmapped address access: `pslverr` or silent?
+7. Illegal/unmapped address access: `pslverr` or silent? (decided: D-027, D-030)
 8. Baud divisor of 0 or too small: forbid, clamp, or flag?
-9. Does the APB interface insert wait states (`pready` low) anywhere, or always zero-wait?
+9. Does the APB interface insert wait states (`pready` low) anywhere, or always zero-wait? (decided: D-028)
 10. Single clock (v0.1) and async FIFO later, or dual clock from the start?
 
 ## Candidate non-goals (v0.1)

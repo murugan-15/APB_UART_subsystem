@@ -42,12 +42,15 @@ TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS = 0x00, 0x04, 0x08, 0x
 TX_OVF = 1 << 0          # bit position is a Gate 3 choice; the model needs only one bit
 REGS = (TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS)
 
+ROWS = tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + ('REQ-FUNC-001',) + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 8))
+#                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
     'stall':        ('REQ-IF-001', 'PREADY low for one cycle on a write to a full TX FIFO'),
     'err_full':     ('REQ-IF-002', 'PSLVERR on a write to a full TX FIFO'),
     'stale_read':   ('REQ-IF-003', 'an empty RXDATA read returns the last popped byte'),
     'err_rxread':   ('REQ-IF-004', 'PSLVERR on every RXDATA read'),
     'head_wrong':   ('REQ-IF-005', 'a RXDATA read returns the head with bit 0 inverted'),
+    'pop_two':      ('REQ-IF-006', 'a RXDATA read with two or more entries pops two in its Access cycle'),
     'double_pop':   ('REQ-IF-012', 'a RXDATA read pops in Setup as well as in Access'),
     'setup_push':   ('REQ-IF-012', 'a TXDATA write pushes in Setup as well as in Access'),
     'setup_ctrl':   ('REQ-IF-012', 'a CTRL write stores PWDATA already in its Setup cycle'),
@@ -124,6 +127,8 @@ class Slave:
             elif off in self.regs:
                 prdata = self.regs[off]
         setup = psel and not penable
+        if p == 'pop_two' and done and not pwrite and off == RXDATA and self.rx_level() >= 2:
+            self.rd = (self.rd + 1) % (2 * DEPTH)          # one extra pop; the normal pop follows at the edge
         if p == 'double_pop' and setup and not pwrite and off == RXDATA and not rx_empty:
             pop_rx = True
         if p == 'setup_push' and setup and pwrite and off == TXDATA and not tx_full:
@@ -359,6 +364,10 @@ def main():
         caught += hit
         print(f'{"CAUGHT" if hit else "MISSED"}  {name} ({row}): {text}' +
               ('' if hit else f'\n        reported: {fails[0] if fails else "nothing"}'))
+    if not a.plant:
+        bare = [r for r in ROWS if r not in {row for row, _ in PLANTS.values()}]
+        print(f'{"PASS" if not bare else "FAIL"}    every row has a planted bug' + (f': none for {", ".join(bare)}' if bare else f' ({len(ROWS)} rows)'))
+        bad = bad or bool(bare)
     print(f'apb_slave_model: correct model {"FAILS" if bad else "passes"}; '
           f'{caught} of {len(names)} planted bugs caught under the row they break')
     return 0 if not bad and caught == len(names) else 1

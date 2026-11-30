@@ -29,4 +29,4 @@ jobs:
         # tb/probes/mac_suite/probe.sh is the original suite, kept as written apart from one comment (one SC2294 warning).
         run: shellcheck -S warning scripts/*.sh tb/probes/p19_mutation/test_sim.sh
       - name: Python scripts
-        run: ruff check --select F,E9,B scripts/*.py
+        run: ruff check scripts/   # rules in ruff.toml (one place for CI and local runs)

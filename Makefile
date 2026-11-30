@@ -8,7 +8,7 @@ export PATH := $(EDA)/bin:$(PATH)
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
-	@echo "make probe         run M0 capability probes, diff against baseline"
+	@echo "make probe         run the capability probes, diff against baseline"
 	@echo "make probe-accept  overwrite the baseline with the latest results"
 	@echo "make probe-mac     run the original Mac M0 suite (tb/probes/mac_suite)"
 	@echo "make license       check SPDX license headers on every file (reuse lint)"
