@@ -17,6 +17,10 @@ constants below, so a wrong offset constant would pass both):
   Checker  sees the bus pins, and the FIFO contents and register values before and after each cycle;
            it predicts the whole next state of every cycle and reports a mismatch under its row ID
            (docs/gate2/spec_apb_rows.md in the private notes repository; docs/spec.md once created).
+           The RX checks of REQ-IF-003 and REQ-IF-005 use the checker's own RX queue, built from the
+           receiver's push strobe and byte (the receiver-to-FIFO boundary, D-037) and the pops seen at
+           the pins, never the slave's FIFO; the whole-state compare checks that a push adds one entry,
+           and leaves the value stored to REQ-IF-005 (plant rx_store_corrupt).
 
 Conditions, as the rows state them: "TX FIFO full" is the TX FIFO full flag (level equal to the depth)
 in the Access cycle of the write; "RX FIFO empty" is the RX FIFO empty flag (level 0) in the Access cycle
@@ -52,6 +56,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'err_rxread':   ('REQ-IF-004', 'PSLVERR on every RXDATA read'),
     'head_wrong':   ('REQ-IF-005', 'a RXDATA read returns the head with bit 0 inverted'),
     'write_first':  ('REQ-IF-005', 'a read of a full RX FIFO with a receiver push in that cycle returns the new byte (write before read)'),
+    'rx_store_corrupt': ('REQ-IF-005', 'the RX FIFO stores a pushed byte with bit 0 inverted (seen only by a checker that does not trust the FIFO)'),
     'full_pop_drop': ('REQ-FUNC-002', 'a receiver push in the cycle a read pops a full RX FIFO is dropped (the rejected option of D-036)'),
     'pop_two':      ('REQ-IF-006', 'a RXDATA read with two or more entries pops two in its Access cycle'),
     'double_pop':   ('REQ-IF-012', 'a RXDATA read pops in Setup as well as in Access'),
@@ -85,7 +90,7 @@ class Slave:
         self.tx = []
         self.mem, self.rd, self.wr = [0] * DEPTH, 0, 0          # RX FIFO: pointers modulo 2 * DEPTH
         self.regs = {CTRL: 0, BAUDDIV: 0, INT_EN: 0, INT_STATUS: 0}
-        self.last_pop = 0x5A
+        self.last_pop = 0                                   # storage reset value (D-001)
         self.stalled = False
 
     def rx_level(self):
@@ -173,7 +178,7 @@ class Slave:
         if p == 'full_pop_drop' and pop_rx and rx_push is not None and self.rx_level() == DEPTH - 1:
             rx_push = None                                   # the level was DEPTH before this cycle's pop
         if rx_push is not None and self.rx_level() < DEPTH:
-            self.mem[self.wr % DEPTH] = rx_push
+            self.mem[self.wr % DEPTH] = rx_push ^ (p == 'rx_store_corrupt')
             self.wr = (self.wr + 1) % (2 * DEPTH)
         if set_ovf:
             self.regs[INT_STATUS] |= TX_OVF
@@ -188,9 +193,11 @@ class Checker:
     """Predicts the next state of every cycle from pins and observations; reports under row IDs."""
     def __init__(self):
         self.fails = []
+        self.q, self.last = [], 0        # RX FIFO as the checker sees it (D-037): receiver push strobe, pops at the pins
         self.cov = dict.fromkeys(('tx full write', 'write on a shifter pop, tx full', 'errored write, tx full',
                                   'empty read with push', 'w1c clear of a set TX_OVF',
-                                  'w1c write of 0, TX_OVF set', 'pop and push, rx full'), 0)
+                                  'w1c write of 0, TX_OVF set', 'pop and push, rx full',
+                                  'empty read after a nonzero pop'), 0)
 
     def fail(self, req, msg):
         self.fails.append(f'{req}: {msg}')
@@ -201,7 +208,15 @@ class Checker:
         tx0, rx0, r0 = before
         tx1, rx1, r1 = after
         exp_tx = tx0[1:] if shifter_pop and tx0 else list(tx0)        # what the shifter and receiver do
-        exp_rx = [rx0 + [rx_push] if rx_push is not None and len(rx0) < DEPTH else list(rx0)]
+        pv = rx1[-1] if rx_push is not None and rx1 else rx_push   # the stored push value is REQ-IF-005's to check
+        exp_rx = [rx0 + [pv] if rx_push is not None and len(rx0) < DEPTH else list(rx0)]
+        q0 = list(self.q)                                          # the checker's own RX FIFO before this cycle
+        rx_read = psel and penable and pready and not pwrite and paddr == RXDATA
+        self.q = (q0[1:] if rx_read and q0 else q0)
+        if rx_read and q0:
+            self.last = q0[0]
+        if rx_push is not None and len(self.q) < DEPTH:       # D-036; a push into a full FIFO with no pop is
+            self.q = self.q + [rx_push]                       # dropped as the slave does (seed decision 5 open)
         exp_r = dict(r0)
         access = psel and penable
         if access and not pready:
@@ -249,17 +264,18 @@ class Checker:
                             self.fail('REQ-IF-007', 'a TXDATA write with room did not push exactly PWDATA[7:0]')
                             exp_tx = tx1
                 elif not pwrite and paddr == RXDATA:
-                    if not rx0:
+                    if not q0:
                         self.cov['empty read with push'] += rx_push is not None
+                        self.cov['empty read after a nonzero pop'] += self.last != 0
                         if prdata != 0:
                             self.fail('REQ-IF-003', f'empty RXDATA read returned 0x{prdata:X}')
                         if rx1 not in exp_rx:
                             self.fail('REQ-ERR-003', 'an empty RXDATA read left the RX FIFO other than the receiver leaves it')
                             exp_rx = [rx1]
                     else:
-                        if prdata & 0xFF != rx0[0]:
-                            self.fail('REQ-IF-005', f'RXDATA read returned 0x{prdata:X}, head 0x{rx0[0]:X}')
-                        exp_rx = [rx0[1:] + ([rx_push] if rx_push is not None else [])]   # D-036: kept when full
+                        if prdata & 0xFF != q0[0]:
+                            self.fail('REQ-IF-005', f'RXDATA read returned 0x{prdata:X}, head 0x{q0[0]:X}')
+                        exp_rx = [rx0[1:] + ([pv] if rx_push is not None else [])]   # D-036: kept when full
                         if rx_push is not None and len(rx0) == DEPTH:
                             self.cov['pop and push, rx full'] += 1
                             if rx1 != exp_rx[0]:
@@ -322,6 +338,8 @@ def run(plant, seed=1):
     for v in (0x11, 0x22):
         idle(s, c, rp=v)
     transfer(s, c, False, RXDATA)
+    transfer(s, c, False, RXDATA)                        # pops 0x22
+    transfer(s, c, False, RXDATA)                        # empty read after a nonzero pop (the stale_read corner)
     transfer(s, c, False, STATUS)
     transfer(s, c, True, CTRL, 0x3)
     for off in range(WINDOW):                            # window sweep: every byte offset with no register
@@ -378,7 +396,7 @@ def main():
         bare = [r for r in ROWS if r not in {row for row, _ in PLANTS.values()}]
         print(f'{"PASS" if not bare else "FAIL"}    every row has a planted bug' + (f': none for {", ".join(bare)}' if bare else f' ({len(ROWS)} rows)'))
         bad = bad or bool(bare)
-    print(f'apb_slave_model: correct model {"FAILS" if bad else "passes"}; '
+    print(f'apb_slave_model: correct model {"not run" if a.plant else "FAILS" if bad else "passes"}; '
           f'{caught} of {len(names)} planted bugs caught under the row they break')
     return 0 if not bad and caught == len(names) else 1
 
