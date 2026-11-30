@@ -1158,6 +1158,42 @@ Impact:        scripts/check_docs.py check 8 (methods and self-test); REQ-NF-001
 Decided by:    me (2026-11-30)
 Supersedes:    D-023 in part (the list of Verify methods)
 
+### D-068 — The far end may be ±3 % off the nominal rate; the rates promised at PCLK 100 MHz are 9600 to 230400 (O-11 at Gate 2)
+Date:          2026-11-30
+Phase:         2
+Decision:      The receiver takes every frame, back-to-back bursts included, in every frame format, from a far end
+               whose bit rate is within ±3 % of the nominal rate. At PCLK 100 MHz the nominal rates promised are
+               9600, 19200, 38400, 57600, 115200 and 230400 baud, each with BAUDDIV = round(PCLK / (16 × rate));
+               460800 and 921600 are not promised at 100 MHz.
+Alternatives:  ±2 % (no source in the references); the board's far end only (the FT2232H's own error, which
+               promises nothing for any other far end); rates up to 115200 only.
+Reason:        FTDI states that a link should work without errors when the actual rate is within ±3 % of the
+               required one [R15 p. 4] (F-16, stated for its older devices). The block's own error at the promised
+               rates is at most 0.469 %, and -3.119 % at 460800 and 921600 (D = 14 and 7), by
+               scripts/baud_tolerance.py. The Gate 2 model receiver passes ±3 % at every promised rate and format
+               (scripts/apb_slave_model.py, 72 back-to-back bursts), a claim until the Gate 5 tests pass (D-024).
+Impact:        docs/spec.md REQ-TIM-004 and the coverage of REQ-FUNC-016; open item OI-13 closed; the Gate 3
+               receiver must keep this tolerance (O-11: its re-arm and sample point are chosen against it).
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
+### D-069 — The block meets timing at PCLK 100 MHz on the Basys 3's XC7A35T (Gate 2 clock target)
+Date:          2026-11-30
+Phase:         2
+Decision:      The clock target of the block is PCLK 100 MHz, met on the Basys 3's XC7A35T from v0.5: shown by
+               the Tier 2 open-flow timing report at Gate 10, and by the Tier 3 Vivado report at v1.0 where a host
+               for it exists (D-035). Area, FPGA resources and power have no target at Gate 2: the resource
+               budget is set at Gate 3 once the FIFO storage is chosen, and power is measured and stated at v1.0.
+Alternatives:  No clock target, Fmax measured and stated at Gate 10 (REQ-TIM-004's promised rates rest on PCLK
+               100 MHz, so nothing would require the clock they assume); a resource budget now (no basis before
+               the architecture).
+Reason:        The board's only oscillator is 100 MHz (F-13) and D-068 promises its rates at that PCLK; a budget
+               set before the FIFO storage is chosen would be invented.
+Impact:        docs/spec.md REQ-NF-003 and open items OI-14 (resource budget) and OI-15 (power); Gate 10
+               timing evidence.
+Decided by:    me (2026-11-30)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

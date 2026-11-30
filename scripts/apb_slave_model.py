@@ -28,8 +28,8 @@ positions and reset values, so a wrong constant would pass both):
   Checker  sees the bus pins, uart_tx, irq, the internal strobes the cells name (the receiver's push strobe and
            byte, D-037; the shifter's pop strobe, D-038; the baud tick; whether each state machine is in IDLE),
            and the FIFO contents and register values before and after each cycle; it predicts the whole next
-           state of every cycle and reports a mismatch under its row ID (docs/gate2/spec_apb_rows.md in the
-           private notes repository; docs/spec.md once created). Its RX and TX queues are its own, built from the
+           state of every cycle and reports a mismatch under its row ID (docs/spec.md; the rows were drafted in the
+           private notes repository). Its RX and TX queues are its own, built from the
            strobes and the pins, never from the slave's FIFOs; the expected received frames come from the
            stimulus (the uart_rx driver's frames, or the transmitter's in loopback).
 
@@ -40,7 +40,8 @@ first stop bit's sample and has no false-start rejection; a load of BAUDDIV rest
 interval across a load is not checked). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
 modelled as the parameter check alone (a sweep of DEPTH 0 to 1024). Not modelled: REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
 receiver pushes given by the stimulus, the state machines idle), B line mode (v0.1), C line mode with v1.0
-loopback. Stimulus rules (unsupported behaviour or open items of the rows): no CTRL write while a uart_rx start bit
+loopback; then the far end (REQ-TIM-004, D-068): a uart_rx driver on its own clock, +-3 % off each promised rate at
+PCLK 100 MHz, back-to-back bursts in each format, checked at the pins (RXDATA reads). Stimulus rules (unsupported behaviour or open items of the rows): no CTRL write while a uart_rx start bit
 is on the line, RX_EN set only while the uart_rx driver is between frames, a high gap after a 0 stop bit, LOOPBACK
 changed only with both directions idle.
 
@@ -71,7 +72,7 @@ BAUD_PEND = 1 << 4                                        # STATUS bit
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
 
 ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 17))
-        + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-RST-001', 'REQ-PAR-001'))
+        + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
     'stall':        ('REQ-IF-001', 'PREADY low for one cycle on a write to a full TX FIFO'),
@@ -126,6 +127,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'loop_rx':      ('REQ-FUNC-014', 'in loopback the receiver still listens to uart_rx'),
     'msb_first':    ('REQ-FUNC-015', 'the transmitter sends the data bits MSB first'),
     'rx_msb':       ('REQ-FUNC-016', 'the receiver assembles the data bits MSB first'),
+    'rx_late':      ('REQ-TIM-004', 'the receiver samples each bit at tick 12 instead of tick 8'),
     'ovr_overwrite': ('REQ-ERR-008', 'an RX overrun overwrites the newest entry (the store side of the rejected option of D-039)'),
     'no_rxovr':     ('REQ-ERR-009', 'an RX overrun does not set RX_OVR'),
     'drop_sets_err': ('REQ-ERR-010', 'a byte dropped by an overrun also sets its framing and parity bits (the rejected option of D-063)'),
@@ -270,7 +272,7 @@ class Slave:
                     rxf = [ctrl & FMT, 0, []]
             else:
                 f = ctrl if p == 'fmt_live_rx' else rxf[0]
-                k, sm = rxf[1] + 1, rxf[2] + ([sample] if (rxf[1] + 1) % 16 == 8 else [])
+                k, sm = rxf[1] + 1, rxf[2] + ([sample] if (rxf[1] + 1) % 16 == (12 if p == 'rx_late' else 8) else [])
                 if len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
                     rxf, char = None, self.rx_char(sm, f)
                 else:
@@ -1150,6 +1152,66 @@ def run(plant, seed=1):
     return cs
 
 
+FAR_PCLK = 100e6                                   # F-13: the board's PCLK
+FAR_RATES = (9600, 19200, 38400, 57600, 115200, 230400)   # D-068: the rates promised at PCLK 100 MHz
+FAR_OFFSETS = (-0.03, 0.03)                          # D-068: the far end at either limit of its +-3 %
+FAR_FORMATS = (0, PAR_EN, PAR_EN | PAR_ODD, STOP2, PAR_EN | STOP2, PAR_EN | PAR_ODD | STOP2)   # 8N1 ... 8O2
+FAR_BYTES = (0x55, 0xA3, 0x0F)                       # one back-to-back burst
+
+
+def far_end(plant, rates=FAR_RATES):
+    """REQ-TIM-004: a far end with its own clock (bit time PCLK / (rate * (1 + x)) cycles, not tied to the block's
+    tick) sends a back-to-back burst (each start bit right after the last stop bit) at each promised rate, with
+    BAUDDIV = round(PCLK / (16 * rate)), in each format, at x = -3 % and +3 %. The bytes are read back at the pins:
+    each must equal what was sent with no error bit, then the RX FIFO must be empty (a read returns 0, D-026).
+    Returns the failures and the number of bursts run."""
+    fails, runs = [], 0
+    for rate in rates:
+        d = round(FAR_PCLK / (16 * rate))
+        for fmt in FAR_FORMATS:
+            for x in FAR_OFFSETS:
+                s, cyc = Slave(plant, 'line'), [0]
+                bits = []
+                for b in FAR_BYTES:
+                    data = [(b >> j) & 1 for j in range(8)]
+                    bits += [0] + data
+                    if fmt & PAR_EN:
+                        bits.append((sum(data) + (1 if fmt & PAR_ODD else 0)) % 2)
+                    bits += [1, 1] if fmt & STOP2 else [1]
+                period = FAR_PCLK / (rate * (1 + x))           # far-end bit time, in PCLK cycles
+                start = [None]
+
+                def line(c, bits=bits, period=period, start=start):
+                    if start[0] is None or c < start[0]:
+                        return 1
+                    i = int((c - start[0]) / period)
+                    return bits[i] if i < len(bits) else 1
+
+                def step(pins, s=s, cyc=cyc, line=line):
+                    out = s.cycle(*pins, False, None, line(cyc[0]))
+                    cyc[0] += 1
+                    return out
+
+                def xfer(w, a, v=0, step=step):
+                    step((True, False, w, a, v))
+                    return step((True, True, w, a, v))
+                xfer(True, BAUDDIV, d)
+                xfer(True, CTRL, RX_EN | fmt | 1 << THR_SHIFT)
+                for _ in range(3 * d):
+                    step((False, False, False, 0, 0))
+                start[0] = cyc[0] + (cyc[0] * 7919) % d        # the first edge at a varied cycle between ticks
+                end = start[0] + int(len(bits) * period) + 40 * d
+                while cyc[0] < end:
+                    step((False, False, False, 0, 0))
+                got = [xfer(False, RXDATA)['prdata'] for _ in range(len(FAR_BYTES) + 1)]
+                runs += 1
+                want = list(FAR_BYTES) + [0]
+                if got != want:
+                    fails.append(f'REQ-TIM-004: {rate} baud (D = {d}), CTRL format 0x{fmt:02X}, far end '
+                                 f'{x * 100:+.1f} %: read {[hex(g) for g in got]}, sent {[hex(w) for w in want]}')
+    return fails, runs
+
+
 def never_run(cov):
     return [k for k, v in cov.items() if not v]
 
@@ -1183,10 +1245,19 @@ def main():
         print(f'INFO    legal offset and direction pairs: {len(reads) + len(writes)} '
               f'({len(reads)} reads, {len(writes)} writes; REQ-IF-009 coverage)')
         bad = bad or not planted
+        DEPTH = 16
+        far, n = far_end(None)
+        print(f'{"PASS" if not far else "FAIL"}    far end at +-3 % (REQ-TIM-004): {n} back-to-back bursts, '
+              f'{len(far)} failures' + ''.join(f'\n        {f}' for f in far[:5]))
+        bad = bad or bool(far)
     caught = 0
     for name in names:
         row, text = PLANTS[name]
+        DEPTH = 4
         fails = [f for c in run(name) for f in c.fails]
+        if not fails:
+            DEPTH = 16
+            fails = far_end(name, FAR_RATES[-1:])[0]                # the fastest promised rate is enough to fail
         hit = bool(fails) and fails[0].startswith(row + ':')           # reported first under its own row
         caught += hit
         print(f'{"CAUGHT" if hit else "MISSED"}  {name} ({row}): {text}' +
