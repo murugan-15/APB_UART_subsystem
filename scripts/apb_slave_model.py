@@ -398,6 +398,10 @@ def main():
             print(f'        never run: {", ".join(zero)}')
         planted = never_run(dict(c.cov, **{next(iter(c.cov)): 0}))      # the coverage rule, seen failing
         print(f'{"PASS" if planted else "FAIL"}    a zero coverage count fails the run (planted: {planted})')
+        reads = [r for r in REGS if r != TXDATA]                         # D-030: TXDATA is write-only
+        writes = [r for r in REGS if r not in (RXDATA, STATUS)]          # read-only RXDATA, STATUS (D-033)
+        print(f'INFO    legal offset and direction pairs: {len(reads) + len(writes)} '
+              f'({len(reads)} reads, {len(writes)} writes; REQ-IF-009 coverage)')
         bad = bool(c.fails or zero or not planted)
     caught = 0
     for name in names:
