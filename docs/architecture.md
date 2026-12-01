@@ -36,7 +36,7 @@ its decision, and a change starts there. Register layout: `docs/register_map.md`
         (decode,     INT_EN, INT_STATUS ◄─[toggle]─────┼── events              │      ▲ pop (tick only)    mux
          PSLVERR) ── TXDATA push ─► TX FIFO ───────────┼──────────────────────────────┘                      │
                   ◄─ RXDATA pop ─── RX FIFO ◄──────────┼── push ◄─ uart_receiver ◄─ loopback mux ◄─ 2-flop sync ◄─ uart_rx
-        irq ◄── INT_STATUS & INT_EN                    |   (synchronous FIFOs before v1.0, Gray-pointer async FIFOs at v1.0)
+        irq ◄── (live OR sticky) & INT_EN              |   (synchronous FIFOs before v1.0, Gray-pointer async FIFOs at v1.0)
         reset synchronizer (presetn)                   |   reset synchronizer (presetn, v1.0)
 ```
 
@@ -47,7 +47,7 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 | Module | Role | Decisions |
 |---|---|---|
 | `apb_uart` | top: wiring, the loopback mux after the uart_rx synchronizer | D-052, D-083 |
-| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, INT_EN, INT_STATUS, irq | D-027, D-044 to D-049, D-071, D-081 |
+| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, the held LOOPBACK (v1.0), INT_EN, INT_STATUS, irq; at v1.0 the load and the LOOPBACK apply are decided on the UART side of the handshake (D-076) | D-027, D-044 to D-049, D-071, D-076, D-081, D-083 |
 | `uart_fifo` | synchronous FIFO, inferred array, synchronous write and asynchronous read | D-040, D-072 |
 | `uart_async_fifo` | v1.0: Gray-pointer asynchronous FIFO | D-051, D-084 |
 | `uart_baud` | tick every BAUDDIV cycles; a load keeps the counter | D-045, D-074 |
@@ -60,10 +60,11 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 
 - BAUDDIV load (D-081): the pending register is set at the end of a legal write's completing cycle; the load is the first
   later cycle with both state machines in IDLE as the cycle starts (D-060); STATUS.BAUD_PEND is the pending register.
-- LOOPBACK (D-083): held like BAUDDIV and applied at the end of a cycle with both state machines in IDLE as the cycle
+- LOOPBACK, v1.0 only (D-052; before v1.0 a write of LOOPBACK 1 gets PSLVERR, D-057) (D-083): held like BAUDDIV and applied at the end of a cycle with both state machines in IDLE as the cycle
   starts; no frame is cut.
 - Crossings at v1.0 (D-076, D-084): 2-flop synchronizers; one 4-phase handshake each for CTRL and BAUDDIV; a toggle
-  synchronizer for each INT_STATUS event; Gray-pointer FIFOs. The v1.0 row texts and latency bounds come at the start of
+  synchronizer for each INT_STATUS event set in the UART domain (framing and parity error, RX_OVR, TX_DONE; TX_OVF is set
+  in the pclk domain); Gray-pointer FIFOs. The v1.0 row texts and latency bounds come at the start of
   the v1.0 pass (D-087). CDC sign-off: written review plus a netlist script (D-077).
 
 ## Board test sequencer (D-086, designs D-008)
