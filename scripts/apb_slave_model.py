@@ -82,7 +82,7 @@ NAMES = {TXDATA: 'TXDATA', RXDATA: 'RXDATA', STATUS: 'STATUS', CTRL: 'CTRL', BAU
 READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
 
 ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 23))
-        + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001'))
+        + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001', 'REQ-PAR-002'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
     'stall':        ('REQ-IF-001', 'PREADY low for one cycle on a write to a full TX FIFO'),
@@ -162,6 +162,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'tick_off':     ('REQ-TIM-003', 'the baud generator ticks every BAUDDIV + 1 cycles'),
     'rst_ctrl':     ('REQ-RST-001', 'CTRL resets with TX_EN 1'),
     'depth_any':    ('REQ-PAR-001', 'the parameter check accepts DEPTH 512 (the upper bound off by one power of two)'),
+    'addrw_any':    ('REQ-PAR-002', 'the parameter check accepts ADDR_W 33 (the upper bound off by one)'),
     'rst_inten':    ('REQ-RST-001', 'INT_EN resets with the TX-empty enable set, so irq is high out of reset'),
     'rst_baud':     ('REQ-RST-001', 'BAUDDIV resets to 2 (the model value before D-071)'),
     'full_early':   ('REQ-FUNC-017', 'STATUS.TX_FULL reads 1 at TX level DEPTH - 1'),
@@ -442,6 +443,19 @@ def depth_accepted(depth, plant=None):
     """Slave side of REQ-PAR-001: the elaboration parameter check of D-040 (conventions rule 3 in the RTL)."""
     top = 512 if plant == 'depth_any' else 256
     return 4 <= depth <= top and depth & (depth - 1) == 0
+
+
+def addrw_accepted(addr_w, plant=None):
+    """Slave side of REQ-PAR-002: the elaboration parameter check of D-079 (conventions rule 3 in the RTL)."""
+    return 5 <= addr_w <= (33 if plant == 'addrw_any' else 32)
+
+
+def check_addrw(c, plant):
+    """Checker side of REQ-PAR-002: every value from 0 to 64, against the legal set written out by hand."""
+    legal = {5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32}
+    for w in range(65):
+        if addrw_accepted(w, plant) != (w in legal):
+            c.fail('REQ-PAR-002', f'ADDR_W {w} {"accepted" if w not in legal else "refused"} by the parameter check')
 
 
 def check_depth(c, plant):
@@ -1323,6 +1337,7 @@ def run(plant, seed=1):
         try:
             if name == 'A':
                 check_depth(e.c, plant)
+                check_addrw(e.c, plant)
             fn(e, seed)
         except Stop:
             break
