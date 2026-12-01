@@ -4,7 +4,7 @@ SHELL := /bin/bash
 EDA   ?= /opt/eda
 export PATH := $(EDA)/bin:$(PATH)
 
-.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim mutants clean
+.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim mutants cut clean
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
@@ -15,8 +15,9 @@ help:
 	@echo "make check-docs    the project documents agree with each other and with the repository"
 	@echo "make rdl           generate the C header and register docs from rdl/uart_regs.rdl"
 	@echo "make lint          the three RTL readers (verilator -Wall, slang, svlint): build/reports/lint.txt"
-	@echo "make sim TEST=<t> SEED=<n> [SIM=icarus] [DEFS=<define>]  one directed test, waveform in build/sim/"
-	@echo "make mutants [M=<name>]  each named mutant of tb/mutants/mutants.txt must fail its test"
+	@echo "make sim TEST=<t> SEED=<n> [SIM=icarus|both] [DEFS=<define>] [MUT=<name>]  one directed test"
+	@echo "make mutants [M=<name>]  each row of tb/mutants/mutants.txt must give its expected outcome"
+	@echo "make cut CUT=v0.1  rerun every check, then scripts/cut_check.py; on a pass copy the reports to release/"
 	@echo "make clean         remove build/"
 
 toolchain:
@@ -48,6 +49,7 @@ check-docs:
 	python3 scripts/reset_release.py
 	! python3 scripts/reset_release.py --plant > /dev/null
 	python3 scripts/rdl_gen.py --check
+	python3 scripts/cut_check.py --selftest
 
 # Generated files from the register map (D-007, D-071); check-docs refuses a stale one.
 rdl:
@@ -59,12 +61,15 @@ TEST     ?=
 SEED     ?= 1
 SIM      ?= verilator
 DEFS     ?=
+MUT      ?=
 M        ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
 COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
 LINT_WAIVERS_MAX := 0
-SIM_TAG   = $(TEST)$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
+SIM_TAG   = $(TEST)$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
+# MUT=<name>: a copy of rtl/ in build/mut/<name>/ with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
+SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(MUT)/rtl/%,$(RTL_SRCS)),$(RTL_SRCS))
 SIM_DIR   = build/sim/$(SIM_TAG)
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
@@ -100,51 +105,67 @@ lint:
 	} 2>&1 | tee build/reports/lint.txt
 
 # One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst; report build/reports/sim_<tag>.txt,
-# <tag> = <test>[_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
+# <tag> = <test>[_<MUT>][_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
 ifeq ($(SIM),both)
 sim:
-	@$(MAKE) --no-print-directory sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) SIM=verilator && \
-	 $(MAKE) --no-print-directory sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) SIM=icarus
+	@$(MAKE) --no-print-directory sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT) SIM=verilator && \
+	 $(MAKE) --no-print-directory sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT) SIM=icarus
 else
 sim:
-	@test -n "$(TEST)" || { echo "usage: make sim TEST=<name> SEED=<n> [SIM=icarus] [DEFS=<define>]"; exit 2; }
+	@test -n "$(TEST)" || { echo "usage: make sim TEST=<name> SEED=<n> [SIM=icarus|both] [DEFS=<define>] [MUT=<name>]"; exit 2; }
 	@test -f tb/tests/tb_$(TEST).sv || { echo "no test tb/tests/tb_$(TEST).sv"; exit 2; }
 	@mkdir -p $(SIM_DIR) build/reports
+	$(if $(MUT),@mkdir -p build/mut/$(MUT) && cp -r rtl build/mut/$(MUT)/ && \
+	  patch -s -p1 --no-backup-if-mismatch -d build/mut/$(MUT) < tb/mutants/$(MUT).patch)
 ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp tb/tests/tb_$(TEST).sv \
-	  $(RTL_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
-	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS)"; echo "# commit: $(COMMIT)"; \
+	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
+	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; } > $(SIM_RPT); \
 	  vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst -fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 else
 	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) tb/tests/tb_$(TEST).sv \
-	  $(RTL_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
-	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS)"; echo "# commit: $(COMMIT)"; \
+	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
+	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; } > $(SIM_RPT); \
 	  $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 endif
 endif
 
-# Rule 21 and D-095: each named mutant of tb/mutants/mutants.txt (name, define, test, row, expect) must give its
+# Rule 21 and D-095: each row of tb/mutants/mutants.txt (name, plant, test, row, expect) must give its
 # expected outcome: "caught" = it built, ran, and a behaviour check failed (a FAIL line other than "scenario not
-# reached"); "not-run" = its build must fail (the target's own twin, BUG-003).
+# reached"); "not-run" = its build must fail (the target's own twin, BUG-003). Plant "patch" applies
+# tb/mutants/<name>.patch to a copy of rtl/ (D-099); any other plant is a testbench define.
 mutants:
 	@mkdir -p build/reports
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
-	  printf '%-16s %-20s %-14s %-12s %-8s %s\n' mutant define test row expect result; \
+	  printf '%-16s %-14s %-14s %-12s %-8s %s\n' mutant plant test row expect result; \
 	  while read -r name def test row expect; do \
 	    case "$$name" in ''|'#'*) continue;; esac; \
 	    if [ -n "$(M)" ] && [ "$$name" != "$(M)" ]; then continue; fi; \
-	    rpt=build/reports/sim_$${test}_$$def.txt; rm -f $$rpt; \
-	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) DEFS=$$def > /dev/null 2>&1; then r=MISSED; \
+	    if [ "$$def" = patch ]; then a="MUT=$$name"; tag=$$name; else a="DEFS=$$def"; tag=$$def; fi; \
+	    rpt=build/reports/sim_$${test}_$$tag.txt; rm -f $$rpt; \
+	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) $$a > /dev/null 2>&1; then r=MISSED; \
 	    elif grep -q 'verdict FAIL' $$rpt 2>/dev/null && [ $$(grep '^FAIL' $$rpt | grep -c -v -E 'scenario not reached|checks failed') -gt 0 ]; \
 	    then r=caught; elif grep -q 'verdict FAIL' $$rpt 2>/dev/null; then r=cover-only; else r=not-run; fi; \
 	    [ "$$r" = "$$expect" ] || rc=1; \
-	    printf '%-16s %-20s %-14s %-12s %-8s %s\n' $$name $$def $$test $$row $$expect $$r; \
+	    printf '%-16s %-14s %-14s %-12s %-8s %s\n' $$name $$def $$test $$row $$expect $$r; \
 	  done < tb/mutants/mutants.txt; \
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/mutants.txt
+
+# D-101: a release cut reruns every check at the commit (every earlier cut's checks included), then cut_check.py
+# decides; on a pass the stamped reports are copied to release/<CUT>/ for the evidence commit that follows the tag.
+CUT ?=
+cut:
+	@test -n "$(CUT)" || { echo "usage: make cut CUT=v0.1|v0.5|v1.0"; exit 2; }
+	$(MAKE) --no-print-directory lint
+	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
+	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
+	$(MAKE) --no-print-directory mutants
+	python3 scripts/cut_check.py --cut $(CUT)
+	mkdir -p release/$(CUT) && cp build/reports/*.txt release/$(CUT)/
 
 clean:
 	rm -rf build

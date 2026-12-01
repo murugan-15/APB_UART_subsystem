@@ -147,6 +147,25 @@ Regression:      `make lint`: 3 of 3 for the planted codes, and the same greps o
 Prevention:      both targets' must-fail rows: a broken match shows as a twin not rejected or a mutant not caught.
 Lesson:          Under pipefail, never take `producer | grep -q` as the match result.
 
+### BUG-007 — A directed test could hang instead of failing
+Date:            2026-12-01
+Found by:        `make mutants` after D-100 (the tick_off patch rewritten as cnt_q + 1 > div)
+Reproduce:       `make sim TEST=uart_baud MUT=tick_off` before the watchdog
+Symptom:         `make mutants` did not finish in 600 s.
+Evidence:        the report held the first FAIL lines ("FAIL 560000 tick 0 with k 54, div 54") and then nothing: with
+                 div 65535 the mutant compares a 16-bit cnt_q + 1 > 65535, which is never true, so wait_ticks waited
+                 for a tick that never comes.
+Hypothesis:      a test that waits on a DUT event has no bound when the DUT never gives the event.
+Root cause:      testbench: no time limit on a run.
+Classification:  testbench
+Fix:             a watchdog in tb_check.svh: a run not finished after +timeout_ns (default 20 ms simulated) prints
+                 "FAIL ... watchdog" and exits nonzero.
+Regression:      tick_off now fails at once and ends on the watchdog ("FAIL 20000000000 watchdog ..."); `make mutants`
+                 10 of 10 as expected in about 15 s; the clean tests pass on both simulators.
+Prevention:      the watchdog is in the shared include, so every test has it; tick_off at div 65535 is its standing
+                 planted case.
+Lesson:          A test must end on its own: bound every wait, and bound the run.
+
 ## Notes on the rebuilt line (2026-10-13)
 
 BUG-001 and BUG-002 above are the original entries, with their evidence, from the original

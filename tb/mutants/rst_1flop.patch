@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rst_1flop (tb/mutants/mutants.txt): applied by make sim MUT=rst_1flop to a copy of rtl/ in build/mut/.
+--- a/rtl/uart_rst_sync.sv
++++ b/rtl/uart_rst_sync.sv
+@@ -28,7 +28,9 @@
+     end
+   end
+ 
+-  assign rst_n = sync_q;
++  assign rst_n = meta_q;           // mutant rst_1flop: release one edge early
++  logic mut_unused;
++  assign mut_unused = sync_q;
+ 
+ endmodule
+ 

@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
-# Named mutants (conventions rule 21, D-095), run by `make mutants`. Each is planted under its define and must give
-# the expected outcome with the named test: "caught" = it builds, runs, and a behaviour check fails (a FAIL line other
+# Named mutants (conventions rule 21, D-095, D-099), run by `make mutants`. Plant "patch": tb/mutants/<name>.patch is
+# applied to a copy of rtl/ in build/mut/<name>/ (rtl/ carries no mutant code; a patch that no longer applies makes
+# the row not-run, which fails the target); any other plant is a testbench define. Each row must give the expected
+# outcome with the named test: "caught" = it builds, runs, and a behaviour check fails (a FAIL line other
 # than "scenario not reached"); "not-run" = its build must fail.
 # Row: "rule-18" for a directed test's own must-fail (conventions rule 18). tick_off and load_restart are also
 # REQ-TIM-003's named twins, but that row's check is the tick SVA (Gate 5) and the formal job (Gate 8); until those
 # exist the directed test catching them is a rule-18 result and REQ-TIM-003's twins are not met.
 # tb_race_twin and tb_build_twin are the planted errors of BUG-004 and BUG-003 (AGENTS.md section 5); sync2_width0
 # is uart_sync2's WIDTH check (rule 3): its build must stop on the $error (Verilator; Icarus prints it, then crashes).
-# name          define               test           row      expect
-sync_1flop      MUT_SYNC_1FLOP       uart_sync2     rule-18  caught
-rst_1flop       MUT_RST_1FLOP        uart_rst_sync  rule-18  caught
-rst_sync_assert MUT_RST_SYNC_ASSERT  uart_rst_sync  rule-18  caught
-tick_off        MUT_TICK_OFF         uart_baud      rule-18  caught
-load_restart    MUT_LOAD_RESTART     uart_baud      rule-18  caught
-baud_sync_rst   MUT_BAUD_SYNC_RST    uart_baud      rule-18  caught
+# name          plant                test           row      expect
+sync_1flop      patch                uart_sync2     rule-18  caught
+rst_1flop       patch                uart_rst_sync  rule-18  caught
+rst_sync_assert patch                uart_rst_sync  rule-18  caught
+tick_off        patch                uart_baud      rule-18  caught
+load_restart    patch                uart_baud      rule-18  caught
+baud_sync_rst   patch                uart_baud      rule-18  caught
 tb_race_twin    TB_RACE_TWIN         uart_rst_sync  BUG-004  caught
 tb_build_twin   TB_BUILD_TWIN        uart_baud      BUG-003  not-run
 sync2_width0    TB_WIDTH0            uart_sync2     rule-3   not-run
+stale_patch     patch                uart_baud      D-099    not-run

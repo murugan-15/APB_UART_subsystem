@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant load_restart (tb/mutants/mutants.txt): applied by make sim MUT=load_restart to a copy of rtl/ in build/mut/.
+--- a/rtl/uart_baud.sv
++++ b/rtl/uart_baud.sv
+@@ -33,9 +33,14 @@
+   // >=, not ==: after a load to a smaller div the count may already be past it; the tick comes at once (D-074).
+   assign tick = (cnt_inc >= div);
+ 
++  logic [15:0] div_q;              // mutant load_restart: a change of div restarts the count
++  always_ff @(posedge clk or negedge rst_n) begin
++    if (!rst_n) div_q <= 16'd54;
++    else        div_q <= div;
++  end
+   always_comb begin
+     cnt_d = cnt_inc;
+-    if (tick) cnt_d = '0;
++    if (tick || div != div_q) cnt_d = '0;
+   end
+ 
+   always_ff @(posedge clk or negedge rst_n) begin

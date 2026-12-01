@@ -37,13 +37,7 @@ module uart_sync2 #(
     end
   end
 
-`ifdef MUT_SYNC_1FLOP
-  assign q = meta_q;          // mutant sync_1flop: one flop, q one edge after d
-  logic [WIDTH-1:0] mut_unused;            // the bypassed flop, read here so lint stays clean (*unused*)
-  assign mut_unused = sync_q;
-`else
   assign q = sync_q;
-`endif
 
 endmodule
 
