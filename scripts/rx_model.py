@@ -25,7 +25,7 @@ Load (part 2): a BAUDDIV load while idle (D-045) that rewrites the divisor in us
 detects a start edge; 'restart' sets the shared counter to 0 (the Gate 2 model's convention), 'keep' lets it run on.
 Part 2b: a load of another value (UB-07) near a start edge, before the old grid's detecting tick; the edge is then seen
 at the first tick after both, up to the longer of one old tick and one new tick after it (the count is kept, D-074), so
-the frame is lost once that passes half a bit of the new rate (8 new ticks). Part 4: the limits at D = 1 to 4 (OI-09). Part 5: every glitch width below 8D.
+the frame is lost once that passes half a bit of the new rate (8 new ticks). Part 4: the limits at D = 1 to 4 (OI-09). Part 5: every glitch width up to 8D.
 
 Closed form of the fast limit (the check on the simulation): the next start edge must come after the sample that
 decides the first stop bit. M = 16 x (bits up to and including the first stop bit) ticks (160 at 8N1, 176 with
@@ -35,8 +35,9 @@ after the true edge (the 2-cycle synchronizer delays both edges alike): 1 tick f
 (D - 1) / D. Fast limit M / (s + L) - 1. Two stop bits leave one more bit before the next edge (printed, no form).
 The slow limit is printed from the simulation only.
 
-Usage: python3 scripts/rx_model.py [--plant]   (prints the limits; exit 1 if a check fails; --plant samples at tick 12,
-       which the check against REQ-TIM-004 must refuse)
+Usage: python3 scripts/rx_model.py [--plant]   (prints the limits; exit 1 if a check fails; --plant takes one sample at tick
+       12 in every candidate, which the check against REQ-TIM-004 must refuse; not the cycle model's rx_late, which votes
+       at ticks 11 to 13)
 """
 import math
 import sys
@@ -184,8 +185,8 @@ def limit(D, cand, parity, stop2, sign, load=None):
 
 
 def glitch(D, width, reject, parity=False):
-    """A low pulse of `width` cycles on an idle line, placed on a tick: the pushes of the shared-tick, one-sample
-    receiver (the noise case of false-start rejection)."""
+    """A low pulse of `width` cycles on an idle line, placed on a tick: the pushes of the decided receiver (D-078; the
+    noise case of false-start rejection)."""
     period = width                                         # one "bit" of the pulse; the rest of the line is idle
     start = 1000 * D - 3.5                                 # the synchronized pulse covers the tick at 1000 D - 1
     return receive([0], start, period, D, DECIDED, parity, 0, None, reject, tail=200)
