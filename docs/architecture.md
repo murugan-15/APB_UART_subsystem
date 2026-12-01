@@ -58,20 +58,22 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 
 ## State machines (D-088 to D-090)
 
-Both are binary `enum logic [2:0]`; the three unused codes go to IDLE through `default`, and a formal property per
-machine proves the state is always one of the five codes (D-090).
+Both are binary `enum logic [2:0]`; the three unused codes go to IDLE through `default`, a formal property per machine
+is to be proved at Gate 8 (sby, prove mode) that the state is always one of the five codes (D-090). The netlist
+encoding is synthesis's: recovery from an upset in the netlist is not claimed (UB-08).
 
 | Machine | State | Meaning | Leaves when |
 |---|---|---|---|
-| Transmitter (D-088) | IDLE | no frame in flight; uart_tx high | a tick cycle with TX_EN 1 and the TX FIFO not empty: the pop, the format taken (D-082, D-065) |
-| | START, DATA, PARITY, STOP | that bit on uart_tx, 16 ticks each | the bit's 16th tick; PARITY skipped when PARITY_EN is 0; STOP sends one or two stop bits, then IDLE |
+| Transmitter (D-088) | IDLE | no frame in flight; the serial output high (uart_tx, except in loopback, D-052) | a tick cycle with TX_EN 1 and the TX FIFO not empty: the pop, the format taken (D-082, D-065) |
+| | START, DATA, PARITY, STOP | that bit on the serial output, 16 ticks each | the bit's 16th tick (DATA after the eighth data bit); PARITY skipped when PARITY_EN is 0; STOP sends one or two stop bits, then IDLE; the next pop waits for a later tick, so back-to-back frames are one tick apart, the IDLE tick in which a load can apply (D-060, D-088) |
 | Receiver (D-089) | IDLE | waiting for a falling edge on ticks (D-017); RX_EN 1 to leave | a tick with the previous sample 1 and the synchronized line 0 |
 | | START | the start bit | tick 9: a majority of 1 is a false start, back to IDLE (D-073, D-078) |
-| | DATA, PARITY, STOP | that bit, the majority of ticks 7, 8, 9 (D-078) | tick 9 of the bit; at the first stop bit the push, then IDLE or the re-arm into START (D-078) |
+| | DATA, PARITY, STOP | that bit, the majority of ticks 7, 8, 9 (D-078) | tick 9 of the bit (DATA after the eighth data bit); at the first stop bit the push, then IDLE or the re-arm into START (D-078) |
 
-Reset state: IDLE for both. After a break the receiver sits in IDLE with the previous sample 0 and starts no frame until
-the line has gone high (one byte per break, UB-02); being in IDLE, it lets a BAUDDIV load or a LOOPBACK change apply
-during the break (D-060, D-089).
+Reset state: IDLE for both. After a break frame's push the receiver sits in IDLE with the previous sample 0 and starts no frame until
+the line has gone high (one byte per break, UB-02; at v1.0 a LOOPBACK change out of loopback during a break can start a second frame,
+D-083); being in IDLE, it lets a BAUDDIV load or a LOOPBACK change apply
+during the break once the transmitter is in IDLE too (D-060, D-089).
 
 ## Counters and widths (D-091)
 
@@ -86,13 +88,16 @@ during the break (D-060, D-089).
 ## FIFO interface (D-092)
 
 Write side `push`, `wdata`, `full`, `wlevel`; read side `pop`, `rdata` (combinational, D-072), `empty`, `rlevel`. The
-same ports for `uart_fifo` and the v1.0 `uart_async_fifo`, each level in its own side's clock.
+same ports for `uart_fifo` and the v1.0 `uart_async_fifo`, each level in its own side's clock. The TX FIFO's `wlevel` is
+unused: tied off with a waiver next to it at Gate 5 (conventions rule 20).
 
 ## Reset (D-093, D-001)
 
-Reset: the state machines, indices and counters, the FIFO pointers, every register of the map, BAUDDIV's pending
-register and divisor in use, the held LOOPBACK, the synchronizers and the receiver's previous sample (to 1), and uart_tx
-(to 1). Not reset (written before read): the FIFO arrays and the shift and vote registers.
+Reset: the state machines, indices and counters (to IDLE and 0), the FIFO pointers, CTRL, BAUDDIV, INT_EN and INT_STATUS (values
+in REQ-RST-001), BAUDDIV's pending
+register (0) and divisor in use (54, as BAUDDIV), the held LOOPBACK (0), the uart_rx synchronizer and the receiver's previous sample (to 1, the idle line),
+every other synchronizer (v1.0 Gray-pointer, toggle, handshake) to 0, and uart_tx (to 1). Not reset (written before
+read): the FIFO arrays, the shift and vote registers, each frame's captured format and the receiver's error bits.
 
 ## Rules fixed at Gate 3
 
