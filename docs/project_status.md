@@ -46,7 +46,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
 | 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | not run |
-| 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | not run |
+| 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | not run (openXC7 pinned in `scripts/install_toolchain.sh` 2026-12-01, VP-04: builds, skips when current, made a bitstream; probe p28 with a must-fail twin at Gate 10 entry) |
 | 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | not run |
 
 ## Check results (latest)
