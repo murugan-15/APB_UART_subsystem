@@ -1415,6 +1415,10 @@ REARM_MISMATCH = ((0, 0.042), (PAR_EN, 0.038))  # D-078: between the plain-major
 #                                                  re-arm limit (4.575 %, 4.142 %) of scripts/rx_model.py, 8N1 and 8E1
 
 
+COV_REARM = {0: 're-arm at 8N1', PAR_EN: 're-arm at 8E1', 'none': 'good stop bit without a re-arm'}   # REQ-FUNC-021's
+#                                                  coverage keys: far_end refuses a run in which any of them is 0
+
+
 def rearm_case(plant):
     """REQ-FUNC-021: back-to-back bursts at 57600 whose far end is fast enough that the next start bit begins before the
     first stop bit's tick-9 sample; only the re-arm in STOP receives them. Mismatch m with the block's own rate."""
@@ -1466,8 +1470,7 @@ def main():
         bad = bad or bool(far)
         ra, n = rearm_case(None)
         print(f'{"PASS" if not ra else "FAIL"}    re-arm in STOP (REQ-FUNC-021): {n} bursts between the two limits, '
-              f'{len(ra)} failures; re-arms 8N1 {far_end.rearms.get(0, 0)}, 8E1 {far_end.rearms.get(PAR_EN, 0)}, '
-              f'good stop bits without one {far_end.rearms.get("none", 0)}' + ''.join(f'\n        {f}' for f in ra[:5]))
+              f'{len(ra)} failures; ' + ', '.join(f'{v} {far_end.rearms.get(k, 0)}' for k, v in COV_REARM.items()) + ''.join(f'\n        {f}' for f in ra[:5]))
         bad = bad or bool(ra)
     caught = 0
     for name in names:
