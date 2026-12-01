@@ -63,6 +63,46 @@ Prevention:      p06_param_bad stays in `make probe`; the same flag must go into
 Lesson:          A blanket "warnings non-fatal" flag can turn a design-intent error into a
                  warning. Make specific codes fatal again.
 
+### BUG-003 — `make mutants` counted a mutant whose build failed as caught
+Date:            2026-12-01
+Found by:        review of the first `make mutants` run (M1.1)
+Reproduce:       the first version of the target: `make mutants M=sync_1flop` with the mutant build failing on
+                 `%Warning-UNUSEDSIGNAL: rtl/uart_sync2.sv: Signal is not used: 'sync_q'` under -Wall
+Symptom:         every mutant reported "caught", including tick_off and load_restart, whose test
+                 (tb_uart_baud) did not exist yet.
+Evidence:        build/sim/uart_sync2_MUT_SYNC_1FLOP/build.log held only the lint warning and "Exiting due to
+                 1 warning(s)"; no run log, no FAIL line.
+Hypothesis:      the target took any nonzero exit of `make sim` as a catch; a build failure exits nonzero too.
+Root cause:      harness: "the test failed" and "the test never ran" were one outcome.
+Classification:  harness
+Fix:             a mutant counts as caught only if its report holds "verdict FAIL" and a FAIL line from the run;
+                 a failed build reports NOT-RUN(build) and fails the target; mutant builds waive only
+                 UNUSEDSIGNAL (the bypassed flop), the clean build keeps -Wall (Makefile, M1.1 commit).
+Regression:      `make mutants`: before the waiver 3 of 5 NOT-RUN, 0 MISSED; after it and tb_uart_baud, 5 of 5
+                 caught, each report with its FAIL lines (e.g. tick_off: "FAIL 560000 tick 0 with k 54, div 54").
+Prevention:      the NOT-RUN outcome is part of the target; tb_uart_baud did not exist when the bug showed, so the
+                 two baud mutants were the natural planted case.
+Lesson:          A must-fail check must tell "failed for the planted reason" from "did not run" (BUG-002's
+                 lesson again: a check can pass for the wrong reason).
+
+### BUG-004 — Testbench race: an asynchronous change at the checking edge
+Date:            2026-12-01
+Found by:        Icarus second-opinion run (conventions rule 6), `make sim TEST=uart_rst_sync SEED=5 SIM=icarus`
+Reproduce:       the first tb_uart_rst_sync, seed 5, on Icarus 13.0
+Symptom:         "FAIL 49510000 edge 4945: rst_n 1, expected 0 (arst_n 0, 15 high edges)"; the Verilator build of
+                 the same test did not run at that point (it stopped on SYNCASYNCNET from an `always @(rst_n)` watcher).
+Evidence:        the random loop asserted arst_n `#(1 + r[7:5])` ns after a rising edge: 1 to 8 ns, so 5 ns lands
+                 on the falling edge where the reference check samples; Icarus ran the check before the DUT's update.
+Hypothesis:      two processes in one time step (the stimulus and the falling-edge check), order not defined.
+Root cause:      testbench: stimulus allowed on the checking edge (rule 5 says drive at one edge, check at the other).
+Classification:  testbench
+Fix:             asynchronous changes fall 1 to 4 ns after a rising edge in tb_uart_rst_sync and tb_uart_sync2 (the
+                 latter had the same pattern); the watcher split into `@(posedge rst_n)` and `@(negedge rst_n)`.
+Regression:      both tests pass on Verilator and Icarus (seeds 3, 5); the three synchronizer mutants still caught.
+Prevention:      every directed test runs on both simulators before it is relied on; a race that one simulator's
+                 ordering hides shows on the other.
+Lesson:          A random delay range must exclude the checking edge, not only the driving edge.
+
 ## Notes on the rebuilt line (2026-10-13)
 
 BUG-001 and BUG-002 above are the original entries, with their evidence, from the original

@@ -4,7 +4,7 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 5 — Stage 1 RTL (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
+Current phase/gate: 5 — Stage 1 RTL, M1.1 done (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
 Last updated:       2026-12-01
@@ -19,7 +19,7 @@ Last updated:       2026-12-01
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | done (2026-12-01, approved by the owner) | `docs/architecture.md`, `docs/register_map.md` (from `rdl/uart_regs.rdl`, D-071), D-071 to D-093 in four decision sets; every second-read chain closed at 0 ERROR (private set2_read, d078_read, set3_read, set3_fix_read, set4_read, set4_fix_read); model 88 of 88 planted bugs over 57 rows; verify record 61 rows agreed; checkpoint graded (private learning_log) |
 | 4 Verification plan | done (2026-12-01, approved by the owner) | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
-| 5 Stage 1 RTL | not started | |
+| 5 Stage 1 RTL | in progress (M1.1 done 2026-12-01) | M1.1: `rtl/uart_sync2.sv`, `rtl/uart_rst_sync.sv`, `rtl/uart_baud.sv`, each with its directed test in `tb/tests/` passing on Verilator and Icarus (`make sim`), `make lint` 0 warnings and 0 waivers with its twin rejected by all three readers, `make mutants` 5 of 5 caught; next M1.2 (uart_fifo) |
 | 6 Stage 2 RTL | not started | |
 | 7 Stage 3 verification | not started | |
 | 8 Assertions & formal | not started | |
@@ -42,7 +42,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 2 | Requirements traceable by ID | `docs/spec.md` with REQ-* IDs | pass (2026-11-30): 54 REQ rows, check 8 of `make check-docs` passes on the real file (it first refused 6 rows with more than one shall); every behaviour row has a planted bug the model catches (68 of 68); `baud_tolerance.py --docs` passes |
 | 3 | One register description generating docs and C header (D-007); board test sequencer designed (D-008) | SystemRDL + PeakRDL (`rdl/`, probed in p21); `rtl/board/` | pass (2026-12-01): `make rdl` generates `rdl/gen/uart_regs.h` and `docs/register_map.md`; `rdl_gen.py --check` in `make check-docs` refuses a stale file or a drifted model constant (its own planted errors, 6, all refused); sequencer designed in D-086 (`rtl/board/` built at Gate 10) |
 | 4 | Verification plan names a tool per check | `docs/verification_plan.md` | pass (2026-12-01): section 1 names every method's tools at their section 1.1 pins; the generator refuses a method or tool without a version (its planted errors, 6, all refused) |
-| 5 | RTL lint clean on three readers | `verilator --lint-only -Wall`; slang (`scripts/slang_check.py`, p22); svlint with `.svlint.toml` (p23). Verible is not used: its binaries are release downloads, which the cloud host blocks | not run |
+| 5 | RTL lint clean on three readers | `verilator --lint-only -Wall`; slang (`scripts/slang_check.py`, p22); svlint with `.svlint.toml` (p23). Verible is not used: its binaries are release downloads, which the cloud host blocks | pass on the M1.1 files (2026-12-01): `make lint`, `build/reports/lint.txt`; its twin `tb/mutants/lint_twin.sv` rejected by each reader (gate exit re-runs it on all of rtl/) |
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
 | 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | not run |
@@ -57,7 +57,8 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Probes, original Mac suite | pass — matches its baseline (26 PASS / 8 FAIL / 1 UNAVAILABLE), 2026-11-15, cloud host | `make probe-mac` | `build/reports/probes_mac.txt`; `tb/probes/mac_suite/README.md` |
 | License headers | pass — every file, 2026-11-15 | `make license` | `reuse lint` output; `REUSE.toml` (D-014) |
 | Documents agree with each other and the repository | pass, self-test 49 of 49 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors; the script method of D-067 added 2026-11-30 with 1), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
-| Lint | not run | `make lint` (not implemented) | |
+| Lint | pass — 3 files, 0 warnings, 0 waivers; twin rejected by 3 of 3 readers, 2026-12-01, cloud host, pinned tools | `make lint` | `build/reports/lint.txt` |
+| Directed tests (M1) | pass — uart_sync2, uart_rst_sync, uart_baud on Verilator 5.050 and Icarus 13.0; named mutants 5 of 5 caught, 2026-12-01 | `make sim TEST=<t> SEED=<n> [SIM=icarus]`; `make mutants` | `build/reports/sim_<t>.txt`, `build/reports/mutants.txt` |
 | Regression | not run | `make regression` (not implemented) | |
 | Formal | not run | `make formal` (not implemented) | |
 | Synthesis | not run | `make synth` (not implemented) | |
@@ -88,6 +89,6 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-Gate 4 closed 2026-12-01 (owner: "I approve both"). Gate 5 (IMPLEMENT), milestone M1: Stage 1 RTL of the v0.1 block,
-built and explained one module at a time (M1.1 uart_sync2, uart_rst_sync, uart_baud; then FIFO, transmitter, receiver,
-registers, top and the vector replay of D-094), with make lint and make sim. Finished history: `docs/project_history.md`.
+M1.1 done 2026-12-01: uart_sync2, uart_rst_sync, uart_baud with their directed tests, `make lint`, `make sim`,
+`make mutants`. Next M1.2: uart_fifo (DEPTH 4 and 16, D-040, D-072, D-092) with its directed test and named mutants,
+then M1.3 to M1.6 (docs/gate4 milestone card M1, private). Finished history: `docs/project_history.md`.
