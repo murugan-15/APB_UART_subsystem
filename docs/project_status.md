@@ -7,7 +7,7 @@ Project:            APB UART
 Current phase/gate: 3 — Architecture (Gate 2 closed 2026-11-30; Gate 1 closed 2026-11-27)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   none — Gate 3 deliverable: the architecture; the register map is done (D-071, rdl/uart_regs.rdl)
-Last updated:       2026-11-30
+Last updated:       2026-12-01
 ```
 
 ## Gate checklist
@@ -17,7 +17,7 @@ Last updated:       2026-11-30
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
-| 3 Architecture | in progress (opened 2026-11-30) | register map D-071 (`rdl/uart_regs.rdl`, `make rdl`, `rdl_gen.py --check` in `make check-docs`); decision set 2 (FIFO storage, receiver and RX re-arm, v1.0 clocking) next |
+| 3 Architecture | in progress (opened 2026-11-30) | register map D-071 (`rdl/uart_regs.rdl`, `make rdl`, `rdl_gen.py --check` in `make check-docs`); decision set 2 D-072 to D-077 (FIFO storage, receiver, load, v1.0 clocking, CDC; `scripts/rx_model.py`, `scripts/fifo_budget.py`); next: its verify batch, the v1.0 rows (OI-11), the remaining OIs, the block diagram |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
 | 6 Stage 2 RTL | not started | |
@@ -131,7 +131,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-071).
+See `docs/decisions.md` (D-001 to D-077).
 
 ## Open decisions (mine to make)
 
@@ -161,15 +161,8 @@ See `docs/decisions.md` (D-001 to D-071).
 - [x] Verification register model from SystemRDL, in principle — D-018, 2026-11-17 (confirm at Gate 4 after a probe)
 - [x] TX_OVF as a W1C INT_STATUS event with an enable — D-019, 2026-11-17 (applies: seed decision 3 taken as drop and flag, D-025)
 - [x] tx_done means the transmitter is idle — D-020, 2026-11-17
-- [ ] RX re-arm in a back-to-back burst — owner, Gate 3: as proposed, the receiver decides the stop
-      bit at tick 153 and updates its previous-sample flop on every tick, so a far end more than 3.90 %
-      fast at 8N1 (shared tick; 3.53 % at 8E1) loses the next start edge, and ±2 % at each end does not fit. Options: re-arm in
-      STOP (4.58 %), the restarted RX counter (4.56 % at D = 54), or a stated lower limit (found
-      2026-11-24 by a cycle model of the proposed receiver, Gate 1 checkpoint; the numbers come from a study model in
-      the private repository and are claims until the Gate 3 receiver model in `scripts/` reproduces them). Target
-      since D-068: the far end ±3 % at every promised rate and format (REQ-TIM-004), a mismatch of up to 3.47 % at 57600
-      with the block's own error (`scripts/baud_tolerance.py`); the Gate 2 model receiver (one
-      sample at tick 8, push at the first stop sample) passes it in `scripts/apb_slave_model.py` (a claim, D-024)
+- [x] RX re-arm in a back-to-back burst — D-073 (one sample at tick 8, shared tick, IDLE at the first stop bit's
+      sample, false-start rejection), with D-074 (a load keeps the tick counter); `scripts/rx_model.py`, 2026-12-01
 - [x] Far-end tolerance ±3 % and the rates promised at PCLK 100 MHz — D-068; clock target PCLK 100 MHz, resource
       budget and power as open items — D-069, 2026-11-30
 - [x] Basis of every requirement and evidence of every behaviour — D-021, 2026-11-25 (study material is
@@ -215,24 +208,20 @@ See `docs/decisions.md` (D-001 to D-071).
       instance in the RTL under `ifdef FORMAL`; the simulation instance of D-053 too) and how it reaches internal state;
       owner, Gate 5 for the simulation instance (D-053's probe), Gate 8 for formal (found by the
       read of the audit fixes, F-06)
-- [ ] Shadow BAUDDIV load against RX start detection (loads now restricted to idle by D-045) — owner, Gate 3, with the receiver: with the proposed
-      up-counter (restart at 0 on a load), a load between a start edge and the tick that detects it delays the
-      detection by up to 2D − 2 cycles instead of D − 1, which narrows the receiver's error budget (found 2026-11-27 by
-      the second reader's cycle model, private read fixes8 finding 6; a claim until the Gate 3 receiver model in
-      `scripts/` re-runs it)
-- [ ] CDC sign-off has no free tool: written review plus a structural script; its scope: owner, Gate 3, with the
-      v1.0 clocking (D-051)
+- [x] Shadow BAUDDIV load against RX start detection — D-074 (the counter keeps counting; `scripts/rx_model.py` part 2
+      shows the limits unchanged), 2026-12-01
+- [x] CDC sign-off scope — D-077 (written review plus a structural netlist script, shown failing first), 2026-12-01
+- [x] FIFO storage (D-072), the v1.0 UART clock (D-075), the v1.0 same-cycle principle (D-076; the row texts at Gate 3
+      exit, OI-11), decision set 2, 2026-12-01
 
 ## Next step
 
-Gate 3 (DESIGN). The register map is decided and built (2026-11-30): D-071 (decision set M-1, closes OI-06 and OI-08),
-`rdl/uart_regs.rdl`, generated `rdl/gen/uart_regs.h` and `docs/register_map.md` (`make rdl`); `scripts/rdl_gen.py --check`
-in `make check-docs` refuses a stale generated file or a cycle-model constant that differs from the map (self-test 6 of
-6: a stale file, a drifted model mask or reset value, an absolute path in a generated file, a REQ-RST-001 reset value
-that differs from the map); the model follows the map (68 of 68 plants caught). Second read of D-071 done 2026-12-01 (private d071_read.md: 2 ERROR, both fixed and re-read, 0 ERROR; CI was red on
-gate3-design from a path in the generated docs, fixed). D-071 verify batch agreed by the owner 2026-12-01 (second read: 1 ERROR, fixed and re-read): REQ-IF-013 (bits no
-field names read 0), REQ-FUNC-017 (STATUS FIFO flags), REQ-FUNC-018 (TX_IDLE), REQ-FUNC-019 (INT_STATUS live bits) and
-REQ-RST-001 widened (BAUDDIV 54, STATUS 0x15, INT_STATUS 0x01; checked against the map by rdl_gen.py R4); the model
-catches 78 of 78 plants over 54 rows; 58 verify cells agreed. Then one decision
-set: FIFO storage (OI-14's budget), the receiver and RX re-arm (against REQ-TIM-004), v1.0 clocking (OI-11, OI-16).
-The toolchain rebuild runs (scripts/install_toolchain.sh); a Tier 2 openXC7 probe follows it.
+Gate 3 (DESIGN). Decision set 2 decided 2026-12-01 (D-072 to D-077): FIFO storage in LUT RAM, the receiver of D-073 with
+false-start rejection, a load that keeps the tick counter (D-074), the v1.0 UART clock at 100 MHz (D-075), the v1.0
+same-cycle principle (D-076), the CDC sign-off scope (D-077). Evidence: `scripts/rx_model.py` (in `make check-docs`, a
+planted bug refused) and `scripts/fifo_budget.py` (Tier 1). The model follows the decisions (80 of 80 plants over 55
+rows). Spec swept: OI-09 and OI-16 closed, OI-14 moved to Gate 5, REQ-FUNC-020 added, REQ-FUNC-016 and REQ-TIM-003 cells
+redrafted, UB-02, UB-05 and UB-07 from the model. Next: the owner's agreement of the three cells, one second read of the
+set, then the remaining Gate 3 items (OI-03, OI-07, OI-10, OI-11 rows, OI-12, the block diagram and port list). Tier 2:
+the openXC7 probe built a Basys 3 bitstream in the cloud container (private progress file); its installer pins are
+proposed, not applied.

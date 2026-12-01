@@ -252,13 +252,24 @@ def main():
             print(f'  {"/".join(cand):17s} {fname}  load restarts the counter: fast limit {100 * cr:.3f} % at D=109, '
                   f'worst margin {100 * worst:+.3f} points ({"meets" if worst >= 0 else "FAILS"}); load keeps the '
                   f'counter: limits unchanged (checked at D=54, 109)')
-    print('3. a low glitch on an idle line, seen on one tick (shared tick, one sample at tick 8, 8N1, D = 54):')
+    print('3. the line cases of D-073\'s receiver (shared tick, one sample at tick 8, 8N1, D = 54; the last two with '
+          'false-start rejection on): a low glitch seen on one tick')
     for w in (1, 8 * 54 - 1):
         for rej in (False, True):
             got = glitch(54, w, rej)
             print(f'  width {w:3d} cycles, false-start rejection {"on " if rej else "off"}: pushes {got}')
             if rej and got:
                 fails.append(f'glitch of {w} cycles pushes {got} with false-start rejection on')
+    cand, D = ('one', 'shared', 'idle'), 54
+    brk = receive([0] * 30 + [1] * 4, 1000 * D + 0.5, 16 * D, D, cand, False, 0, None, True)
+    print(f'  a break (30 bit times low, then high): pushes {brk}')
+    if brk != [(0, False, True)]:
+        fails.append(f'UB-02: a break pushes {brk}, expected one byte 0x00 with its framing error')
+    ub5 = frame_bits(0x55, False, False)[:-1] + [0] + frame_bits(0xA3, False, False)[1:]
+    got5 = receive(ub5 + [1] * 4, 1000 * D + 0.5, 16 * D, D, cand, False, 0, None, True)
+    print(f'  0x55 with its stop bit 0, then 0xA3 at once (UB-05): pushes {got5}')
+    if not got5 or got5[0] != (0x55, False, True) or (0xA3, False, False) in got5:
+        fails.append(f'UB-05: pushes {got5}, expected 0x55 with its framing error and 0xA3 not received intact')
     if not glitch(54, 1, False):
         fails.append('a 1-cycle glitch on a tick pushes nothing without false-start rejection (the hazard not shown)')
     if fails:

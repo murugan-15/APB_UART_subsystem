@@ -1237,6 +1237,120 @@ Impact:        rdl/uart_regs.rdl, rdl/gen/uart_regs.h, docs/register_map.md (mak
 Decided by:    me (2026-11-30, "I accept M-1")
 Supersedes:    none
 
+### D-072 — FIFO storage: an inferred array with synchronous write and asynchronous read (decision set 2, S2-1)
+Date:          2026-12-01
+Phase:         3
+Decision:      Each FIFO's storage is an inferred array, written on the clock edge and read combinationally (the memory
+               form of R20 §6.2, Example 3), so that 7 series synthesis maps it to LUT RAM; no block RAM. The array has
+               no reset (written before read, D-001); the pointers and flags reset, and a read of the empty RX FIFO
+               returns 0 through the read path (D-026). OI-14's form: no block RAM, FIFO storage in LUT RAM, and the LUT
+               and flip-flop ceilings are set at Gate 5 from the first Tier 1 synthesis of the v0.1 RTL with a stated
+               margin (OI-14 moves to Gate 5).
+Alternatives:  The array in flip-flops; a registered read.
+Reason:        scripts/fifo_budget.py (Yosys 0.69, synth_xilinx -family xc7, Tier 1): DEPTH 16 x 10 bits maps to 2
+               RAM32M, against 85 LUT and 160 FF in flip-flops; DEPTH 256 x 10 bits to 16 RAM64M and 16 LUT, against
+               1714 LUT and 2560 FF. Each RAM32M and RAM64M maps to four SliceM LUT6s [R13]; the XC7A35T has 5,200
+               slices and 400 Kb of distributed RAM [R10 Table 4]. The asynchronous read keeps RXDATA's read in the cycle
+               of the transfer (no wait states, D-028) without a prefetch register, which a registered read would need.
+               At v1.0 the same array is the dual-clock FIFO memory, written in one domain and read in the other
+               (D-051).
+Impact:        docs/spec.md OI-14 (gate 5); the Gate 5 RTL of both FIFOs; scripts/fifo_budget.py.
+Decided by:    me (2026-12-01, "I accept all", decision set 2)
+Supersedes:    none
+
+### D-073 — Receiver: one sample at tick 8 on the shared tick, re-armed at the first stop bit's sample, with false-start rejection (decision set 2, S2-2)
+Date:          2026-12-01
+Phase:         3
+Decision:      The receiver detects the start edge on a baud tick against the previous sample (D-017), samples each bit
+               once at tick 8 after the detecting tick, decides the first stop bit at its sample and pushes there
+               (D-062), and returns to IDLE in that cycle, so the next start edge can be seen from the next tick. A
+               start bit whose tick-8 sample is 1 is a false start: the receiver returns to IDLE with no push. The
+               minimum legal BAUDDIV stays 1 (OI-09 closed, D-044 stands). Change BAUDDIV only while uart_rx is idle:
+               a load of another value while a start bit is on the line delays that frame's detection by up to one tick
+               of the old divisor (stated as unsupported behaviour).
+Alternatives:  Majority of ticks 7, 8, 9 with IDLE after the decision (the Gate 1 study's proposal); majority with
+               re-arm in STOP; a receiver counter restarted at the edge, with one sample or a majority; no false-start
+               rejection.
+Reason:        scripts/rx_model.py against REQ-TIM-004 (D-068): worst margin +0.675 points fast and +1.312 slow (8E1),
+               +1.108 fast at 8N1, at every promised rate. The study's majority receiver leaves +0.062 and fails (-0.539
+               at 8E1) under a load that restarts the counter; a restarted receiver counter doubles the fast margin but
+               needs a second divisor counter, supersedes D-017 for the receiver and rewords REQ-FUNC-016. Without
+               false-start rejection a 1-cycle low glitch on an idle line seen on a tick pushes 0xFF with no error bit
+               (model part 3); with it no glitch up to 431 cycles at D = 54 pushes anything. The model gives the same
+               limits at D = 1 to 4 as at large D.
+Impact:        docs/spec.md: REQ-FUNC-016 (sample point fixed), a new row for false-start rejection, Unsupported
+               behaviour (BAUDDIV change with a start bit on the line), OI-09 closed; scripts/apb_slave_model.py
+               (false-start rejection and its planted bug); the project's RX re-arm open item closed.
+Decided by:    me (2026-12-01, "I accept all", decision set 2)
+Supersedes:    none
+
+### D-074 — A BAUDDIV load keeps the baud tick counter running (decision set 2, S2-2; part of OI-12)
+Date:          2026-12-01
+Phase:         3
+Decision:      In the load cycle (D-045) the baud generator's counter is not restarted: it keeps counting and gives the
+               next tick in the first cycle in which it has reached the new divisor minus 1 (at once if it is already
+               there), then one tick every N cycles (REQ-TIM-003).
+Alternatives:  Restart the counter at 0 on a load (the Gate 2 model's convention).
+Reason:        scripts/rx_model.py part 2: with the counter kept, a load that rewrites the divisor in use leaves every
+               receiver limit unchanged; a restart delays a start edge's detection by up to D - 1 more cycles (2D - 2 in
+               all, the open item of 2026-11-27), cutting D-073's fast margin to +0.067 points.
+Impact:        docs/spec.md OI-12 (the tick interval across a load: settled; the load and BAUD_PEND cycles stay open);
+               scripts/apb_slave_model.py (load convention); the BAUDDIV-load open item closed.
+Decided by:    me (2026-12-01, "I accept all", decision set 2)
+Supersedes:    none
+
+### D-075 — The v1.0 UART clock (decision set 2, S2-3; OI-16)
+Date:          2026-12-01
+Phase:         3
+Decision:      From v1.0 the block takes the UART clock as a port of any frequency. REQ-TIM-004's promise is stated at a
+               UART clock of 100 MHz, so D-068's rates and BAUDDIV's reset value 54 (D-071) stand; the datasheet gives
+               BAUDDIV = round(f_uart / (16 x rate)) for other clocks. REQ-NF-003's 100 MHz target applies to both
+               clocks. On the Basys 3 both clocks come from the board's 100 MHz oscillator, so the board does not
+               exercise unrelated phases: the crossing's evidence comes from simulation with unrelated clock periods,
+               formal on the FIFO pointers, the structural script and the written review (D-077), and the datasheet
+               states the limitation.
+Alternatives:  The UART clock from an MMCM at another frequency (R23, added 2026-12-01 for it): exercises the crossing
+               on the board, but needs a new rate table and tolerance run.
+Reason:        Keeps every number already checked by script (baud_tolerance.py, rx_model.py) and the register map; no
+               clocking primitive is needed in the board top before Gate 10.
+Impact:        docs/spec.md OI-16 closed, REQ-TIM-004 and REQ-NF-003 wording; the v1.0 port list; the datasheet.
+Decided by:    me (2026-12-01, "I accept all", decision set 2)
+Supersedes:    none
+
+### D-076 — Same-cycle rules at v1.0: each holds in the domain that owns the state (decision set 2, S2-3; OI-11)
+Date:          2026-12-01
+Phase:         3
+Decision:      At v1.0 every rule that compares a PCLK event with a transmitter or receiver event in one cycle holds in
+               the clock domain that owns the state. FIFO rules (D-029, D-036, D-039) are decided on each side's own
+               pointers, full and empty as that side sees them (asserted on time, removed late [R20 §5.4]). Events from
+               the UART domain to INT_STATUS (framing and parity error, RX_OVR, TX_DONE) cross by a toggle synchronizer
+               and set their bit in the PCLK cycle they arrive, where D-042 holds. CTRL and BAUDDIV cross by a request
+               and acknowledge handshake that holds the value until acknowledged; the load cycle (D-045) is decided in
+               the UART domain and BAUD_PEND falls when the acknowledge reaches PCLK. The RX timeout counts in the UART
+               domain; its restart by an RXDATA read crosses with the read pointer and the live condition crosses back.
+               Each crossing's latency bound, in cycles of each clock, is stated in its row; the v1.0 row texts are one
+               verify batch at Gate 3 exit (OI-11 stays open until then).
+Alternatives:  One clock at v1.0 as well (against D-051); rules restated row by row with no common principle.
+Reason:        One principle for every row keeps the v1.0 rows consistent and checkable by the same checker method;
+               R20's FIFO gives the flag behaviour the FIFO rules must name.
+Impact:        docs/spec.md OI-11 and the rows it names; the v1.0 RTL and checkers.
+Decided by:    me (2026-12-01, "I accept all", decision set 2)
+Supersedes:    none
+
+### D-077 — CDC sign-off scope (decision set 2, S2-3)
+Date:          2026-12-01
+Phase:         3
+Decision:      CDC sign-off is a written review plus a structural script on the Yosys netlist that lists every flip-flop
+               whose input comes from the other clock domain and refuses one that does not go through a listed
+               synchronizer (2-flop synchronizer, Gray pointer synchronizer, handshake). The script is shown failing on
+               a planted unsynchronized path before it is relied on.
+Alternatives:  The written review alone.
+Reason:        No free CDC tool is in the toolchain (D-013); a script makes the structural part repeatable and testable
+               (conventions rule 18).
+Impact:        A Gate 8 or Gate 10 script and its must-fail fixture; the v1.0 pass (D-054).
+Decided by:    me (2026-12-01, "I accept all", decision set 2)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

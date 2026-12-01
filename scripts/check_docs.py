@@ -318,7 +318,7 @@ def mutations(t):
     return [
         ('a decision without its Reason', 'dec', 'Reason:', 'Because:', '1'),
         ('an open item that names no decider', 'st', '- [ ] Soft CPU running the C driver on the board — owner,', '- [ ] Soft CPU running the C driver on the board —', '9'),
-        ('an open item that names no gate', 'st', '; its scope: owner, Gate 3, with the', '; its scope: owner, with the', '9'),
+        ('an open item that names no gate', 'st', 'owner, Gate 5 (a probe in', 'owner (a probe in', '9'),
         ('a decision that does not exist', 'st', last, 'D-999', '2'),
         ('a probe that does not exist', 'readme', 'p01_sv_basics', 'p99_nothing', '2'),
         ('a probe left out of the baseline', 'exp', 'p02_interfaces', 'pXX_interfaces', '3'),

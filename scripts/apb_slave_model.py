@@ -37,8 +37,8 @@ Model conventions (Gate 3 fixes each; the Gate 3 receiver): field and bit positi
 of D-071 (rdl/uart_regs.rdl); a CTRL, INT_EN or BAUDDIV write stores PWDATA masked to its fields; BAUDDIV resets
 to 54 (D-071); the transmitter starts a frame in
 the cycle it pops; the receiver samples at tick 8 of each bit after the tick that saw the start edge, pushes at the
-first stop bit's sample and has no false-start rejection; a load of BAUDDIV restarts the tick counter (the tick
-interval across a load is not checked). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
+first stop bit's sample and returns to IDLE with no push when the start bit's sample is 1 (D-073); a load of BAUDDIV
+keeps the tick counter counting, the next tick once it reaches the new divisor minus 1 (D-074). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
 modelled as the parameter check alone (a sweep of DEPTH 0 to 1024). Not modelled: REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
 receiver pushes given by the stimulus, the state machines idle), B line mode (v0.1), C line mode with v1.0
 loopback; then the far end (REQ-TIM-004, D-068): a uart_rx driver on its own clock, +-3 % off each promised rate at
@@ -80,7 +80,7 @@ NAMES = {TXDATA: 'TXDATA', RXDATA: 'RXDATA', STATUS: 'STATUS', CTRL: 'CTRL', BAU
          INT_STATUS: 'INT_STATUS'}
 READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
 
-ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 20))
+ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 21))
         + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
@@ -137,6 +137,8 @@ PLANTS = {                                   # name: (row it breaks, description
     'msb_first':    ('REQ-FUNC-015', 'the transmitter sends the data bits MSB first'),
     'rx_msb':       ('REQ-FUNC-016', 'the receiver assembles the data bits MSB first'),
     'rx_late':      ('REQ-TIM-004', 'the receiver samples each bit at tick 12 instead of tick 8'),
+    'no_false_start': ('REQ-FUNC-020', 'the receiver takes a start bit sampled 1 as a frame (no false-start rejection, D-073)'),
+    'load_restart': ('REQ-TIM-003', 'a BAUDDIV load restarts the tick counter at 0 (the rejected option of D-074)'),
     'ovr_overwrite': ('REQ-ERR-008', 'an RX overrun overwrites the newest entry (the store side of the rejected option of D-039)'),
     'no_rxovr':     ('REQ-ERR-009', 'an RX overrun does not set RX_OVR'),
     'drop_sets_err': ('REQ-ERR-010', 'a byte dropped by an overrun also sets its framing and parity bits (the rejected option of D-063)'),
@@ -244,7 +246,7 @@ class Slave:
         live_irq = (live[0], lvl > thr_now, live[2]) if p == 'thr_gt' else live
         irq = any(src and (en >> i & 1 or (p == 'irq_mask' and i == 0)) for i, src in enumerate(live_irq)) \
             or bool(self.regs[INT_STATUS] & (en >> EN_SHIFT))
-        tick = self.bcnt == (self.active if p == 'tick_off' else self.active - 1)
+        tick = self.bcnt == self.active if p == 'tick_off' else self.bcnt >= self.active - 1   # >=: D-074
         lb = self.v10 and bool(ctrl & LOOPBACK)
         txf = self.txf
         serial = 1 if txf is None or txf[1] >= len(txf[0]) else txf[0][txf[1]]
@@ -293,7 +295,9 @@ class Slave:
             else:
                 f = ctrl if p == 'fmt_live_rx' else rxf[0]
                 k, sm = rxf[1] + 1, rxf[2] + ([sample] if (rxf[1] + 1) % 16 == (12 if p == 'rx_late' else 8) else [])
-                if len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
+                if sm == [1] and p != 'no_false_start':
+                    rxf = None                                   # D-073: a false start, back to IDLE with no push
+                elif len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
                     rxf, char = None, self.rx_char(sm, f)
                 else:
                     rxf = [rxf[0], k, sm]
@@ -389,7 +393,8 @@ class Slave:
         st = self.regs[INT_STATUS]
         self.regs[INT_STATUS] = (((st | sets) & ~clear) if p == 'clear_wins' else ((st & ~clear) | sets)) | stick
         if self.pend and (p == 'baud_now' or (self.txf is None and self.rxf is None)):
-            self.active, self.pend, self.bcnt = self.regs[BAUDDIV], False, 0
+            self.active, self.pend = self.regs[BAUDDIV], False          # D-074: the counter keeps counting
+            self.bcnt = 0 if tick or p == 'load_restart' else self.bcnt + 1
         else:
             self.bcnt = 0 if tick else self.bcnt + 1
         if wreg:
@@ -441,9 +446,10 @@ COV = {
           'STATUS read with the TX FIFO at DEPTH-1', 'STATUS read with the TX FIFO empty', 'STATUS read with the RX FIFO empty',
           'read of a byte with both error bits'),
     'B': ('tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
-          'rx frame with a parity error', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
+          'rx frame with a parity error', 'false start rejected', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
           'format change during an rx frame', 'TX_DONE set', 'irq from TX_DONE', 'baud load deferred by a frame',
+          'tick at once after a load to a smaller divisor',
           'frame starts in a load cycle', 'STATUS read with BAUD_PEND set', 'BAUDDIV read while pending',
           'rx overrun in line mode', 'STATUS read with TX_IDLE 0 and the TX FIFO empty',
           'STATUS read with bytes waiting and the transmitter in IDLE', 'STATUS read with TX_IDLE 1',
@@ -464,6 +470,7 @@ class Checker:
         self.qt = []                     # TX FIFO as the checker sees it (D-038): writes at the pins, shifter pop strobe
         self.n = 0
         self.since = None                # cycles since the last tick; None: the next interval is not checked
+        self.floor = 0                   # D-074: after a load, the next tick no earlier than this many cycles
         self.ticks, self.restart = 0, 'reset'   # ticks since the last RX timeout restart, and what restarted it
         self.txm = self.rxm = None       # the frame the transmitter sends; the frame the receiver takes
         self.line = []                   # frames started on the receiver's input, newest last
@@ -523,21 +530,25 @@ class Checker:
             self.bump(f'irq from {SOURCES[act[0]]}')
         if tmo and self.ticks == limit:
             self.bump(f'timeout at {limit} ticks', 1)
-        # baud tick (REQ-TIM-003): one tick every `active` cycles between loads
+        # baud tick (REQ-TIM-003): one tick every `active` cycles; across a load (D-074) the counter keeps counting, so
+        # the next tick comes after max(new divisor, cycles already counted at the load + 1)
         a0 = before['active']
+        exp = max(a0, self.floor)
         if tick:
-            if self.since is not None and self.since + 1 != a0:
-                self.fail('REQ-TIM-003', f'tick after {self.since + 1} cycles, BAUDDIV in use {a0}')
-            self.since = 0
+            if self.since is not None and self.since + 1 != exp:
+                self.fail('REQ-TIM-003', f'tick after {self.since + 1} cycles, expected {exp} (BAUDDIV in use {a0})')
+            if self.floor > a0 and self.since is not None:
+                self.bump('tick at once after a load to a smaller divisor', 1)
+            self.since, self.floor = 0, 0
         elif self.since is not None:
             self.since += 1
-            if self.since >= a0:
-                self.fail('REQ-TIM-003', f'no tick for {self.since} cycles, BAUDDIV in use {a0}')
+            if self.since >= exp:
+                self.fail('REQ-TIM-003', f'no tick for {self.since} cycles, expected one after {exp} (BAUDDIV in use {a0})')
                 self.since = None
         load = before['pend'] and before['tx_idle'] and before['rx_idle']        # D-045, D-060
         exp_active, exp_pend = (r0[BAUDDIV], False) if load else (a0, before['pend'])
-        if load:
-            self.since = None
+        if load and self.since is not None:
+            self.floor = self.since + 1
         if before['pend'] and not load:
             self.bump('baud load deferred by a frame', line)
         # the APB transfer
@@ -776,7 +787,13 @@ class Checker:
                 else:
                     fr['det'], self.line = True, []
                     self.rxm = r = dict(fr=fr, fmt=ctrl0 & FMT, changed=False, off=False, lb=lb)
-            if push is not None:
+            if r is not None and r['fr'].get('glitch') and push is None and after['rx_idle']:
+                self.bump('false start rejected', 1)
+                self.rxm = r = None
+            if push is not None and r is not None and r['fr'].get('glitch'):
+                self.fail('REQ-FUNC-020', f'receiver push 0x{push:X} from a false start')
+                self.rxm = r = None
+            elif push is not None:
                 if r is None:
                     self.fail('REQ-FUNC-014' if lb else 'REQ-FUNC-016', f'receiver push 0x{push:X} with no frame taken')
                 else:
@@ -865,7 +882,7 @@ class Driver:
     """The uart_rx line driver: sends queued frames, 16 ticks of the block's baud tick per bit (a shared tick), and
     hands each frame to the checker at its start. Frame layout from CTRL as it stands at the start (stimulus only)."""
     def __init__(self, env):
-        self.env, self.bits, self.i, self.k, self.todo = env, [], 0, 0, []
+        self.env, self.bits, self.i, self.k, self.todo, self.blen = env, [], 0, 0, [], 16
 
     def level(self):
         return self.bits[self.i] if self.i < len(self.bits) else 1
@@ -876,6 +893,10 @@ class Driver:
     def in_start(self):
         return bool(self.bits) and self.i == 0
 
+    def glitch(self, ticks):
+        """A low pulse of `ticks` baud ticks on uart_rx, then the line high (a false start, D-073)."""
+        self.todo.append(('glitch', ticks))
+
     def send(self, byte, stop1=1, par_err=False, one_stop=False, gap=1, notify=True):
         self.todo.append((byte, stop1, par_err, one_stop, max(gap, 1 if not stop1 else 0), notify))
 
@@ -884,9 +905,15 @@ class Driver:
             return
         if self.i < len(self.bits):
             self.k += 1
-            if self.k == 16:
+            if self.k == self.blen:
                 self.i, self.k = self.i + 1, 0
         if self.i >= len(self.bits) and self.todo and not self.env.hold:
+            if self.todo[0][0] == 'glitch':
+                n = self.todo.pop(0)[1]
+                self.bits, self.i, self.k, self.blen = [0] + [1] * (32 // n + 2), 0, 0, n
+                self.env.c.line_start(dict(byte=None, stop1=1, par=None, one_stop=False, glitch=True))
+                return
+            self.blen = 16
             byte, stop1, par_err, one_stop, gap, notify = self.todo.pop(0)
             ctrl = self.env.s.regs[CTRL]
             data = [(byte >> j) & 1 for j in range(8)]
@@ -1098,6 +1125,11 @@ def run_b(e, seed):
     d.send(0x34)
     e.wait_idle()
     t(False, RXDATA)
+    t(False, RXDATA)
+    for n in (1, 4, 7):                                  # D-073: low pulses under half a bit are false starts, no push
+        d.glitch(n)
+    d.send(0x35)                                         # a real frame right after the last pulse
+    e.wait_idle()
     t(False, RXDATA)
     t(True, CTRL, TX_EN | 1 << THR_SHIFT)                # RX_EN 0: a frame is not received
     d.send(0x77)
