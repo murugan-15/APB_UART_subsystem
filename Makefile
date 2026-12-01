@@ -40,6 +40,8 @@ check-docs:
 	python3 scripts/check_docs.py --selftest
 	python3 scripts/check_docs.py
 	python3 scripts/baud_tolerance.py --docs
+	python3 scripts/rx_model.py
+	! python3 scripts/rx_model.py --plant > /dev/null
 	python3 scripts/rdl_gen.py --check
 
 # Generated files from the register map (D-007, D-071); check-docs refuses a stale one.
