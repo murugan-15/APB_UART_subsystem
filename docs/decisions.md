@@ -1351,6 +1351,28 @@ Impact:        A Gate 8 or Gate 10 script and its must-fail fixture; the v1.0 pa
 Decided by:    me (2026-12-01, "I accept all", decision set 2)
 Supersedes:    none
 
+### D-078 — Receiver sample point: majority of ticks 7, 8 and 9, with re-arm in STOP (supersedes D-073 in part)
+Date:          2026-12-01
+Phase:         3
+Decision:      Each bit the receiver takes (start, data, parity, stop) is the majority of the synchronized samples at ticks
+               7, 8 and 9 of that bit after the detecting tick, decided at tick 9. A start bit whose majority is 1 is a
+               false start: the receiver returns to IDLE with no push. The first stop bit is decided and the byte pushed at
+               its tick 9 (D-062). Re-arm in STOP: when the first stop bit's majority is 1 and its tick-9 sample is 0, the
+               receiver starts the next frame at that tick, as if a start edge had been detected there (RX_EN 1, the
+               format taken then, D-065); otherwise it returns to IDLE and waits for a falling edge (D-017). D-073's
+               shared tick, IDLE return, false-start rejection, minimum BAUDDIV and usage rule stand.
+Alternatives:  One sample at tick 8 (D-073); the majority with IDLE after the tick-9 decision and no re-arm.
+Reason:        A one-tick spike on a sample flips a bit with no error bit when there is no parity; the vote outvotes it
+               (scripts/rx_model.py part 3: 0x00 with a spike at tick 8 of a data bit received as 0x00, as 0x04 with
+               one sample), as PL011 and the FE310 UART do [R3 §2.4.3; R21 §18.9]. Deciding at tick 9 costs a tick before
+               the next start edge can be seen: without the re-arm the fast margin at 8E1 falls to +0.062 points; with it
+               the margins equal D-073's, +0.675 fast and +1.310 slow (rx_model.py part 1).
+Impact:        docs/spec.md REQ-FUNC-016, REQ-FUNC-020, a new row for the re-arm, REQ-TIM-004's twin; scripts/rx_model.py
+               (the decided receiver); scripts/apb_slave_model.py (the vote, the re-arm, the plants no_vote and no_rearm,
+               a mid-bit spike and a far end between the two limits).
+Decided by:    me (2026-12-01, "Majority with re-arm in STOP", after "Sample point is voting majority of ticks 7,8 and 9")
+Supersedes:    D-073 in part (the sample point and the stop decision tick)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
