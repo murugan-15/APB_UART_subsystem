@@ -131,7 +131,7 @@ Findings of 2026-11-15 (probes p15 to p27):
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-077).
+See `docs/decisions.md` (D-001 to D-078).
 
 ## Open decisions (mine to make)
 
@@ -161,8 +161,9 @@ See `docs/decisions.md` (D-001 to D-077).
 - [x] Verification register model from SystemRDL, in principle — D-018, 2026-11-17 (confirm at Gate 4 after a probe)
 - [x] TX_OVF as a W1C INT_STATUS event with an enable — D-019, 2026-11-17 (applies: seed decision 3 taken as drop and flag, D-025)
 - [x] tx_done means the transmitter is idle — D-020, 2026-11-17
-- [x] RX re-arm in a back-to-back burst — D-073 (one sample at tick 8, shared tick, IDLE at the first stop bit's
-      sample, false-start rejection), with D-074 (a load keeps the tick counter); `scripts/rx_model.py`, 2026-12-01
+- [x] RX re-arm in a back-to-back burst — D-073 (shared tick, false-start rejection), its sample point superseded by
+      D-078 (majority of ticks 7, 8, 9 with re-arm in STOP), with D-074 (a load keeps the tick counter); `scripts/rx_model.py`,
+      2026-12-01
 - [x] Far-end tolerance ±3 % and the rates promised at PCLK 100 MHz — D-068; clock target PCLK 100 MHz, resource
       budget and power as open items — D-069, 2026-11-30
 - [x] Basis of every requirement and evidence of every behaviour — D-021, 2026-11-25 (study material is
@@ -219,9 +220,10 @@ See `docs/decisions.md` (D-001 to D-077).
 Gate 3 (DESIGN). Decision set 2 decided 2026-12-01 (D-072 to D-077): FIFO storage in LUT RAM, the receiver of D-073 with
 false-start rejection, a load that keeps the tick counter (D-074), the v1.0 UART clock at 100 MHz (D-075), the v1.0
 same-cycle principle (D-076), the CDC sign-off scope (D-077). Evidence: `scripts/rx_model.py` (in `make check-docs`, a
-planted bug refused) and `scripts/fifo_budget.py` (Tier 1). The model follows the decisions (80 of 80 plants over 55
-rows). Spec swept: OI-09 and OI-16 closed, OI-14 moved to Gate 5, REQ-FUNC-020 added, REQ-FUNC-016 and REQ-TIM-003 cells
-redrafted, UB-02, UB-05 and UB-07 from the model. Next: the owner's agreement of the three cells, one second read of the
-set, then the remaining Gate 3 items (OI-03, OI-07, OI-10, OI-11 rows, OI-12, the block diagram and port list). Tier 2:
+planted bug refused) and `scripts/fifo_budget.py` (Tier 1). The model followed the decisions then (80 of 80 plants over 55
+rows). Spec swept: OI-09 and OI-16 closed, OI-14 moved to Gate 5, REQ-FUNC-020 added, UB-02, UB-05 and UB-07 from the
+model; second read done (chain closed). D-078 (the owner, 2026-12-01): each bit the majority of ticks 7, 8, 9 with re-arm
+in STOP; REQ-FUNC-021 added; the model 83 of 83 plants over 56 rows. Cells REQ-TIM-003 and REQ-NF-003 agreed; REQ-FUNC-016,
+-020 and -021 drafted. Next: the owner's agreement of those three cells, one second read of D-078, then the remaining Gate 3 items (OI-03, OI-07, OI-10, OI-11 rows, OI-12, the block diagram and port list). Tier 2:
 the openXC7 probe built a Basys 3 bitstream in the cloud container (private progress file); its installer pins are
 proposed, not applied.

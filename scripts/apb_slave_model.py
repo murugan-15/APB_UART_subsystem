@@ -36,8 +36,9 @@ positions and reset values, so a wrong constant would pass both):
 Model conventions (Gate 3 fixes each; the Gate 3 receiver): field and bit positions below are the register map
 of D-071 (rdl/uart_regs.rdl); a CTRL, INT_EN or BAUDDIV write stores PWDATA masked to its fields; BAUDDIV resets
 to 54 (D-071); the transmitter starts a frame in
-the cycle it pops; the receiver samples at tick 8 of each bit after the tick that saw the start edge, pushes at the
-first stop bit's sample and returns to IDLE with no push when the start bit's sample is 1 (D-073); a load of BAUDDIV
+the cycle it pops; the receiver takes each bit as the majority of its samples at ticks 7, 8 and 9 after the tick that
+saw the start edge, pushes at the first stop bit's tick 9, re-arms in STOP when that tick's sample is already 0, and
+returns to IDLE with no push when the start bit's majority is 1 (D-073, D-078); a load of BAUDDIV
 keeps the tick counter counting, the next tick once it reaches the new divisor minus 1 (D-074). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
 modelled as the parameter check alone (a sweep of DEPTH 0 to 1024). Not modelled: REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
 receiver pushes given by the stimulus, the state machines idle), B line mode (v0.1), C line mode with v1.0
@@ -80,7 +81,7 @@ NAMES = {TXDATA: 'TXDATA', RXDATA: 'RXDATA', STATUS: 'STATUS', CTRL: 'CTRL', BAU
          INT_STATUS: 'INT_STATUS'}
 READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
 
-ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 21))
+ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 22))
         + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
@@ -136,9 +137,11 @@ PLANTS = {                                   # name: (row it breaks, description
     'loop_rx':      ('REQ-FUNC-014', 'in loopback the receiver still listens to uart_rx'),
     'msb_first':    ('REQ-FUNC-015', 'the transmitter sends the data bits MSB first'),
     'rx_msb':       ('REQ-FUNC-016', 'the receiver assembles the data bits MSB first'),
-    'rx_late':      ('REQ-TIM-004', 'the receiver samples each bit after the start bit at tick 12 instead of tick 8'),
+    'rx_late':      ('REQ-TIM-004', 'the receiver votes each bit after the start bit at ticks 11 to 13 instead of 7 to 9'),
+    'no_vote':      ('REQ-FUNC-016', 'the receiver takes each bit from the tick-8 sample alone (no majority, D-078)'),
+    'no_rearm':     ('REQ-FUNC-021', 'the receiver waits for a new falling edge after a good stop bit (no re-arm in STOP, D-078)'),
     'no_false_start': ('REQ-FUNC-020', 'the receiver takes a start bit sampled 1 as a frame (no false-start rejection, D-073)'),
-    'fs_late':      ('REQ-FUNC-020', 'after a false start the receiver returns to IDLE only at the start bit\'s 16th tick'),
+    'fs_late':      ('REQ-FUNC-020', 'after a false start the receiver returns to IDLE only after the start bit\'s 16th tick'),
     'load_restart': ('REQ-TIM-003', 'a BAUDDIV load restarts the tick counter at 0 (the rejected option of D-074)'),
     'ovr_overwrite': ('REQ-ERR-008', 'an RX overrun overwrites the newest entry (the store side of the rejected option of D-039)'),
     'no_rxovr':     ('REQ-ERR-009', 'an RX overrun does not set RX_OVR'),
@@ -284,7 +287,7 @@ class Slave:
         tx_done = (pop and len(self.tx) == 1) if p == 'done_early' else (tx_end and not self.tx)
         # receiver
         rx_in = serial if lb and p != 'loop_rx' else uart_rx
-        sample, prev, rxf, char = self.sync[1], self.prev, self.rxf, None
+        sample, prev, rxf, char, rx_start = self.sync[1], self.prev, self.rxf, None, False
         if self.mode == 'strobe':
             char = rp
         elif rxf is not None and p == 'rxen_abort' and not ctrl & RX_EN:
@@ -292,17 +295,28 @@ class Slave:
         elif tick:
             if rxf is None:
                 if prev == 1 and sample == 0 and (ctrl & RX_EN or p == 'rxen_ignored'):
-                    rxf = [ctrl & FMT, 0, []]
+                    rxf, rx_start = [ctrl & FMT, 0, [], []], True
             else:
+                # D-078: each bit is the majority of the samples at ticks 7, 8 and 9 of the bit after the detecting tick,
+                # decided at tick 9 ('rx_late': ticks 11 to 13 for the bits after the start bit; 'no_vote': tick 8 alone)
                 f = ctrl if p == 'fmt_live_rx' else rxf[0]
-                k, sm = rxf[1] + 1, rxf[2] + ([sample] if (rxf[1] + 1) % 16 == (12 if p == 'rx_late' and rxf[1] >= 16 else 8) else [])
-                if sm == [1] and p != 'no_false_start':
+                k, sm, vt = rxf[1] + 1, rxf[2], rxf[3]
+                pts = (11, 12, 13) if p == 'rx_late' and k >= 16 else (7, 8, 9)
+                if k % 16 in pts and (p != 'no_vote' or k % 16 == pts[1]):
+                    vt = vt + [sample]
+                if k % 16 == pts[2]:
+                    sm, vt = sm + [int(2 * sum(vt) > len(vt))], []
+                if len(sm) == 1 and sm[0] == 1 and k % 16 == pts[2] and p != 'no_false_start':
                     # D-073: a false start, back to IDLE with no push ('fs_late': only at the start bit's 16th tick)
-                    rxf = [rxf[0], k, sm] if p == 'fs_late' and k < 16 else None
+                    rxf = [rxf[0], k, sm, vt] if p == 'fs_late' else None
+                elif p == 'fs_late' and len(sm) == 1 and sm[0] == 1 and k >= 16:
+                    rxf = None
                 elif len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
                     rxf, char = None, self.rx_char(sm, f)
+                    if sm[-1] == 1 and sample == 0 and p != 'no_rearm' and (ctrl & RX_EN or p == 'rxen_ignored'):
+                        rxf, rx_start = [ctrl & FMT, 0, [], []], True      # D-078: re-arm in STOP
                 else:
-                    rxf = [rxf[0], k, sm]
+                    rxf = [rxf[0], k, sm, vt]
             prev = sample
         # APB reads
         prdata, pop_rx, push_tx, set_ovf, wreg, clear, stick = 0, False, False, False, None, 0, 0
@@ -411,7 +425,7 @@ class Slave:
         self.txf, self.rxf, self.prev = txf, rxf, prev
         self.sync = [rx_in, self.sync[0]]
         return dict(pready=pready, pslverr=pslverr, prdata=prdata, irq=irq, uart_tx=uart_tx, tick=tick,
-                    pop=pop, push=char, uart_rx=uart_rx)
+                    pop=pop, push=char, uart_rx=uart_rx, rx_start=rx_start)
 
 
 def depth_accepted(depth, plant=None):
@@ -780,18 +794,9 @@ class Checker:
                 self.bump('uart_rx edge ignored in loopback', 1)
             self.rx_pin = out['uart_rx']
             r = self.rxm
-            if before['rx_idle'] and not after['rx_idle']:
-                if not ctrl0 & RX_EN:
-                    self.fail('REQ-FUNC-010', 'the receiver started a frame with RX_EN 0')
-                fr = self.line[-1] if self.line else None
-                if fr is None or fr['det']:
-                    self.fail('REQ-FUNC-014' if lb else 'REQ-FUNC-016', 'the receiver started a frame with none on its input')
-                else:
-                    fr['det'], self.line = True, []
-                    self.rxm = r = dict(fr=fr, fmt=ctrl0 & FMT, changed=False, off=False, lb=lb)
             if r is not None and r['fr'].get('glitch') and tick:
                 r['n'] = r.get('n', 0) + 1
-                if r['n'] >= 9 and not after['rx_idle']:       # n counts the detecting tick as 1; the sample is tick 8 after it
+                if r['n'] >= 10 and not after['rx_idle']:      # n counts the detecting tick as 1; the vote is at tick 9 after it
                     self.fail('REQ-FUNC-020', f'receiver not in IDLE after the start bit\'s sample ({r["n"]} ticks)')
             if r is not None and r['fr'].get('glitch') and push is None and after['rx_idle']:
                 self.bump('false start rejected', 1)
@@ -818,12 +823,21 @@ class Checker:
                                       (r['lb'], 'loopback frame received')):
                         if cond:
                             self.bump(key, 1)
-                self.rxm = None
-                if not after['rx_idle']:
+                self.rxm = r = None
+                if not after['rx_idle'] and not out['rx_start']:
                     self.fail('REQ-FUNC-016', 'the receiver is not IDLE after its push')
             elif r is not None and after['rx_idle']:
                 self.fail('REQ-FUNC-011' if r['off'] else 'REQ-FUNC-016', 'the receiver left its frame without a push')
-                self.rxm = None
+                self.rxm = r = None
+            if out['rx_start']:                          # a frame starts: from IDLE, or by the re-arm in STOP (D-078)
+                if not ctrl0 & RX_EN:
+                    self.fail('REQ-FUNC-010', 'the receiver started a frame with RX_EN 0')
+                fr = self.line[-1] if self.line else None
+                if fr is None or fr['det']:
+                    self.fail('REQ-FUNC-014' if lb else 'REQ-FUNC-016', 'the receiver started a frame with none on its input')
+                else:
+                    fr['det'], self.line = True, []
+                    self.rxm = r = dict(fr=fr, fmt=ctrl0 & FMT, changed=False, off=False, lb=lb)
             for fr in self.line:
                 if tick:
                     fr['tk'] += 1
@@ -888,10 +902,11 @@ class Driver:
     """The uart_rx line driver: sends queued frames, 16 ticks of the block's baud tick per bit (a shared tick), and
     hands each frame to the checker at its start. Frame layout from CTRL as it stands at the start (stimulus only)."""
     def __init__(self, env):
-        self.env, self.bits, self.i, self.k, self.todo, self.blen = env, [], 0, 0, [], 16
+        self.env, self.bits, self.i, self.k, self.todo, self.blen, self.spike = env, [], 0, 0, [], 16, None
 
     def level(self):
-        return self.bits[self.i] if self.i < len(self.bits) else 1
+        v = self.bits[self.i] if self.i < len(self.bits) else 1
+        return v ^ 1 if (self.i, self.k) == self.spike else v       # a one-tick spike (D-078's vote outvotes it)
 
     def quiet(self):
         return self.i >= len(self.bits) and not self.todo
@@ -903,8 +918,8 @@ class Driver:
         """A low pulse of `ticks` baud ticks on uart_rx, then the line high (a false start, D-073)."""
         self.todo.append(('glitch', ticks))
 
-    def send(self, byte, stop1=1, par_err=False, one_stop=False, gap=1, notify=True):
-        self.todo.append((byte, stop1, par_err, one_stop, max(gap, 1 if not stop1 else 0), notify))
+    def send(self, byte, stop1=1, par_err=False, one_stop=False, gap=1, notify=True, spike=None):
+        self.todo.append((byte, stop1, par_err, one_stop, max(gap, 1 if not stop1 else 0), notify, spike))
 
     def advance(self, tick):
         if not tick:
@@ -920,7 +935,8 @@ class Driver:
                 self.env.c.line_start(dict(byte=None, stop1=1, par=None, one_stop=False, glitch=True))
                 return
             self.blen = 16
-            byte, stop1, par_err, one_stop, gap, notify = self.todo.pop(0)
+            byte, stop1, par_err, one_stop, gap, notify, spike = self.todo.pop(0)
+            self.spike = None if spike is None else (spike, 8)   # bit index, tick 8 of that bit
             ctrl = self.env.s.regs[CTRL]
             data = [(byte >> j) & 1 for j in range(8)]
             bits, par = [0] + data, None
@@ -1135,6 +1151,7 @@ def run_b(e, seed):
     for n in (1, 4, 7):                                  # D-073: low pulses under half a bit are false starts, no push
         d.glitch(n)
     d.send(0x35)                                         # a real frame right after the last pulse
+    d.send(0x00, spike=3)                                # a one-tick spike at tick 8 of data bit 2: outvoted (D-078)
     e.wait_idle()
     t(False, RXDATA)
     t(True, CTRL, TX_EN | 1 << THR_SHIFT)                # RX_EN 0: a frame is not received
@@ -1271,15 +1288,16 @@ FAR_FORMATS = (0, PAR_EN, PAR_EN | PAR_ODD, STOP2, PAR_EN | STOP2, PAR_EN | PAR_
 FAR_BYTES = (0x55, 0xA3, 0x0F)                       # one back-to-back burst
 
 
-def far_end(plant, rates=FAR_RATES):
+def far_end(plant, rates=FAR_RATES, cases=None, row='REQ-TIM-004'):
     """REQ-TIM-004: a far end with its own clock (bit time PCLK / (rate * (1 + x)) cycles, not tied to the block's
     tick) sends a back-to-back burst (each start bit right after the last stop bit) at each promised rate, with
     BAUDDIV = round(PCLK / (16 * rate)), in each format, at x = -3 % and +3 %. The bytes are read back at the pins:
     each must equal what was sent with no error bit, then the RX FIFO must be empty (a read returns 0, D-026).
     Returns the failures and the number of bursts run."""
-    fails, runs = [], 0
-    cases = [(r, f, x, None) for r in rates for f in FAR_FORMATS for x in FAR_OFFSETS]
-    if rates[-1] == FAR_RATES[-1]:                    # a phase sweep at the fastest rate (fewest cycles per tick)
+    fails, runs, rearms = [], 0, {}
+    given = cases is not None
+    cases = cases or [(r, f, x, None) for r in rates for f in FAR_FORMATS for x in FAR_OFFSETS]
+    if not given and rates[-1] == FAR_RATES[-1]:                    # a phase sweep at the fastest rate (fewest cycles per tick)
         d_top = round(FAR_PCLK / (16 * rates[-1]))
         cases += [(rates[-1], f, x, ph) for f in FAR_SWEEP for x in FAR_OFFSETS for ph in range(0, d_top, 3)]
     for rate, fmt, x, phase in cases:
@@ -1302,7 +1320,10 @@ def far_end(plant, rates=FAR_RATES):
             return bits[i] if i < len(bits) else 1
 
         def step(pins, s=s, cyc=cyc, line=line):
+            busy = s.rxf is not None
             out = s.cycle(*pins, False, None, line(cyc[0]))
+            if out['rx_start'] and busy:                    # D-078: a frame started by the re-arm in STOP
+                rearms[fmt & PAR_EN] = rearms.get(fmt & PAR_EN, 0) + 1
             cyc[0] += 1
             return out
 
@@ -1321,9 +1342,25 @@ def far_end(plant, rates=FAR_RATES):
         runs += 1
         want = list(FAR_BYTES) + [0]
         if got != want:
-            fails.append(f'REQ-TIM-004: {rate} baud (D = {d}), CTRL format 0x{fmt:02X}, far end '
+            fails.append(f'{row}: {rate} baud (D = {d}), CTRL format 0x{fmt:02X}, far end '
                          f'{x * 100:+.1f} %: read {[hex(g) for g in got]}, sent {[hex(w) for w in want]}')
+    if given and plant is None and set(rearms) != {0, PAR_EN}:
+        fails.append(f'{row}: no re-arm in STOP seen at {"8N1" if 0 not in rearms else "8E1"} (coverage)')
+    far_end.rearms = rearms
     return fails, runs
+
+
+REARM_MISMATCH = ((0, 0.042), (PAR_EN, 0.038))  # D-078: between the plain-majority limit (3.896 %, 3.529 %) and the
+#                                                  re-arm limit (4.575 %, 4.142 %) of scripts/rx_model.py, 8N1 and 8E1
+
+
+def rearm_case(plant):
+    """REQ-FUNC-021: back-to-back bursts at 57600 whose far end is fast enough that the next start bit begins before the
+    first stop bit's tick-9 sample; only the re-arm in STOP receives them. Mismatch m with the block's own rate."""
+    d = round(FAR_PCLK / (16 * 57600))
+    own = FAR_PCLK / (16 * d) / 57600 - 1
+    cases = [(57600, fmt, (1 + m) * (1 + own) - 1, ph) for fmt, m in REARM_MISMATCH for ph in range(0, d, 4)]
+    return far_end(plant, cases=cases, row='REQ-FUNC-021')
 
 
 def never_run(cov):
@@ -1364,6 +1401,10 @@ def main():
         print(f'{"PASS" if not far else "FAIL"}    far end at +-3 % (REQ-TIM-004): {n} back-to-back bursts, '
               f'{len(far)} failures' + ''.join(f'\n        {f}' for f in far[:5]))
         bad = bad or bool(far)
+        ra, n = rearm_case(None)
+        print(f'{"PASS" if not ra else "FAIL"}    re-arm in STOP (REQ-FUNC-021): {n} bursts between the two limits, '
+              f'{len(ra)} failures; re-arms 8N1 {far_end.rearms.get(0, 0)}, 8E1 {far_end.rearms.get(PAR_EN, 0)}' + ''.join(f'\n        {f}' for f in ra[:5]))
+        bad = bad or bool(ra)
     caught = 0
     for name in names:
         row, text = PLANTS[name]
@@ -1371,7 +1412,7 @@ def main():
         fails = [f for c in run(name) for f in c.fails]
         if not fails:
             DEPTH = 16
-            fails = far_end(name, FAR_RATES[-1:])[0]                # the fastest promised rate is enough to fail
+            fails = far_end(name, FAR_RATES[-1:])[0] or rearm_case(name)[0]   # the fastest rate is enough to fail
         hit = bool(fails) and fails[0].startswith(row + ':')           # reported first under its own row
         caught += hit
         print(f'{"CAUGHT" if hit else "MISSED"}  {name} ({row}): {text}' +

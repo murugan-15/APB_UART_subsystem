@@ -5,7 +5,7 @@
 
 One PCLK cycle per step (cycles that cannot change the state are skipped). uart_rx -> 2-flop synchronizer (the
 sample at cycle c is the line at c - 2) -> the receiver. A candidate is three choices:
-  sample  'one': one sample at tick 8 of each bit (the Gate 2 model receiver, REQ-FUNC-016);
+  sample  'one': one sample at tick 8 of each bit (D-073, superseded in part by D-078);
           'maj': majority of ticks 7, 8, 9, the bit decided at tick 9.
   tick    'shared': the baud generator's tick, one every D cycles, also the transmitter's; the start edge is seen on a
           tick against the previous sample, which every tick updates (D-017);
@@ -46,6 +46,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from baud_tolerance import PROMISED, PCLK_BOARD, LIMIT  # noqa: E402  (one list of promised rates, D-068)
 
 BYTES = (0x55, 0x00, 0xFF, 0xA3, 0x0F)
+DECIDED = ('maj', 'shared', 'stop')               # D-078 (supersedes D-073's sample point)
 PHASES = 24
 STEP = 1e-5
 CANDIDATES = (('one', 'shared', 'idle'), ('maj', 'shared', 'idle'), ('maj', 'shared', 'stop'),
@@ -187,7 +188,7 @@ def glitch(D, width, reject, parity=False):
     receiver (the noise case of false-start rejection)."""
     period = width                                         # one "bit" of the pulse; the rest of the line is idle
     start = 1000 * D - 3.5                                 # the synchronized pulse covers the tick at 1000 D - 1
-    return receive([0], start, period, D, ('one', 'shared', 'idle'), parity, 0, None, reject, tail=200)
+    return receive([0], start, period, D, DECIDED, parity, 0, None, reject, tail=200)
 
 
 def closed_fast(D, cand, parity, load=None):
@@ -232,8 +233,8 @@ def main():
             print(f'  {"/".join(cand):17s} {fname}  at D={d0}: fast {100 * lim[cand, fname, d0][0]:.3f} %{cf}, slow '
                   f'{100 * lim[cand, fname, d0][1]:.3f} %;  worst margin fast {100 * worst_f:+.3f}, slow '
                   f'{100 * worst_s:+.3f} points: {verdict} REQ-TIM-004')
-            if cand == CANDIDATES[0] and verdict != 'meets':
-                fails.append(f'{cand} {fname}: the Gate 2 model receiver must meet REQ-TIM-004')
+            if cand == DECIDED and verdict != 'meets':
+                fails.append(f'{cand} {fname}: the decided receiver (D-078) must meet REQ-TIM-004')
     print('2. a BAUDDIV load while idle (D-045) that rewrites the divisor in use, at every position from one tick before a '
           'start edge to its detecting tick; shared tick only (the restarted counter ignores it). A load of another value '
           'while a start bit is on the line is outside REQ-TIM-004 (UB-07): see 2b')
@@ -255,15 +256,23 @@ def main():
             print(f'  {"/".join(cand):17s} {fname}  load restarts the counter: fast limit {100 * cr:.3f} % at D=109, '
                   f'worst margin {100 * worst:+.3f} points ({"meets" if worst >= 0 else "FAILS"}); load keeps the '
                   f'counter: limits unchanged (checked at D=54, 109)')
-    print('3. the line cases of D-073\'s receiver (shared tick, one sample at tick 8, 8N1, D = 54; the last two with '
-          'false-start rejection on): a low glitch seen on one tick')
+    print('3. the line cases of D-078\'s receiver (majority of ticks 7, 8, 9, re-arm in STOP, 8N1, D = 54; the break '
+          'and UB-05 with false-start rejection on): a low glitch seen on one tick')
     for w in (1, 8 * 54 - 1):
         for rej in (False, True):
             got = glitch(54, w, rej)
             print(f'  width {w:3d} cycles, false-start rejection {"on " if rej else "off"}: pushes {got}')
             if rej and got:
                 fails.append(f'glitch of {w} cycles pushes {got} with false-start rejection on')
-    cand, D = ('one', 'shared', 'idle'), 54
+    cand, D = DECIDED, 54
+    # a one-tick high spike at tick 8 of data bit 2 of 0x00: the vote outvotes it, one sample takes it (D-078's reason)
+    fine = [b for b in frame_bits(0x00, False, False) for _ in range(16)] + [1] * 32
+    fine[16 * 3 + 8] = 1
+    for c2 in (DECIDED, ('one', 'shared', 'idle')):
+        got = receive(fine, 1000 * D + 0.001 - 2, D, D, c2, False, 0, None, True)
+        print(f'  0x00 with a one-tick spike at tick 8 of data bit 2, {"/".join(c2)}: pushes {got}')
+        if (got == [(0, False, False)]) != (c2 == DECIDED):
+            fails.append(f'spike: {c2} pushes {got}')
     brk = receive([0] * 30 + [1] * 4, 1000 * D + 0.5, 16 * D, D, cand, False, 0, None, True)
     print(f'  a break (30 bit times low, then high): pushes {brk}')
     if brk != [(0, False, True)]:
@@ -276,8 +285,8 @@ def main():
     if not glitch(54, 1, False):
         fails.append('a 1-cycle glitch on a tick pushes nothing without false-start rejection (the hazard not shown)')
     print('2b. a load of another value while a start bit is on the line (UB-07): the far end already at the new rate, no '
-          'mismatch, one-sample shared-tick receiver, 8N1, D = 54; the first edge swept across one old tick and the load back from the old detecting tick over one old tick')
-    cand = CANDIDATES[0]
+          'mismatch, the receiver of D-078, 8N1, D = 54; the first edge swept across one old tick and the load back from the old detecting tick over one old tick')
+    cand = DECIDED
     bits = [b for x in BYTES for b in frame_bits(x, False, False)]
     want = [(x, False, False) for x in BYTES]
     for dold in (108, 27, 651):
@@ -287,16 +296,16 @@ def main():
         print(f'  old divisor {dold:3d}: bursts received wrongly at {lost} of {len(runs)} (edge, load) positions')
         if (dold > 8 * 54) != bool(lost):              # lost only when one old tick passes half a bit (8 new ticks)
             fails.append(f'2b: a load from {dold} to 54 loses {lost} bursts, expected {"some" if dold > 8 * 54 else "none"}')
-    print('4. small divisors (OI-09): one-sample shared-tick receiver, 8E1')
+    print('4. small divisors (OI-09): the receiver of D-078, 8E1')
     for D in (1, 2, 3, 4):
         f, s = limit(D, cand, True, False, +1), limit(D, cand, True, False, -1)
         print(f'  D = {D}: fast {100 * f:.3f} %, slow {100 * s:.3f} %')
         if f < 0.0347 or s < 0.0346:
             fails.append(f'4: D = {D} limits {f:.4f}, {s:.4f} below the REQ-TIM-004 demand')
-    print('5. glitch width sweep (D = 54, 8N1, false-start rejection on): every width from 1 to 8D - 1 cycles')
-    bad = [w for w in range(1, 8 * 54) if glitch(54, w, True)]
+    print('5. glitch width sweep (D = 54, 8N1, false-start rejection on): every width from 1 to 8D cycles')
+    bad = [w for w in range(1, 8 * 54 + 1) if glitch(54, w, True)]
     first = next(w for w in range(8 * 54, 16 * 54) if glitch(54, w, True))
-    print(f'  widths that push a byte: {len(bad)} of {8 * 54 - 1}; the narrowest pulse that pushes: {first} cycles')
+    print(f'  widths that push a byte: {len(bad)} of {8 * 54}; the narrowest pulse that pushes: {first} cycles')
     if bad:
         fails.append(f'5: glitches of {bad[:5]} cycles push a byte with false-start rejection on')
     if fails:
