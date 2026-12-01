@@ -33,6 +33,11 @@ MCY_TAG=v0.69
 EQY_TAG=v0.69
 UVM_TAG=uvm-2020-3.2
 SVLINT_VERSION=0.9.5
+# D-035, Tier 2 open flow: openXC7 (nextpnr-xilinx, Project X-Ray). nextpnr-xilinx's submodules pin
+# prjxray-db a90f27c1caefee5276f47440f4c730b50519a86f and nextpnr-xilinx-meta a4af910cac907f2cbd3a545f26f8e26573e860de.
+NEXTPNR_XILINX_SHA=bc9b234634cf80756b04ad4ea5f8e7a83293c425   # openXC7/nextpnr-xilinx
+PRJXRAY_SHA=c9f02d8576042325425824647ab5555b1bc77833          # f4pga/prjxray (cloned --recursive)
+OPENXC7_PART=xc7a35tcpg236-1
 
 mkdir -p "$BUILD" "$PREFIX"
 export PATH="$PREFIX/bin:$PATH"
@@ -44,7 +49,9 @@ deps() {
     build-essential autoconf automake flex bison help2man perl python3 \
     python3-pip python3-click cmake libfl-dev zlib1g-dev ccache gperf libgmp-dev \
     libreadline-dev tcl-dev libffi-dev pkg-config graphviz clang lld git \
-    gawk lcov sigrok-cli shellcheck liblz4-dev xxd
+    gawk lcov sigrok-cli shellcheck liblz4-dev xxd \
+    libboost-dev libboost-filesystem-dev libboost-program-options-dev libboost-iostreams-dev \
+    libboost-thread-dev libboost-system-dev libboost-python-dev libeigen3-dev python3-venv
   command -v cargo >/dev/null || DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cargo
 }
 
@@ -60,6 +67,12 @@ has() {
 fetch() {  # fetch <url> <tag> <dir>
   rm -rf "${BUILD:?}/${3:?}"
   git clone -q --depth 1 --branch "$2" "$1" "$BUILD/$3"
+}
+
+fetch_sha() {  # fetch_sha <url> <sha> <dir>
+  rm -rf "${BUILD:?}/${3:?}"
+  git clone -q --recursive "$1" "$BUILD/$3" && git -C "$BUILD/$3" checkout -q "$2" \
+    && git -C "$BUILD/$3" submodule update --init --recursive -q
 }
 
 build_verilator() {
@@ -132,6 +145,38 @@ install_pytools() {
   pip3 install -q --break-system-packages -r "$ROOT/requirements-tools.txt"
 }
 
+build_openxc7() {
+  local X=$PREFIX/openxc7
+  fetch_sha https://github.com/openXC7/nextpnr-xilinx "$NEXTPNR_XILINX_SHA" nextpnr-xilinx
+  fetch_sha https://github.com/f4pga/prjxray "$PRJXRAY_SHA" prjxray
+  ( cd "$BUILD/nextpnr-xilinx" && cmake -B build . -DARCH=xilinx -DBUILD_GUI=OFF -DBUILD_TESTS=OFF \
+      -DCMAKE_INSTALL_PREFIX="$X" && cmake --build build -j"$JOBS" && cmake --install build \
+      && cp build/bbasm "$X/bin/" ) || return 1
+  ( cd "$BUILD/prjxray" && cmake -B build . -DCMAKE_INSTALL_PREFIX="$X" && cmake --build build -j"$JOBS" \
+      && cmake --install build ) || return 1
+  # Nothing installed under $X may point into $BUILD: the Python packages are installed non-editable, and the
+  # prjxray utils/ and the nextpnr-xilinx Python dir are copied under $X/share.
+  python3 -m venv "$X/venv" && "$X/venv/bin/pip" install -q intervaltree==3.2.1 PyYAML==6.0.4 numpy==2.5.5 \
+    simplejson==4.3.0 textX==4.4.0 pyjson5==2.0.1 ordered-set==4.1.0 parse==1.22.4 sympy==1.14.0 scipy==1.18.1 \
+    "$BUILD/prjxray/third_party/fasm" "$BUILD/prjxray/third_party/python-sdf-timing" "$BUILD/prjxray" || return 1
+  # bbaexport.py reads ../constids.inc and external/{prjxray-db,nextpnr-xilinx-meta} relative to itself, so the
+  # nextpnr-xilinx xilinx/ layout is kept under $X/share/nextpnr-xilinx.
+  mkdir -p "$X/share/chipdb" "$X/share/openxc7" "$X/share/nextpnr-xilinx/external" \
+    && mkdir -p "$X/share/prjxray" && cp -r "$BUILD/prjxray/utils" "$X/share/prjxray/" \
+    && cp -r "$BUILD/nextpnr-xilinx/xilinx/python" "$BUILD/nextpnr-xilinx/xilinx/constids.inc" "$X/share/nextpnr-xilinx/" \
+    && cp -r "$BUILD/nextpnr-xilinx/xilinx/external/prjxray-db" "$BUILD/nextpnr-xilinx/xilinx/external/nextpnr-xilinx-meta" \
+         "$X/share/nextpnr-xilinx/external/" \
+    && PYTHONPATH="$X/share/nextpnr-xilinx/python" \
+       "$X/venv/bin/python" "$X/share/nextpnr-xilinx/python/bbaexport.py" --device "$OPENXC7_PART" \
+         --bba "$BUILD/xc7a35t.bba" \
+    && "$X/bin/bbasm" -l "$BUILD/xc7a35t.bba" "$X/share/chipdb/xc7a35t.bin" \
+    && printf '%s\n%s\n' "$NEXTPNR_XILINX_SHA" "$PRJXRAY_SHA" >"$X/share/openxc7/VERSION"
+}
+
+openxc7_current() {  # both SHAs must match the VERSION file
+  [ "$(cat "$PREFIX/openxc7/share/openxc7/VERSION" 2>/dev/null)" = "$(printf '%s\n%s' "$NEXTPNR_XILINX_SHA" "$PRJXRAY_SHA")" ]
+}
+
 # step <name> <function> <skip-test...>: run <function> unless <skip-test> succeeds.
 # Runs in a subshell (the build functions cd); the verdict also goes to $STATUS.
 step() (
@@ -164,6 +209,7 @@ step mcy       build_mcy       grep -qxF "$MCY_TAG" "$PREFIX/share/mcy/VERSION"
 step eqy       build_eqy       grep -qxF "$EQY_TAG" "$PREFIX/share/eqy/VERSION"
 step uvm       install_uvm     grep -qxF "$UVM_TAG" "$PREFIX/share/uvm-verilator/VERSION"
 step svlint    install_svlint  has svlint --version "$SVLINT_VERSION"
+step openxc7   build_openxc7   openxc7_current
 step pytools   install_pytools false
 
 echo "--- installed versions ---"
@@ -176,6 +222,7 @@ echo "eqy $(cat "$PREFIX/share/eqy/VERSION" 2>/dev/null || echo missing)"
 echo "uvm-verilator $(cat "$PREFIX/share/uvm-verilator/VERSION" 2>/dev/null || echo missing)"
 svlint --version; lcov --version | sed -n 1p; sigrok-cli --version | sed -n 1p; shellcheck --version | sed -n 2p
 echo "sby $(cat "$PREFIX/share/sby/VERSION" 2>/dev/null || echo missing)"
+echo "openxc7 $(tr '\n' ' ' <"$PREFIX/openxc7/share/openxc7/VERSION" 2>/dev/null || echo missing)"
 echo "peakrdl $(peakrdl --version 2>&1 | sed -n 1p)"; reuse --version | sed -n 1p
 echo "fusesoc $(fusesoc --version 2>&1 | sed -n 1p)"
 python3 -m pip show ruff edalize wavedrom 2>/dev/null | grep -E '^(Name|Version):' | paste - -

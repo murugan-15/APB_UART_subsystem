@@ -37,6 +37,7 @@ into `/opt/eda` (the Makefile puts `/opt/eda/bin` on `PATH`).
 | shellcheck | 0.9.0 (Ubuntu 24.04 package) | Shell lint for `scripts/` (light CI, D-015) |
 | FuseSoC, Edalize | 2.4.7, 0.6.8 | IP packaging (Gate 11). Installed; add a probe before the first `.core` file |
 | WaveDrom | 2.0.3.post3 | Timing diagrams from text. Installed; add a probe before the first diagram |
+| openXC7 (nextpnr-xilinx, prjxray) | nextpnr-xilinx bc9b234, prjxray c9f02d8 | Tier 2 place and route and bitstream (D-035) |
 
 The Python tools are pinned in `requirements-tools.txt`; lcov, sigrok-cli, shellcheck and gawk come from apt.
 `scripts/install_toolchain.sh` skips a tool that is already at its pinned version (each compiled tool
