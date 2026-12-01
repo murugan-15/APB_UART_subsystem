@@ -2,7 +2,7 @@
 Markdown description for SystemRDL register map.
 
 Don't override. Generated from: uart_regs
-  - /home/user/apb_uart_subsystem/rdl/uart_regs.rdl
+  - rdl/uart_regs.rdl
 -->
 
 ## uart_regs address map
@@ -100,7 +100,7 @@ Don't override. Generated from: uart_regs
 
 #### TX_IDLE field
 
-<p>1 when the TX FIFO is empty and the transmitter state machine is in IDLE: all written bytes have left uart_tx (D-071).</p>
+<p>1 when the TX FIFO is empty and the transmitter state machine is in IDLE: every byte the TX FIFO accepted has been sent (D-071).</p>
 
 #### BAUD_PEND field
 
@@ -225,7 +225,7 @@ Don't override. Generated from: uart_regs
 - Base Offset: 0x18
 - Size: 0x4
 
-<p>Bits [2:0] read the live sources and ignore writes; bits [7:3] are sticky events, cleared by a write of 1 (D-043); a set by a source other than the APB in the cycle of the clear wins (D-042, D-049). A read has no side effect. irq is the OR of every bit with its INT_EN bit (D-046).</p>
+<p>Bits [2:0] read the live sources and ignore writes; bits [7:3] are sticky events, cleared by a write of 1 (D-043); a set by a source other than the APB in the cycle of the clear wins (D-042, D-049). A read has no side effect. irq is the OR, over every bit, of that bit AND its INT_EN bit (D-046).</p>
 
 |Bits|Identifier|  Access |Reset|Name|
 |----|----------|---------|-----|----|

@@ -7,10 +7,14 @@ Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs
         python3 scripts/rdl_gen.py --check    self-test, then refuse (exit 1) when
           R1  a generated file differs from what the pinned PeakRDL makes of the map now (stale or edited by hand);
           R2  a constant of the cycle model scripts/apb_slave_model.py (offsets, field masks, reset values)
-              differs from the map, so the model and the map cannot drift apart.
+              differs from the map, so the model and the map cannot drift apart;
+          R3  a generated file names an absolute path (PeakRDL prints its input path, so the files must not depend
+              on where the repository is checked out).
 The self-test plants one error of each kind (one changed character in a generated file; one model constant off
-by one bit) and must see each refused before the real check runs.
+by one bit; one model reset value; an absolute path in a generated file) and must see each refused before the real
+check runs. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
 """
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,7 +24,8 @@ from systemrdl import RDLCompiler
 from systemrdl.node import FieldNode, RegNode
 
 ROOT = Path(__file__).resolve().parent.parent
-RDL = ROOT / 'rdl/uart_regs.rdl'
+RDL_REL = 'rdl/uart_regs.rdl'
+RDL = ROOT / RDL_REL
 OUTS = {'c-header': ROOT / 'rdl/gen/uart_regs.h', 'markdown': ROOT / 'docs/register_map.md'}
 
 
@@ -29,7 +34,7 @@ def generate(outdir):
     res = {}
     for cmd, dest in OUTS.items():
         tmp = Path(outdir) / dest.name
-        subprocess.run(['peakrdl', cmd, str(RDL), '-o', str(tmp)], check=True, capture_output=True, text=True)
+        subprocess.run(['peakrdl', cmd, RDL_REL, '-o', str(tmp)], cwd=ROOT, check=True, capture_output=True, text=True)
         res[dest] = tmp.read_text()
     return res
 
@@ -38,6 +43,12 @@ def stale(gen, committed):
     """R1: the committed files that differ from the generated text."""
     return [f'R1 {p.relative_to(ROOT)}: differs from the map (run `make rdl`)'
             for p, text in gen.items() if committed.get(p) != text]
+
+
+def absolute(gen):
+    """R3: the generated files that print an absolute path (the checkout root, or any path from /)."""
+    return [f'R3 {p.relative_to(ROOT)}: prints an absolute path' for p, text in gen.items()
+            if str(ROOT) in text or re.search(r'(^|[\s(`"\'])/(home|root|tmp|usr|opt|github|__w|runner)/', text, re.M)]
 
 
 def rdl_map():
@@ -60,15 +71,20 @@ def model_constants():
     import apb_slave_model as m
     return {
         'offset': {n: getattr(m, n) for n in ('TXDATA', 'RXDATA', 'STATUS', 'CTRL', 'BAUDDIV', 'INT_EN', 'INT_STATUS')},
-        'mask': {('RXDATA', 'FE'): m.FE_BIT, ('RXDATA', 'PE'): m.PE_BIT,
-                 ('STATUS', 'TX_IDLE'): m.TX_IDLE, ('STATUS', 'BAUD_PEND'): m.BAUD_PEND,
+        'mask': {('RXDATA', 'DATA'): 0xFF, ('RXDATA', 'FE'): m.FE_BIT, ('RXDATA', 'PE'): m.PE_BIT,
+                 ('STATUS', 'TX_EMPTY'): m.S_TXE, ('STATUS', 'TX_FULL'): m.S_TXF, ('STATUS', 'RX_EMPTY'): m.S_RXE,
+                 ('STATUS', 'RX_FULL'): m.S_RXF, ('STATUS', 'TX_IDLE'): m.TX_IDLE, ('STATUS', 'BAUD_PEND'): m.BAUD_PEND,
                  ('CTRL', 'TX_EN'): m.TX_EN, ('CTRL', 'RX_EN'): m.RX_EN, ('CTRL', 'PARITY_EN'): m.PAR_EN,
                  ('CTRL', 'PARITY_ODD'): m.PAR_ODD, ('CTRL', 'STOP2'): m.STOP2, ('CTRL', 'LOOPBACK'): m.LOOPBACK,
                  ('CTRL', 'RX_THR'): m.THR_MASK << m.THR_SHIFT, ('BAUDDIV', 'DIV'): m.BAUD_MASK,
                  ('INT_STATUS', 'TX_OVF'): m.TX_OVF, ('INT_STATUS', 'RX_OVR'): m.RX_OVR, ('INT_STATUS', 'FE'): m.FE,
                  ('INT_STATUS', 'PE'): m.PE, ('INT_STATUS', 'TX_DONE'): m.TX_DONE,
+                 ('INT_STATUS', 'TX_EMPTY'): m.EN_TXE, ('INT_STATUS', 'RX_THR'): m.EN_THR,
+                 ('INT_STATUS', 'RX_TIMEOUT'): m.EN_TMO,
                  ('INT_EN', 'TX_EMPTY'): m.EN_TXE, ('INT_EN', 'RX_THR'): m.EN_THR, ('INT_EN', 'RX_TIMEOUT'): m.EN_TMO,
-                 ('INT_EN', 'TX_OVF'): m.TX_OVF << m.EN_SHIFT, ('INT_EN', 'TX_DONE'): m.TX_DONE << m.EN_SHIFT},
+                 ('INT_EN', 'TX_OVF'): m.TX_OVF << m.EN_SHIFT, ('INT_EN', 'RX_OVR'): m.RX_OVR << m.EN_SHIFT,
+                 ('INT_EN', 'FE'): m.FE << m.EN_SHIFT, ('INT_EN', 'PE'): m.PE << m.EN_SHIFT,
+                 ('INT_EN', 'TX_DONE'): m.TX_DONE << m.EN_SHIFT},
         'regmask': {'CTRL': m.CTRL_MASK, 'INT_EN': m.INTEN_MASK},
         'sticky': m.STICKY,
         'reset': {'CTRL': m.CTRL_RST, 'BAUDDIV': m.BAUD_RST, 'INT_EN': 0, 'INT_STATUS': 0},
@@ -117,6 +133,10 @@ def selftest(gen, regs, mc):
     bad_mc['reset']['BAUDDIV'] = 2
     if not drift(regs, bad_mc):
         missed.append('R2 a model reset value that differs from the map')
+    bad = dict(gen)
+    bad[p] = gen[p].replace(RDL_REL, str(RDL), 1) if RDL_REL in gen[p] else gen[p] + f'\n{RDL}\n'
+    if not absolute(bad):
+        missed.append('R3 an absolute path in a generated file')
     return missed
 
 
@@ -134,14 +154,17 @@ def main():
         return 0
     regs, mc = rdl_map(), model_constants()
     missed = selftest(gen, regs, mc)
-    print(f'rdl_gen self-test: {3 - len(missed)} of 3 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
+    print(f'rdl_gen self-test: {4 - len(missed)} of 4 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
     committed = {p: p.read_text() if p.exists() else None for p in gen}
-    probs = stale(gen, committed) + drift(regs, mc)
+    n_drift = len(drift(regs, mc))
+    probs = stale(gen, committed) + absolute(gen) + drift(regs, mc)
+    n_stale = len(stale(gen, committed))
     for p in probs:
         print('  ' + p)
     print(f'rdl_gen check: {"pass" if not probs else "FAIL"} ({len(regs)} registers, '
-          f'{sum(len(f) for _, f in regs.values())} fields; {len(gen)} generated files current; '
-          f'{len(mc["mask"]) + len(mc["offset"]) + len(mc["reset"]) + len(mc["regmask"]) + 1} model constants agree)')
+          f'{sum(len(f) for _, f in regs.values())} fields; {len(gen) - n_stale} of {len(gen)} generated files current; '
+          f'{len(mc["mask"]) + len(mc["offset"]) + len(mc["reset"]) + len(mc["regmask"]) + 1} model constants compared, '
+          f'{n_drift} differ)')
     return 1 if probs or missed else 0
 
 

@@ -72,7 +72,8 @@ THR_SHIFT, THR_MASK = 8, 0x1FF                            # RX_THR: 9 bits hold 
 CTRL_MASK = 0x3F | THR_MASK << THR_SHIFT
 CTRL_RST = 1 << THR_SHIFT                                 # D-050: all off, 8N1, RX_THR 1, LOOPBACK 0
 BAUD_MASK, BAUD_RST = 0xFFFF, 54                          # D-071: 115200 at PCLK 100 MHz
-TX_IDLE, BAUD_PEND = 1 << 4, 1 << 5                       # STATUS bits (D-071); [3:0] the FIFO flags
+TX_IDLE, BAUD_PEND = 1 << 4, 1 << 5                       # STATUS bits (D-071)
+S_TXE, S_TXF, S_RXE, S_RXF = 1, 2, 4, 8                    # STATUS [3:0]: the FIFO flags (D-071)
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
 
 ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 17))
@@ -297,7 +298,8 @@ class Slave:
                 elif p == 'stale_read':
                     prdata = self.last_pop
             elif off == STATUS:
-                prdata = (len(self.tx) == 0) | (tx_full << 1) | (rx_empty << 2) | ((self.rx_level() == DEPTH) << 3) \
+                prdata = (S_TXE if not self.tx else 0) | (S_TXF if tx_full else 0) | (S_RXE if rx_empty else 0) \
+                    | (S_RXF if self.rx_level() == DEPTH else 0) \
                     | (TX_IDLE if not self.tx and txf is None else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
                 pop_rx = p == 'status_pop' and not rx_empty
             elif off == BAUDDIV:
@@ -305,7 +307,7 @@ class Slave:
             else:
                 prdata = self.regs.get(off, 0)
                 if off == INT_STATUS:                       # the live sources read at [2:0], read-only (D-071)
-                    prdata |= sum(1 << i for i, src in enumerate(live) if src)
+                    prdata |= sum(b for b, src in zip((EN_TXE, EN_THR, EN_TMO), live, strict=True) if src)
                 if off == INT_STATUS and p == 'read_clears':
                     clear = STICKY
         setup = psel and not penable
@@ -482,7 +484,7 @@ class Checker:
         limit = 64 * (10 + (1 if ctrl0 & PAR_EN else 0) + (1 if ctrl0 & STOP2 else 0))
         tmo = bool(q0) and self.ticks >= limit
         srcs = [not qt0, len(q0) >= thr, tmo] + [bool(r0[INT_STATUS] >> k & 1) for k in range(3, 8)]
-        act = [i for i, s in enumerate(srcs) if s and en >> (i if i < 3 else i) & 1]
+        act = [i for i, s in enumerate(srcs) if s and en >> i & 1]
         exp_irq = bool(act)
         if out['irq'] != exp_irq:
             other = [i for i in act if i != 2]

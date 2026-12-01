@@ -17,7 +17,7 @@ Last updated:       2026-11-30
 | 0 Inspect & bound | done (2026-10-10, rebuilt same day) | Toolchain baseline M0: `make probe` matches `tb/probes/expected.txt`; release cut D-003. See "Gate 0 history" below. |
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
-| 3 Architecture | not started | |
+| 3 Architecture | in progress (opened 2026-11-30) | register map D-071 (`rdl/uart_regs.rdl`, `make rdl`, `rdl_gen.py --check` in `make check-docs`); decision set 2 (FIFO storage, receiver and RX re-arm, v1.0 clocking) next |
 | 4 Verification plan | not started | |
 | 5 Stage 1 RTL | not started | |
 | 6 Stage 2 RTL | not started | |
@@ -227,9 +227,9 @@ See `docs/decisions.md` (D-001 to D-071).
 
 Gate 3 (DESIGN). The register map is decided and built (2026-11-30): D-071 (decision set M-1, closes OI-06 and OI-08),
 `rdl/uart_regs.rdl`, generated `rdl/gen/uart_regs.h` and `docs/register_map.md` (`make rdl`); `scripts/rdl_gen.py --check`
-in `make check-docs` refuses a stale generated file or a cycle-model constant that differs from the map (self-test 3 of
-3); the model follows the map (68 of 68 plants caught). Waiting on the owner: the second read of this change; the new
+in `make check-docs` refuses a stale generated file or a cycle-model constant that differs from the map (self-test 4 of
+4: a stale file, a drifted model mask or reset value, an absolute path in a generated file); the model follows the map (68 of 68 plants caught). Waiting on the owner: the second read of this change; the new
 rows D-071 needs (the STATUS read value: the FIFO flags and TX_IDLE; the INT_STATUS live bits; REQ-RST-001 widened to
-BAUDDIV 54, INT_STATUS 0 and STATUS; RXDATA[31:10] and unnamed bits read 0), as one verify batch. Then one decision
+BAUDDIV 54, the INT_STATUS sticky bits 0 (INT_STATUS reads 0x01: the live TX-empty bit) and STATUS; RXDATA[31:10] and unnamed bits read 0), as one verify batch. Then one decision
 set: FIFO storage (OI-14's budget), the receiver and RX re-arm (against REQ-TIM-004), v1.0 clocking (OI-11, OI-16).
 The toolchain rebuild runs (scripts/install_toolchain.sh); a Tier 2 openXC7 probe follows it.
