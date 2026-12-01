@@ -52,30 +52,10 @@ over 57 checks, and again the same day when p24 gave rules 7 and 19 a probe. Unt
 26 / 13 / 1 over 40 checks). Every FAIL below is a confirmed tool limitation (log read, cause
 known), not a probe bug.
 
-### 1.2 Mac host (original line, verified 2026-10-10; historical)
+---
 
-Kept as the record of the original line. Current work builds and checks on the cloud host of §1.1;
-where the board flow runs is §6.
-
-Same pinned versions where they overlap, installed with Homebrew.
-
-Host: Apple Silicon Mac, macOS 26.6.1, Homebrew 6.0.22.
-
-| Purpose | Tool | Version | How it is run |
-|---|---|---|---|
-| Primary simulation + lint | Verilator | 5.050 | `make sim`, `make lint` |
-| Secondary simulation (portability check) | Icarus Verilog | 13.0 | `make sim SIM=icarus` |
-| Formal | Yosys + SymbiYosys (`sby`) | Yosys 0.69+post | `source ~/fpga-env/bin/activate && make formal` |
-| SMT solvers | Yices 2 (`yices-smt2`, sby default for `smtbmc`, cover, CEX traces); Z3 (Verilator `randomize()` runtime solver) | Yices 2.7.0, Z3 5.1.0 (Homebrew) | called by `sby` / Verilator-built binaries; must be on `PATH` |
-| Synthesis (area/resources) | Yosys `synth_xilinx` | 0.69+post | `make synth` |
-| Python automation | Python | 3.14.7 | `scripts/*.py` (in `~/fpga-env` when FPGA/formal tools are needed) |
-| FPGA flow helpers | Apio | in `~/fpga-env` | see §6 |
-| Waveforms | Surfer | — | open `build/sim/*.fst` / `*.vcd` |
-| Board-level capture | `sigrok-cli` | — | UART line capture + protocol decode during bring-up |
-| Target hardware | Digilent Basys 3 (Artix-7 XC7A35T) | — | see §6 |
-
-On that host, scripts activated `~/fpga-env` themselves when they called `sby`, `apio` or other tools installed
-there. Historical: on the cloud host the tools are in `/opt/eda` (§1.1), and no current flow uses Apio (§6, D-035).
+Mac host table (§1.2), the original-line findings (§2.3) and its gotchas (§2.4): `docs/project_history.md`
+(moved 2026-12-01; historical, not rules).
 
 ---
 
@@ -240,30 +220,6 @@ Other tools (D-013):
     covered, passes or meets timing links to a file in `build/reports/` or
     to a row of the traceability matrix. `make check-docs` already checks the
     README's probe numbers. (p08, BUG-002: a check can pass for the wrong reason)
-
-### 2.3 Findings from the original line (ported on 2026-11-15, milestone M0b)
-
-Measured on the Mac host with the original probe suite, kept in `tb/probes/mac_suite/`
-(`make probe-mac`; cloud-host status in its README). All four are now also in the main suite:
-mailboxes in p25, covergroups in p26, `--coverage` in p17 and the FST dump in p27, with the same
-results. The table below keeps the Mac suite's own probe numbers.
-
-| Construct | Needed for | Verilator 5.050 | Icarus 13.0 | Yosys/sby | Fallback if unsupported |
-|---|---|---|---|---|---|
-| Classes, queues, mailboxes | Modular TB (transaction/driver/monitor/scoreboard) | **PASS** incl. inheritance + virtual dispatch [p01] | **FAIL** — syntax error at `mailbox #(txn)` [p01] | n/a | Struct-based transactions + tasks (only if the TB must run on Icarus) |
-| `covergroup` / `coverpoint` / `cross` | Functional coverage | **PASS with caveats** — bins + cross counted; `get_inst_coverage()` returns 37.5, then 100. Type-level `get_coverage()` returns 0 even when bins are hit; `cg.cp.get_coverage()` does not compile [p03] | **FAIL** — syntax error [p03] | n/a | Query with `get_inst_coverage()` only; per-coverpoint numbers from `coverage.dat` (`--coverage`) |
-| `--coverage` (line/toggle) | Code coverage | **PASS** — `coverage.dat` written; `verilator_coverage --annotate` shows the never-taken branch at count 0 [p07] | n/a | n/a | — |
-| FST waveform dump | Debug in Surfer | **PASS** with `--trace-fst` **plus** `-CFLAGS -I/opt/homebrew/include -LDFLAGS -L/opt/homebrew/lib` (the FST writer needs `lz4.h`; Apple clang does not search Homebrew paths) [p08] | **PASS** with `vvp -fst` (corrects the earlier "VCD only") [p08] | n/a | VCD |
-
-### 2.4 Toolchain gotchas (original line)
-
-- Verilator treats any `//` comment whose first word is `verilator` as a pragma
-  (`%Error-BADVLTPRAGMA`). Don't start a comment with the tool name. This holds in `.vlt`
-  configuration files too, and in any letter case (seen again on the cloud host, 2026-11-15).
-- `sby` (this install): a line prefixed with several task names (`a b: …`) was not applied
-  (the job reported "Missing mode"); one task name per prefix works.
-- Without an SMT solver, `abc pdr` can still *prove* properties, but every failing property
-  ends as an sby ERROR without a counterexample trace (observed before Yices was installed).
 
 ---
 
