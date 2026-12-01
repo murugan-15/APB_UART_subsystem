@@ -1607,6 +1607,24 @@ Impact:        the RTL at Gate 5; REQ-RST-001's checks.
 Decided by:    me (2026-12-01, "I accept all except S4-2 ... S4-3")
 Supersedes:    none
 
+### D-094 — Directed tests replay the cycle model's stimulus next to independent checkers (Gates 5 and 6)
+Date:          2026-12-01
+Phase:         4
+Decision:      The directed tests of Gates 5 and 6 drive the block with the stimulus of the cycle model's runs
+               (`scripts/apb_slave_model.py`), exported as vector files that hold, per cycle, the inputs and the pins
+               the model expects, and compare the DUT's pins with them. Next to that compare, checker modules written
+               from the rows of `docs/spec.md`, not from the model, check each row's rule on every cycle.
+Alternatives:  A trace compare with the model alone; the row checkers alone; directed tests written by hand.
+Reason:        The model's runs already reach every coverage key the verify record names and catch every planted bug
+               (88 of 88), so replaying them gives the first RTL that reach at once; a trace compare alone would pass
+               a misreading of a row that the model shares, which the independent checkers catch; checkers alone give
+               no cycle-exact reference for every pin; hand-written tests cost days of the sprint and reach less.
+Impact:        a vector export in the cycle model (no change to its behaviour), the replay bench in `tb/`, milestone
+               M1; `docs/verification_plan.md` section 6.
+Decided by:    me (2026-11-30, pace recovery proposals, all accepted; recorded 2026-12-01 after the second read of the
+               verification plan, finding P-19)
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
