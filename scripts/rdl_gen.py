@@ -11,7 +11,7 @@ Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs
           R3  a generated file names an absolute path (PeakRDL prints its input path, so the files must not depend
               on where the repository is checked out).
 The self-test plants one error of each kind (one changed character in a generated file; one model constant off
-by one bit; one model reset value; an absolute path in a generated file) and must see each refused before the real
+by one bit; one model reset value; the checkout path, and an absolute .rdl path of another checkout, in a generated file) and must see each refused before the real
 check runs. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
 """
 import re
@@ -48,7 +48,7 @@ def stale(gen, committed):
 def absolute(gen):
     """R3: the generated files that print an absolute path (the checkout root, or any path from /)."""
     return [f'R3 {p.relative_to(ROOT)}: prints an absolute path' for p, text in gen.items()
-            if str(ROOT) in text or re.search(r'(^|[\s(`"\'])/(home|root|tmp|usr|opt|github|__w|runner)/', text, re.M)]
+            if str(ROOT) in text or re.search(r'(^|[\s(`"\'])(/|[A-Za-z]:[\\/])\S*\.rdl\b', text, re.M)]
 
 
 def rdl_map():
@@ -136,7 +136,11 @@ def selftest(gen, regs, mc):
     bad = dict(gen)
     bad[p] = gen[p].replace(RDL_REL, str(RDL), 1) if RDL_REL in gen[p] else gen[p] + f'\n{RDL}\n'
     if not absolute(bad):
-        missed.append('R3 an absolute path in a generated file')
+        missed.append('R3 the checkout path in a generated file')
+    bad = dict(gen)
+    bad[p] = gen[p] + '\n  - /srv/other/rdl/uart_regs.rdl\n'
+    if not absolute(bad):
+        missed.append('R3 an absolute path of another checkout in a generated file')
     return missed
 
 
@@ -154,7 +158,7 @@ def main():
         return 0
     regs, mc = rdl_map(), model_constants()
     missed = selftest(gen, regs, mc)
-    print(f'rdl_gen self-test: {4 - len(missed)} of 4 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
+    print(f'rdl_gen self-test: {5 - len(missed)} of 5 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
     committed = {p: p.read_text() if p.exists() else None for p in gen}
     n_drift = len(drift(regs, mc))
     probs = stale(gen, committed) + absolute(gen) + drift(regs, mc)
