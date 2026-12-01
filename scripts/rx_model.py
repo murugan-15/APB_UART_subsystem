@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+"""Gate 3 receiver model: the far-end tolerance of each candidate receiver (decision set 2, the RX re-arm open item).
+
+One PCLK cycle per step (cycles that cannot change the state are skipped). uart_rx -> 2-flop synchronizer (the
+sample at cycle c is the line at c - 2) -> the receiver. A candidate is three choices:
+  sample  'one': one sample at tick 8 of each bit (the Gate 2 model receiver, REQ-FUNC-016);
+          'maj': majority of ticks 7, 8, 9, the bit decided at tick 9.
+  tick    'shared': the baud generator's tick, one every D cycles, also the transmitter's; the start edge is seen on a
+          tick against the previous sample, which every tick updates (D-017);
+          'restart': the receiver's own tick counter, restarted at the start edge, which is checked every cycle.
+  rearm   'idle': IDLE in the cycle the first stop bit is decided (push there, D-062);
+          'stop': as 'idle', and with 'maj' a good stop whose live sample at tick 9 is already 0 starts the next
+          frame at that tick (the study's re-arm in STOP).
+Every candidate has false-start rejection off; it does not change the timing limits (the start bit's own sample
+is 0 in every frame of these bursts).
+
+Far end: back-to-back bursts (each start bit right after the last stop bit) of BYTES, every bit 16 * D / (1 + m)
+cycles long as a real number, m the rate mismatch with the block's own rate (fast > 0). The first edge is swept over
+PHASES positions across one tick and the four cycle positions next to a tick. The limit of a candidate is the largest
+|m| at which every burst at every phase is received with the bytes sent and no error bit, found by bisection to STEP
+and confirmed on a grid below it; it is compared with the mismatch REQ-TIM-004 asks at each promised rate (D-068).
+Load (part 2): a BAUDDIV load while idle (D-045) that rewrites the divisor in use, j cycles before the tick that
+detects a start edge; 'restart' sets the shared counter to 0 (the Gate 2 model's convention), 'keep' lets it run on.
+
+Closed form of the fast limit (the check on the simulation): the next start edge must come after the sample that
+decides the first stop bit. M = 16 x (bits up to and including the first stop bit) ticks (160 at 8N1, 176 with
+parity), s = M - 16 + 8 ('one') or + 9 ('maj') the deciding tick after the detected edge, L the latest detection
+after the true edge (the 2-cycle synchronizer delays both edges alike): 1 tick for 'shared', 0 for 'maj' with 'stop'
+(the deciding tick's own 0 sample starts the next frame), 1/D for 'restart'; a load that restarts the counter adds
+(D - 1) / D. Fast limit M / (s + L) - 1. Two stop bits leave one more bit before the next edge (printed, no form).
+The slow limit is printed from the simulation only.
+
+Usage: python3 scripts/rx_model.py [--plant]   (prints the limits; exit 1 if a check fails; --plant samples at tick 12,
+       which the check against REQ-TIM-004 must refuse)
+"""
+import math
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from baud_tolerance import PROMISED, PCLK_BOARD, LIMIT  # noqa: E402  (one list of promised rates, D-068)
+
+BYTES = (0x55, 0x00, 0xFF, 0xA3, 0x0F)
+PHASES = 24
+STEP = 1e-5
+CANDIDATES = (('one', 'shared', 'idle'), ('maj', 'shared', 'idle'), ('maj', 'shared', 'stop'),
+              ('one', 'restart', 'idle'), ('maj', 'restart', 'idle'))
+FORMATS = (('8N1', False, False), ('8E1', True, False), ('8N2', False, True), ('8E2', True, True))
+PLANT = '--plant' in sys.argv
+
+
+def frame_bits(byte, parity, stop2):
+    data = [(byte >> j) & 1 for j in range(8)]
+    return [0] + data + ([sum(data) % 2] if parity else []) + ([1, 1] if stop2 else [1])
+
+
+def receive(bits, start, period, D, cand, parity, phase, load=None):
+    """Run the receiver over the line; return the pushes (byte, parity error, framing error)."""
+    sample_kind, tick_kind, rearm = cand
+    nbits = 10 + parity                                   # start, 8 data, parity, first stop (D-062)
+    end = start + len(bits) * period + 40 * D
+
+    def samp(c):                                          # synchronizer: the line two cycles earlier
+        i = math.floor((c - 2 - start) / period)
+        return bits[i] if 0 <= i < len(bits) else 1
+    falls = [math.ceil(start + i * period) + 2 for i in range(len(bits))
+             if bits[i] == 0 and (i == 0 or bits[i - 1] == 1)]
+    pushes, prev = [], 1
+    vote_at = (12,) if PLANT else ((8,) if sample_kind == 'one' else (7, 8, 9))
+    if tick_kind == 'shared':
+        # tick grid: one tick every D cycles at c = -1 mod D; with a load (kind, Dold, j) the grid runs at Dold until
+        # the load completes at cycle Lc, j cycles before the old grid's tick that detects the first start edge, then at D: 'restart'
+        # sets the counter to 0 (the next tick D cycles later), 'keep' keeps it and ticks once it reaches D - 1
+        if load:
+            kind, dold, j = load
+            # D-045: a load only while the receiver is in IDLE, so no later than the old grid's detecting tick;
+            # j counts cycles back from that tick
+            lc = falls[0] + (-(falls[0] + 1)) % dold - j
+            last = lc - (lc + 1) % dold                    # the last old tick at or before lc
+            if kind == 'restart':
+                t1 = lc + D
+            else:
+                cnt = 0 if last == lc else lc - last       # the counter at lc + 1
+                t1 = lc + 1 + max(0, D - 1 - cnt)
+        else:
+            dold, lc, t1 = D, None, None
+
+        def next_tick(c):                                  # the first tick after cycle c
+            if lc is not None and c < lc:
+                n = c + 1 + (-(c + 2)) % dold
+                if n <= lc:
+                    return n
+            if lc is not None:
+                return t1 if c < t1 else t1 + ((c - t1) // D + 1) * D
+            return c + 1 + (-(c + 2)) % D
+        c = next_tick((math.floor(start) // dold - 3) * dold)
+        frame, t = False, 0
+        while c < end:
+            s = samp(c)
+            if not frame:
+                if prev == 1 and s == 0:
+                    frame, t, votes, got = True, 0, [], []
+            else:
+                t += 1
+                k, j = divmod(t, 16)
+                if j in vote_at:
+                    votes.append(s)
+                if j == vote_at[-1]:
+                    b = int(sum(votes) * 2 > len(votes))
+                    votes = []
+                    got.append(b)
+                    if k == nbits - 1:
+                        data = got[1:9]
+                        perr = parity and (sum(data) + got[9]) % 2 == 1
+                        pushes.append((sum(x << i for i, x in enumerate(data)), perr, b == 0))
+                        frame = False
+                        if rearm == 'stop' and b == 1 and s == 0:
+                            frame, t, votes, got = True, 0, [], []
+            prev = s
+            c = next_tick(c)
+    else:
+        c = math.floor(start) - 3 * D
+        while c < end:
+            nxt = [f for f in falls if f > c]             # IDLE: the edge is checked every cycle
+            if not nxt:
+                break
+            t0 = nxt[0]
+            got, votes = [], []
+            for t in range(1, 16 * nbits):
+                k, j = divmod(t, 16)
+                if j in vote_at:
+                    votes.append(samp(t0 + t * D))
+                if j == vote_at[-1]:
+                    got.append(int(sum(votes) * 2 > len(votes)))
+                    votes = []
+                    if k == nbits - 1:
+                        break
+            data = got[1:9]
+            perr = parity and (sum(data) + got[9]) % 2 == 1
+            pushes.append((sum(x << i for i, x in enumerate(data)), perr, got[-1] == 0))
+            c = t0 + t * D                                 # IDLE from the decision cycle; a later fall starts a frame
+    return pushes
+
+
+def ok(D, cand, parity, stop2, m, load=None):
+    """True if every burst at every first-edge phase (and, with load = 'restart' or 'keep', every load position and
+    old divisor) is received exactly."""
+    bits = [b for x in BYTES for b in frame_bits(x, parity, stop2)]
+    period = 16 * D / (1 + m)
+    want = [(x, False, False) for x in BYTES]
+    fracs = [p / PHASES for p in range(PHASES)] + [k / D for k in (1, 2, D - 2, D - 1)]
+    loads = [None]
+    if load:
+        fracs = fracs[::3] + fracs[-4:]
+        loads = [(load, dold, j) for dold in (D,)        # a rewrite of the value in use (REQ-TIM-004's fixed rate)
+                 for j in sorted(set(range(0, 2 * dold + 1, max(1, dold // 8))) | {1, 2, dold - 1, dold})]
+    for frac in fracs:                                     # first edge position across one tick, in ticks
+        start = 1000 * D + frac * D + 0.001                # just after a cycle edge: the latest detection
+        for ld in loads:
+            if receive(bits, start, period, D, cand, parity, 0, ld) != want:
+                return False
+    return True
+
+
+def limit(D, cand, parity, stop2, sign, load=None):
+    lo, hi = 0.0, 0.08
+    if not ok(D, cand, parity, stop2, 0.0, load):
+        return 0.0
+    while hi - lo > STEP:
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if ok(D, cand, parity, stop2, sign * mid, load) else (lo, mid)
+    for g in range(1, 6):                                  # confirm: received on a grid below the limit
+        if not ok(D, cand, parity, stop2, sign * lo * g / 6, load):
+            return -1.0
+    return lo
+
+
+def closed_fast(D, cand, parity, load=None):
+    M = 176 if parity else 160
+    s = M - 16 + (8 if cand[0] == 'one' else 9)            # the tick that decides the first stop bit
+    L = 1.0 if cand[1] == 'shared' else 1 / D             # how late the detected edge can be, in ticks
+    if cand[0] == 'maj' and cand[2] == 'stop':
+        L = 0.0                                            # the decision tick's own 0 sample starts the next frame
+    if load == 'restart' and cand[1] == 'shared':
+        L += (D - 1) / D
+    return M / (s + L) - 1
+
+
+def main():
+    fails = []
+    need = {}                                              # the mismatch REQ-TIM-004 asks at each promised rate
+    for r in PROMISED:
+        D = round(PCLK_BOARD / (16 * r))
+        own = PCLK_BOARD / (16 * D) / r - 1
+        need[D] = (r, (1 + LIMIT) / (1 + own) - 1, 1 - (1 - LIMIT) / (1 + own))
+    print('mismatch with the block\'s own rate the receiver must take (REQ-TIM-004, far end +-3 %):')
+    print('  ' + ', '.join(f'{r} (D = {D}): fast {100 * f:.3f} %, slow {100 * s:.3f} %' for D, (r, f, s) in need.items()))
+    print(f'1. no BAUDDIV load: limits by simulation (bisection to {100 * STEP:.3f} points, {PHASES + 4} first-edge '
+          f'phases, bursts of {len(BYTES)} frames), closed form in brackets; worst margin over the promised rates')
+    lim = {}
+    for cand in CANDIDATES:
+        for fname, par, st2 in FORMATS:
+            worst_f = worst_s = 1.0
+            for D, (r, nf, ns) in need.items():
+                f, s = limit(D, cand, par, st2, +1), limit(D, cand, par, st2, -1)
+                lim[cand, fname, D] = (f, s)
+                if f < 0 or s < 0:
+                    fails.append(f'{cand} {fname} D={D}: a burst below the limit is lost (not monotone)')
+                    continue
+                if not st2 and abs(f - closed_fast(D, cand, par)) > 0.0002:
+                    fails.append(f'{cand} {fname} D={D}: fast {100 * f:.3f} % vs closed form '
+                                 f'{100 * closed_fast(D, cand, par):.3f} %')
+                worst_f, worst_s = min(worst_f, f - nf), min(worst_s, s - ns)
+            verdict = 'meets' if min(worst_f, worst_s) >= 0 else 'FAILS'
+            d0 = 109
+            cf = f' [{100 * closed_fast(d0, cand, par):.3f}]' if not st2 else ''
+            print(f'  {"/".join(cand):17s} {fname}  at D={d0}: fast {100 * lim[cand, fname, d0][0]:.3f} %{cf}, slow '
+                  f'{100 * lim[cand, fname, d0][1]:.3f} %;  worst margin fast {100 * worst_f:+.3f}, slow '
+                  f'{100 * worst_s:+.3f} points: {verdict} REQ-TIM-004')
+            if cand == CANDIDATES[0] and verdict != 'meets':
+                fails.append(f'{cand} {fname}: the Gate 2 model receiver must meet REQ-TIM-004')
+    print('2. a BAUDDIV load while idle (D-045) that rewrites the divisor in use, at every position from one tick before a '
+          'start edge to its detecting tick; shared tick only (the restarted counter ignores it). A load of another value '
+          'while a start bit is on the line is outside REQ-TIM-004 (its detection waits up to one old tick)')
+    for cand in CANDIDATES:
+        if cand[1] != 'shared':
+            continue
+        for fname, par, st2 in FORMATS[:2]:
+            worst = 1.0
+            for D, (r, nf, ns) in need.items():
+                worst = min(worst, closed_fast(D, cand, par, 'restart') - nf)
+            for D in (54, 109):
+                f0, s0 = lim[cand, fname, D]
+                cr = closed_fast(D, cand, par, 'restart')
+                got = (ok(D, cand, par, st2, cr - 0.0002, 'restart'), ok(D, cand, par, st2, cr + 0.0002, 'restart'),
+                       ok(D, cand, par, st2, f0 - 0.0002, 'keep'), ok(D, cand, par, st2, f0 + 0.0002, 'keep'),
+                       ok(D, cand, par, st2, -(s0 - 0.0002), 'keep'))
+                if got != (True, False, True, False, True):
+                    fails.append(f'{cand} {fname} D={D}: load results {got}, expected (True, False, True, False, True)')
+            print(f'  {"/".join(cand):17s} {fname}  load restarts the counter: fast limit {100 * cr:.3f} % at D=109, '
+                  f'worst margin {100 * worst:+.3f} points ({"meets" if worst >= 0 else "FAILS"}); load keeps the '
+                  f'counter: limits unchanged (checked at D=54, 109)')
+    if fails:
+        print('FAIL:\n  ' + '\n  '.join(fails))
+        return 1
+    print('rx_model: pass')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
