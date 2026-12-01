@@ -66,7 +66,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-087).
+See `docs/decisions.md` (D-001 to D-093).
 
 ## Open decisions (mine to make)
 
