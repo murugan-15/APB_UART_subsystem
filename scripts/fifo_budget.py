@@ -12,7 +12,8 @@ Styles: lutram  synchronous write, asynchronous read of an inferred array (the f
 The exhibit RTL is written to build/fifo_budget/ (not a design file). Tier 1 counts are Yosys results, never
 Vivado results (conventions §6).
 
-Usage: python3 scripts/fifo_budget.py   (prints the table; exit 1 if Yosys fails or a style maps to no cell)
+Usage: python3 scripts/fifo_budget.py [--plant]   (prints the table; exit 1 if Yosys fails or a style maps to no cell;
+       --plant drives the LUT-RAM style's read port with 0, so Yosys removes that array and the run must be refused)
 """
 import re
 import subprocess
@@ -21,7 +22,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'build' / 'fifo_budget'
-SV = '''module mem #(parameter int W = 10, parameter int A = 4, parameter int STYLE = 0) (
+SV = '''module mem #(parameter int W = 10, parameter int A = 4, parameter int STYLE = 0, parameter bit PLANT = 0) (
   input  logic clk, input logic we, input logic [A-1:0] wa, input logic [W-1:0] wd,
   input  logic [A-1:0] ra, output logic [W-1:0] rd);
   if (STYLE == 2) begin : g_regread
@@ -34,16 +35,17 @@ SV = '''module mem #(parameter int W = 10, parameter int A = 4, parameter int ST
   end else begin : g_lutram
     logic [W-1:0] m [2**A];
     always_ff @(posedge clk) if (we) m[wa] <= wd;
-    assign rd = m[ra];
+    assign rd = PLANT ? '0 : m[ra];
   end
 endmodule
 '''
 STYLES = ('lutram', 'flops', 'regread')
+PLANT = '--plant' in sys.argv
 
 
 def cells(style, a, w):
     st = OUT / f'stat_{style}_{a}_{w}.txt'
-    cmd = (f'read_verilog -sv {OUT / "mem.sv"}; chparam -set STYLE {STYLES.index(style)} -set A {a} -set W {w} mem; '
+    cmd = (f'read_verilog -sv {OUT / "mem.sv"}; chparam -set STYLE {STYLES.index(style)} -set A {a} -set W {w} -set PLANT {int(PLANT)} mem; '
            f'synth_xilinx -top mem -family xc7; tee -q -o {st} stat')
     r = subprocess.run(['yosys', '-q', '-p', cmd], capture_output=True, text=True)
     if r.returncode:
@@ -68,8 +70,10 @@ def main():
                 luts = sum(v for k, v in got.items() if k.startswith('LUT'))
                 ffs = sum(v for k, v in got.items() if k.startswith('FD'))
                 rams = ', '.join(f'{v} {k}' for k, v in sorted(got.items()) if k.startswith('RAM'))
-                print(f'  DEPTH {2 ** a:3d} x {w:2d} bits  {style:8s} LUT {luts:5d}  FF {ffs:5d}  {rams or "no RAM"}')
-                bad |= not got
+                other = ', '.join(f'{v} {k}' for k, v in sorted(got.items()) if not k.startswith(('LUT', 'FD', 'RAM')))
+                print(f'  DEPTH {2 ** a:3d} x {w:2d} bits  {style:8s} LUT {luts:5d}  FF {ffs:5d}  {rams or "no RAM"}'
+                      + (f'  other: {other}' if other else ''))
+                bad |= not (rams or ffs)                   # the array must be in LUT RAM or in flip-flops
     print('fifo_budget: ' + ('FAIL (a style mapped to no cell)' if bad else 'done'))
     return 1 if bad else 0
 

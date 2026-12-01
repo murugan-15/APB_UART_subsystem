@@ -136,8 +136,9 @@ PLANTS = {                                   # name: (row it breaks, description
     'loop_rx':      ('REQ-FUNC-014', 'in loopback the receiver still listens to uart_rx'),
     'msb_first':    ('REQ-FUNC-015', 'the transmitter sends the data bits MSB first'),
     'rx_msb':       ('REQ-FUNC-016', 'the receiver assembles the data bits MSB first'),
-    'rx_late':      ('REQ-TIM-004', 'the receiver samples each bit at tick 12 instead of tick 8'),
+    'rx_late':      ('REQ-TIM-004', 'the receiver samples each bit after the start bit at tick 12 instead of tick 8'),
     'no_false_start': ('REQ-FUNC-020', 'the receiver takes a start bit sampled 1 as a frame (no false-start rejection, D-073)'),
+    'fs_late':      ('REQ-FUNC-020', 'after a false start the receiver returns to IDLE only at the start bit\'s 16th tick'),
     'load_restart': ('REQ-TIM-003', 'a BAUDDIV load restarts the tick counter at 0 (the rejected option of D-074)'),
     'ovr_overwrite': ('REQ-ERR-008', 'an RX overrun overwrites the newest entry (the store side of the rejected option of D-039)'),
     'no_rxovr':     ('REQ-ERR-009', 'an RX overrun does not set RX_OVR'),
@@ -294,9 +295,10 @@ class Slave:
                     rxf = [ctrl & FMT, 0, []]
             else:
                 f = ctrl if p == 'fmt_live_rx' else rxf[0]
-                k, sm = rxf[1] + 1, rxf[2] + ([sample] if (rxf[1] + 1) % 16 == (12 if p == 'rx_late' else 8) else [])
+                k, sm = rxf[1] + 1, rxf[2] + ([sample] if (rxf[1] + 1) % 16 == (12 if p == 'rx_late' and rxf[1] >= 16 else 8) else [])
                 if sm == [1] and p != 'no_false_start':
-                    rxf = None                                   # D-073: a false start, back to IDLE with no push
+                    # D-073: a false start, back to IDLE with no push ('fs_late': only at the start bit's 16th tick)
+                    rxf = [rxf[0], k, sm] if p == 'fs_late' and k < 16 else None
                 elif len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
                     rxf, char = None, self.rx_char(sm, f)
                 else:
@@ -787,6 +789,10 @@ class Checker:
                 else:
                     fr['det'], self.line = True, []
                     self.rxm = r = dict(fr=fr, fmt=ctrl0 & FMT, changed=False, off=False, lb=lb)
+            if r is not None and r['fr'].get('glitch') and tick:
+                r['n'] = r.get('n', 0) + 1
+                if r['n'] >= 9 and not after['rx_idle']:       # n counts the detecting tick as 1; the sample is tick 8 after it
+                    self.fail('REQ-FUNC-020', f'receiver not in IDLE after the start bit\'s sample ({r["n"]} ticks)')
             if r is not None and r['fr'].get('glitch') and push is None and after['rx_idle']:
                 self.bump('false start rejected', 1)
                 self.rxm = r = None
