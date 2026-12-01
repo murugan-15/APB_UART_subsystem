@@ -1515,6 +1515,98 @@ Impact:        docs/spec.md OI-11 (gate: the v1.0 pass); the sprint plan.
 Decided by:    me (2026-12-01, "I accept all", proposal 1 of the usage review)
 Supersedes:    D-076 in part (when the row texts are written)
 
+### D-088 — Transmitter state machine: IDLE, START, DATA, PARITY, STOP (decision set 4, S4-1)
+Date:          2026-12-01
+Phase:         3
+Decision:      The transmitter has five states. IDLE: no frame in flight, uart_tx high. START, DATA, PARITY, STOP: that
+               bit on uart_tx. The pop happens in IDLE in a tick cycle with TX_EN 1 and the TX FIFO not empty (D-050,
+               D-082); the format is taken at the pop (D-065); PARITY is skipped when PARITY_EN is 0; STOP sends one stop
+               bit, or two when STOP2 is 1, then returns to IDLE. Datapath: a 4-bit tick counter, a 3-bit data index, a
+               1-bit stop index, an 8-bit shift register.
+Alternatives:  IDLE and BUSY with one 11-bit frame shift register and a 4-bit bit counter.
+Reason:        Each state is a bit kind the rows name, so REQ-FUNC-015's checker and a waveform map one to one; IDLE is
+               the state REQ-FUNC-018 and D-060 read.
+Impact:        docs/architecture.md; rtl uart_transmitter at Gate 5.
+Decided by:    me (2026-12-01, "I accept all except S4-2 ... S4-3", then "I agree with all of them")
+Supersedes:    none
+
+### D-089 — Receiver state machine: IDLE, START, DATA, PARITY, STOP, no WAIT_HI state (decision set 4, S4-2)
+Date:          2026-12-01
+Phase:         3
+Decision:      The receiver has five states. IDLE: waiting for a falling edge on ticks (D-017). START: the start bit,
+               a majority of 1 returns to IDLE (D-073, D-078). DATA, PARITY, STOP: receiving that bit. The push happens at
+               the first stop bit's tick 9 (D-078); STOP then returns to IDLE or re-arms into START (D-078). Datapath: a
+               4-bit tick counter from the detecting tick, a 3-bit data index, a 3-sample vote register, an 8-bit shift
+               register and the two error bits. After a break the receiver is in IDLE with the previous sample 0, so no
+               frame starts until the line has gone high (one byte per break, UB-02). A directed Gate 5 test sends a
+               break and checks one byte, and a BAUDDIV write during the break loads once the break frame is pushed.
+Alternatives:  A sixth state WAIT_HI after a framing error, left only when uart_rx is high; one state for all bits.
+Reason:        The previous-sample register already waits for the line high (scripts/rx_model.py part 3: a break pushes
+               one byte); WAIT_HI would be a second mechanism for that rule, and a receiver in WAIT_HI is not in IDLE, so
+               under D-060 and D-083 a line held low (a cable off, a far end powered down) would block every BAUDDIV
+               load and LOOPBACK change. With five states the load completes during a break (scripts/apb_slave_model.py
+               run B, cover "BAUDDIV load during a break").
+Impact:        docs/architecture.md; rtl uart_receiver at Gate 5; the Gate 5 break test (UB-02, D-059).
+Decided by:    me (2026-12-01, "I agree with all of them", after asking 5 or 6 states)
+Supersedes:    none
+
+### D-090 — State encoding: binary enum, unused codes to IDLE, legal states proved (decision set 4, S4-3)
+Date:          2026-12-01
+Phase:         3
+Decision:      Each state machine is a binary `enum logic [2:0]`; the three unused codes go to IDLE through the case's
+               `default` (conventions §3). A formal property per state machine asserts that the state is always one of
+               the five codes, proved with sby in prove mode; its must-fail twin forces an unused code and must fail.
+Alternatives:  One-hot (5 flops, 27 illegal patterns, detection of an illegal pattern to IDLE).
+Reason:        No requirement asks for one-hot's speed (a 5-state machine at 100 MHz) or for upset detection (no safety
+               target); the RTL stays vendor-neutral with no encoding attribute (conventions §6), so the netlist encoding
+               is synthesis's choice either way; a binary enum makes the legal-state proof one property, which is the
+               evidence the default branch alone cannot give.
+Impact:        rtl uart_transmitter and uart_receiver; formal/ checkers at Gate 8; a Gate 5 probe of what Yosys does
+               with the encoding.
+Decided by:    me (2026-12-01, "I agree with all of them", after asking binary or one-hot)
+Supersedes:    none
+
+### D-091 — Counter widths (decision set 4, S4-4)
+Date:          2026-12-01
+Phase:         3
+Decision:      Baud counter 16 bits (BAUDDIV up to 65535, D-071); RX timeout count 10 bits, saturating at its top (up
+               to 768 ticks, D-061); tick in a bit 4 bits; data index 3 bits; FIFO pointer and level log2(DEPTH) + 1 bits
+               (3 at DEPTH 4, 5 at 16, 9 at 256). Widths are `$clog2` expressions in the RTL.
+Alternatives:  A wrapping RX timeout count.
+Reason:        Computed as ceil(log2(max + 1)) (2026-12-01); a 10-bit count that wrapped would read 0 after 1024 ticks
+               and drop a timeout still due; the model saturates (scripts/apb_slave_model.py).
+Impact:        the RTL at Gate 5.
+Decided by:    me (2026-12-01, "I accept all except S4-2 ... S4-3")
+Supersedes:    none
+
+### D-092 — One FIFO interface for the synchronous and the asynchronous FIFO (decision set 4, S4-5)
+Date:          2026-12-01
+Phase:         3
+Decision:      Write side `push`, `wdata`, `full`, `wlevel`; read side `pop`, `rdata` (combinational, D-072), `empty`,
+               `rlevel`; each level in its own side's clock (at v1.0 from that side's synchronized Gray pointer). The RX
+               FIFO's `rlevel` feeds RX_THR and the timeout condition in pclk.
+Alternatives:  Flags only, with a level computed outside the FIFO.
+Reason:        D-054 asks for one interface with synchronous and asynchronous variants; one place holds the pointer
+               arithmetic.
+Impact:        rtl uart_fifo and uart_async_fifo.
+Decided by:    me (2026-12-01, "I accept all except S4-2 ... S4-3")
+Supersedes:    none
+
+### D-093 — What resets (decision set 4, S4-6; applies D-001)
+Date:          2026-12-01
+Phase:         3
+Decision:      Reset: both state machines (IDLE), the tick, data and stop indices, the baud counter, the RX timeout count,
+               the FIFO pointers, CTRL, BAUDDIV, its pending register and the divisor in use, INT_EN, INT_STATUS, the held
+               LOOPBACK, the synchronizers' flops and the receiver's previous-sample register (to 1, the idle line), and
+               uart_tx's register (to 1). Not reset, written before read: the FIFO storage arrays (D-072), the TX and RX
+               shift registers and the vote samples.
+Alternatives:  Reset every flop.
+Reason:        D-001 resets control state only; a synchronizer or previous sample at 1 cannot show a false start at
+               release; each unreset register is loaded before it is read in a frame.
+Impact:        the RTL at Gate 5; REQ-RST-001's checks.
+Decided by:    me (2026-12-01, "I accept all except S4-2 ... S4-3")
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

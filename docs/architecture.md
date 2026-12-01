@@ -56,6 +56,44 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 | `uart_sync2` | 2-flop synchronizer | D-084 |
 | `uart_rst_sync` | reset synchronizer, one per clock domain | D-001, D-080 |
 
+## State machines (D-088 to D-090)
+
+Both are binary `enum logic [2:0]`; the three unused codes go to IDLE through `default`, and a formal property per
+machine proves the state is always one of the five codes (D-090).
+
+| Machine | State | Meaning | Leaves when |
+|---|---|---|---|
+| Transmitter (D-088) | IDLE | no frame in flight; uart_tx high | a tick cycle with TX_EN 1 and the TX FIFO not empty: the pop, the format taken (D-082, D-065) |
+| | START, DATA, PARITY, STOP | that bit on uart_tx, 16 ticks each | the bit's 16th tick; PARITY skipped when PARITY_EN is 0; STOP sends one or two stop bits, then IDLE |
+| Receiver (D-089) | IDLE | waiting for a falling edge on ticks (D-017); RX_EN 1 to leave | a tick with the previous sample 1 and the synchronized line 0 |
+| | START | the start bit | tick 9: a majority of 1 is a false start, back to IDLE (D-073, D-078) |
+| | DATA, PARITY, STOP | that bit, the majority of ticks 7, 8, 9 (D-078) | tick 9 of the bit; at the first stop bit the push, then IDLE or the re-arm into START (D-078) |
+
+Reset state: IDLE for both. After a break the receiver sits in IDLE with the previous sample 0 and starts no frame until
+the line has gone high (one byte per break, UB-02); being in IDLE, it lets a BAUDDIV load or a LOOPBACK change apply
+during the break (D-060, D-089).
+
+## Counters and widths (D-091)
+
+| Counter | Range | Width |
+|---|---|---|
+| Baud counter | 0 to BAUDDIV − 1 (BAUDDIV up to 65535) | 16 |
+| RX timeout count | 0 to 768 ticks, saturating | 10 |
+| Tick in a bit | 0 to 15 | 4 |
+| Data index | 0 to 7 | 3 |
+| FIFO pointer, FIFO level | 0 to 2·DEPTH − 1, 0 to DEPTH | log2(DEPTH) + 1 |
+
+## FIFO interface (D-092)
+
+Write side `push`, `wdata`, `full`, `wlevel`; read side `pop`, `rdata` (combinational, D-072), `empty`, `rlevel`. The
+same ports for `uart_fifo` and the v1.0 `uart_async_fifo`, each level in its own side's clock.
+
+## Reset (D-093, D-001)
+
+Reset: the state machines, indices and counters, the FIFO pointers, every register of the map, BAUDDIV's pending
+register and divisor in use, the held LOOPBACK, the synchronizers and the receiver's previous sample (to 1), and uart_tx
+(to 1). Not reset (written before read): the FIFO arrays and the shift and vote registers.
+
 ## Rules fixed at Gate 3
 
 - BAUDDIV load (D-081): the pending register is set at the end of a legal write's completing cycle; the load is the first

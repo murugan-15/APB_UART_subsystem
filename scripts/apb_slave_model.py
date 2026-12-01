@@ -467,7 +467,7 @@ COV = {
           'STATUS read with the TX FIFO full', 'STATUS read with the RX FIFO full', 'INT_STATUS read with a live bit set',
           'STATUS read with the TX FIFO at DEPTH-1', 'STATUS read with the TX FIFO empty', 'STATUS read with the RX FIFO empty',
           'read of a byte with both error bits'),
-    'B': ('tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
+    'B': ('BAUDDIV load during a break', 'tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
           'rx frame with a parity error', 'false start rejected', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
           'format change during an rx frame', 'TX_DONE set', 'irq from TX_DONE', 'baud load deferred by a frame',
@@ -579,6 +579,8 @@ class Checker:
             self.floor = self.since + 1
         if before['pend'] and not load:
             self.bump('baud load deferred by a frame', line)
+        if load and out['uart_rx'] == 0:                 # D-060: the receiver is in IDLE during a break (S4-2)
+            self.bump('BAUDDIV load during a break', line)
         # the APB transfer
         exp_tx = qt0[1:] if pop and qt0 else list(qt0)
         if pop and not qt0:
@@ -936,6 +938,10 @@ class Driver:
         """A low pulse of `ticks` baud ticks on uart_rx, then the line high (a false start, D-073)."""
         self.todo.append(('glitch', ticks))
 
+    def brk(self, bits):
+        """A break: uart_rx low for `bits` bit times, then high (UB-02: one byte 0x00 with its framing error)."""
+        self.todo.append(('break', bits))
+
     def send(self, byte, stop1=1, par_err=False, one_stop=False, gap=1, notify=True, spike=None):
         self.todo.append((byte, stop1, par_err, one_stop, max(gap, 1 if not stop1 else 0), notify, spike))
 
@@ -947,6 +953,12 @@ class Driver:
             if self.k == self.blen:
                 self.i, self.k = self.i + 1, 0
         if self.i >= len(self.bits) and self.todo and not self.env.hold:
+            if self.todo[0][0] == 'break':
+                n = self.todo.pop(0)[1]
+                self.bits, self.i, self.k, self.blen, self.spike = [0] * n + [1, 1], 0, 0, 16, None
+                par = 0 if self.env.s.regs[CTRL] & PAR_EN else None
+                self.env.c.line_start(dict(byte=0, stop1=0, par=par, one_stop=False))
+                return
             if self.todo[0][0] == 'glitch':
                 n = self.todo.pop(0)[1]
                 self.bits, self.i, self.k, self.blen = [0] + [1] * (32 // n + 2), 0, 0, n
@@ -1254,6 +1266,15 @@ def run_b(e, seed):
     while not d.quiet() or d.i < len(d.bits):            # RX_EN set only between frames on uart_rx
         e.idle()
     t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)
+    e.wait_idle()
+    t(True, BAUDDIV, 1)                                  # a break (UB-02), with a BAUDDIV load while the line is low
+    e.wait_idle()
+    d.brk(30)
+    e.wait(16 * 14)                                      # the break frame is pushed at its first stop bit; line still low
+    t(True, BAUDDIV, 2)                                  # loads at once: the receiver is in IDLE during the break (D-060)
+    e.wait(8)
+    t(False, STATUS)                                     # BAUD_PEND 0 before the line goes high
+    t(False, RXDATA)
     e.wait_idle()
 
 
