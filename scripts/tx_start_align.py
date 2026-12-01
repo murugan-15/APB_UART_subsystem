@@ -33,7 +33,6 @@ def start_len(d, phase, aligned, plant=False):
     cnt, ticks, low = phase, 0, 0       # cnt: cycles since the last tick as the pop cycle starts
     first = True
     while True:
-        tick = cnt == d - 1 if not first else (cnt == 0)
         if first:
             tick = phase == 0           # the pop cycle: is it a tick cycle
             if plant and tick:
@@ -41,6 +40,7 @@ def start_len(d, phase, aligned, plant=False):
             first = False
             cnt = 0 if tick else phase
         else:
+            tick = cnt == d - 1
             cnt = 0 if tick else cnt + 1
             low += 1
             if tick:

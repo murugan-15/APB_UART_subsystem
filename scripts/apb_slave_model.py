@@ -479,7 +479,7 @@ COV = {
           'legal INT_EN write with bits no field names set', 'legal INT_STATUS write with bits no field names set',
           'INT_STATUS write of 1 to a live bit'),
     'C': ('loopback frame received', 'uart_rx edge ignored in loopback', 'CTRL write with LOOPBACK 1 stored',
-          'LOOPBACK change deferred by a frame'),
+          'LOOPBACK change deferred by a frame', 'CTRL read while a LOOPBACK change is held'),
 }
 SOURCES = ('TX empty', 'RX threshold', 'RX timeout', 'TX_OVF', 'RX_OVR', 'framing error', 'parity error', 'TX_DONE')
 
@@ -748,6 +748,8 @@ class Checker:
                         self.fail('REQ-ERR-016', 'CTRL.LOOPBACK reads 1 before v1.0')
                     elif prdata != ctrl0:
                         self.fail('REQ-IF-011', f'CTRL read 0x{prdata:X}, holds 0x{ctrl0:X}')
+                    if self.v10 and bool(ctrl0 & LOOPBACK) != self.lb_ck:
+                        self.bump('CTRL read while a LOOPBACK change is held', 1)
                 elif paddr == INT_EN and prdata != r0[INT_EN]:
                     self.fail('REQ-IF-011', f'INT_EN read 0x{prdata:X}, holds 0x{r0[INT_EN]:X}')
         if ctrl_new is not None:                            # a frame in flight keeps its format (D-065)
@@ -824,7 +826,8 @@ class Checker:
                     fr, f = r['fr'], r['fmt']
                     exp_fe = fr['stop1'] == 0
                     exp_pe = bool(f & PAR_EN) and (bin(fr['byte']).count('1') + fr['par']) % 2 != (1 if f & PAR_ODD else 0)
-                    row = 'REQ-FUNC-014' if r['lb'] or lb else 'REQ-FUNC-012' if r['changed'] else None
+                    held = self.v10 and bool(ctrl0 & LOOPBACK) != lb   # a LOOPBACK change still held (D-083)
+                    row = 'REQ-FUNC-022' if held else 'REQ-FUNC-014' if r['lb'] or lb else 'REQ-FUNC-012' if r['changed'] else None
                     if push & 0xFF != fr['byte']:
                         self.fail(row or 'REQ-FUNC-016', f'received 0x{push & 0xFF:X}, sent 0x{fr["byte"]:X}')
                     elif bool(push & FE_BIT) != exp_fe:
@@ -1273,6 +1276,7 @@ def run_c(e, seed):
     t(True, TXDATA, 0x0F)
     e.wait(40)                                           # a loopback frame in flight
     t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)        # D-083: held until both are in IDLE; the frame stays looped
+    t(False, CTRL)                                       # reads the written value while the change is held
     e.wait_idle()
     t(False, RXDATA)
     d.send(0x44)
