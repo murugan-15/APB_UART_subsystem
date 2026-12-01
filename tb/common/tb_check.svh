@@ -12,7 +12,8 @@
 //   tb_cover(name, n)      a scenario the test must reach: n == 0 is an error
 //   tb_finish()            print the verdict: "PASS" with the counts, or "FAIL" and a nonzero exit ($fatal)
 // Optional +wave=<file>: dump every signal of the test top to <file>.
-// Watchdog: a test that has not finished after +timeout_ns=<n> (default 20 ms of simulated time) fails with
+// Watchdog: a test that has not finished after +timeout_ns=<n> (default `TB_TIMEOUT_NS, which a test may define
+// before the include; 20 ms of simulated time otherwise) fails with
 // "FAIL ... watchdog" and exits nonzero, so a DUT that never gives an awaited event fails instead of hanging.
 
 int unsigned tb_checks = 0;
@@ -28,9 +29,13 @@ int unsigned tb_state  = 1;
     end \
   end
 
+`ifndef TB_TIMEOUT_NS
+  `define TB_TIMEOUT_NS 64'd20_000_000
+`endif
+
 initial begin : tb_watchdog
   longint unsigned limit_ns;
-  if (!$value$plusargs("timeout_ns=%d", limit_ns)) limit_ns = 64'd20_000_000;
+  if (!$value$plusargs("timeout_ns=%d", limit_ns)) limit_ns = `TB_TIMEOUT_NS;
   #(limit_ns * 1ns);
   $display("FAIL %0t watchdog: the test did not finish within %0d ns", $time, limit_ns);
   $fatal(1, "watchdog");
