@@ -18,7 +18,7 @@ Last updated:       2026-12-01
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | done (2026-12-01, approved by the owner) | `docs/architecture.md`, `docs/register_map.md` (from `rdl/uart_regs.rdl`, D-071), D-071 to D-093 in four decision sets; every second-read chain closed at 0 ERROR (private set2_read, d078_read, set3_read, set3_fix_read, set4_read, set4_fix_read); model 88 of 88 planted bugs over 57 rows; verify record 61 rows agreed; checkpoint graded (private learning_log) |
-| 4 Verification plan | not started | |
+| 4 Verification plan | in progress | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
 | 5 Stage 1 RTL | not started | |
 | 6 Stage 2 RTL | not started | |
 | 7 Stage 3 verification | not started | |
@@ -66,7 +66,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-093).
+See `docs/decisions.md` (D-001 to D-094).
 
 ## Open decisions (mine to make)
 
