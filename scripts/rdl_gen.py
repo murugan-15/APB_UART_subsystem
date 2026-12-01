@@ -9,9 +9,11 @@ Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs
           R2  a constant of the cycle model scripts/apb_slave_model.py (offsets, field masks, reset values)
               differs from the map, so the model and the map cannot drift apart;
           R3  a generated file names an absolute path (PeakRDL prints its input path, so the files must not depend
-              on where the repository is checked out).
+              on where the repository is checked out);
+          R4  docs/spec.md's REQ-RST-001 does not print the reset read values the map gives (BAUDDIV, STATUS,
+              INT_STATUS: every field's reset value, live bits included).
 The self-test plants one error of each kind (one changed character in a generated file; one model constant off
-by one bit; one model reset value; the checkout path, and an absolute .rdl path of another checkout, in a generated file) and must see each refused before the real
+by one bit; one model reset value; the checkout path, and an absolute .rdl path of another checkout, in a generated file; a REQ-RST-001 reset value that differs from the map) and must see each refused before the real
 check runs. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
 """
 import re
@@ -116,6 +118,24 @@ def drift(regs, mc):
     return probs
 
 
+def reset_reads(regs):
+    """{register: reset read value}: every field's reset value in place (live STATUS and INT_STATUS bits included)."""
+    return {r: sum(v << ((mk & -mk).bit_length() - 1) for mk, v in f.values()) for r, (_, f) in regs.items()}
+
+
+def spec_resets(regs, row):
+    """R4: the strings REQ-RST-001 must print, each from the map."""
+    rr = reset_reads(regs)
+    want = [f"BAUDDIV at {rr['BAUDDIV']}", f"STATUS read returns 0x{rr['STATUS']:02X}",
+            f"INT_STATUS read 0x{rr['INT_STATUS']:02X}", f"BAUDDIV {rr['BAUDDIV']}", f"STATUS 0x{rr['STATUS']:02X}",
+            f"INT_STATUS 0x{rr['INT_STATUS']:02X}"]
+    return [f'R4 docs/spec.md REQ-RST-001 does not print "{w}" (the map\'s reset value)' for w in want if w not in row]
+
+
+def spec_row():
+    return re.search(r'^\| REQ-RST-001 \|.*$', (ROOT / 'docs/spec.md').read_text(), re.M).group(0)
+
+
 def selftest(gen, regs, mc):
     """Each planted error must be refused: returns the names of the plants that were not."""
     import copy
@@ -141,6 +161,8 @@ def selftest(gen, regs, mc):
     bad[p] = gen[p] + '\n  - /srv/other/rdl/uart_regs.rdl\n'
     if not absolute(bad):
         missed.append('R3 an absolute path of another checkout in a generated file')
+    if not spec_resets(regs, spec_row().replace('0x15', '0x05')):
+        missed.append('R4 a STATUS reset value in REQ-RST-001 that differs from the map')
     return missed
 
 
@@ -158,10 +180,10 @@ def main():
         return 0
     regs, mc = rdl_map(), model_constants()
     missed = selftest(gen, regs, mc)
-    print(f'rdl_gen self-test: {5 - len(missed)} of 5 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
+    print(f'rdl_gen self-test: {6 - len(missed)} of 6 planted errors refused' + ''.join(f'\n  MISSED {m}' for m in missed))
     committed = {p: p.read_text() if p.exists() else None for p in gen}
     n_drift = len(drift(regs, mc))
-    probs = stale(gen, committed) + absolute(gen) + drift(regs, mc)
+    probs = stale(gen, committed) + absolute(gen) + drift(regs, mc) + spec_resets(regs, spec_row())
     n_stale = len(stale(gen, committed))
     for p in probs:
         print('  ' + p)

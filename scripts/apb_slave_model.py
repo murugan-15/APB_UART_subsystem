@@ -75,8 +75,10 @@ BAUD_MASK, BAUD_RST = 0xFFFF, 54                          # D-071: 115200 at PCL
 TX_IDLE, BAUD_PEND = 1 << 4, 1 << 5                       # STATUS bits (D-071)
 S_TXE, S_TXF, S_RXE, S_RXF = 1, 2, 4, 8                    # STATUS [3:0]: the FIFO flags (D-071)
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
+FIELD_MASK = {CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: STICKY}   # stored bits (D-071)
+READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
 
-ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 13)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 17))
+ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 20))
         + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
@@ -120,7 +122,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'read_active':  ('REQ-FUNC-005', 'a BAUDDIV read returns the divisor in use, not the last value written'),
     'pend_dead':    ('REQ-FUNC-006', 'STATUS.BAUD_PEND reads 0 while a written value is held'),
     'irq_mask':     ('REQ-FUNC-007', 'the TX-empty source raises irq with its INT_EN bit 0'),
-    'thr_gt':       ('REQ-FUNC-007', 'the RX threshold source needs a level above RX_THR, not at or above it'),
+    'thr_gt':       ('REQ-FUNC-007', 'irq from the RX threshold source needs a level above RX_THR, not at or above it'),
     'txen_ignored': ('REQ-FUNC-008', 'the transmitter starts frames while TX_EN is 0'),
     'txen_abort':   ('REQ-FUNC-009', 'clearing TX_EN cuts the frame in flight'),
     'rxen_ignored': ('REQ-FUNC-010', 'the receiver takes a frame while RX_EN is 0'),
@@ -148,6 +150,11 @@ PLANTS = {                                   # name: (row it breaks, description
     'rst_ctrl':     ('REQ-RST-001', 'CTRL resets with TX_EN 1'),
     'depth_any':    ('REQ-PAR-001', 'the parameter check accepts DEPTH 512 (the upper bound off by one power of two)'),
     'rst_inten':    ('REQ-RST-001', 'INT_EN resets with the TX-empty enable set, so irq is high out of reset'),
+    'rst_baud':     ('REQ-RST-001', 'BAUDDIV resets to 2 (the model value before D-071)'),
+    'full_early':   ('REQ-FUNC-017', 'STATUS.TX_FULL reads 1 at TX level DEPTH - 1'),
+    'idle_fifo':    ('REQ-FUNC-018', 'STATUS.TX_IDLE reads the TX FIFO empty flag alone, 1 while the last frame is sent'),
+    'live_missing': ('REQ-FUNC-019', 'an INT_STATUS read returns 0 at the live bits [2:0]'),
+    'unnamed_kept': ('REQ-IF-013', 'a CTRL write stores PWDATA[7:6], bits no field names, and a read returns them'),
 }
 
 
@@ -161,11 +168,11 @@ class Slave:
         self.mode, self.v10 = mode, v10
         self.tx = []
         self.mem, self.rd, self.wr = [0] * DEPTH, 0, 0          # RX FIFO: pointers modulo 2 * DEPTH
-        self.regs = {CTRL: CTRL_RST | (TX_EN if p == 'rst_ctrl' else 0), BAUDDIV: BAUD_RST,
+        self.regs = {CTRL: CTRL_RST | (TX_EN if p == 'rst_ctrl' else 0), BAUDDIV: 2 if p == 'rst_baud' else BAUD_RST,
                      INT_EN: EN_TXE if p == 'rst_inten' else 0, INT_STATUS: 0}
         self.last_pop = 0                                   # storage reset value (D-001)
         self.stalled = False
-        self.active, self.pend, self.bcnt = BAUD_RST, False, 0   # baud generator
+        self.active, self.pend, self.bcnt = self.regs[BAUDDIV], False, 0   # baud generator
         self.tmo = 0                                        # RX timeout count, in ticks
         self.txf = None                                     # transmitter: [bits, bit index, ticks in bit]; None: IDLE
         self.rxf = None                                     # receiver: [format, ticks since the start tick, samples]
@@ -226,8 +233,9 @@ class Slave:
         thr_now = (ctrl >> THR_SHIFT) & THR_MASK
         limit = 768 if p == 'tmo_768' else {0: 640, STOP2: 704, PAR_EN: 704, PAR_EN | STOP2: 768}[ctrl & (PAR_EN | STOP2)]
         en = self.regs[INT_EN]
-        live = (len(self.tx) == 0, lvl > thr_now if p == 'thr_gt' else lvl >= thr_now, lvl > 0 and self.tmo >= limit)
-        irq = any(src and (en >> i & 1 or (p == 'irq_mask' and i == 0)) for i, src in enumerate(live)) \
+        live = (len(self.tx) == 0, lvl >= thr_now, lvl > 0 and self.tmo >= limit)   # also read at INT_STATUS[2:0]
+        live_irq = (live[0], lvl > thr_now, live[2]) if p == 'thr_gt' else live
+        irq = any(src and (en >> i & 1 or (p == 'irq_mask' and i == 0)) for i, src in enumerate(live_irq)) \
             or bool(self.regs[INT_STATUS] & (en >> EN_SHIFT))
         tick = self.bcnt == (self.active if p == 'tick_off' else self.active - 1)
         lb = self.v10 and bool(ctrl & LOOPBACK)
@@ -298,15 +306,15 @@ class Slave:
                 elif p == 'stale_read':
                     prdata = self.last_pop
             elif off == STATUS:
-                prdata = (S_TXE if not self.tx else 0) | (S_TXF if tx_full else 0) | (S_RXE if rx_empty else 0) \
+                prdata = (S_TXE if not self.tx else 0) | (S_TXF if tx_full or (p == 'full_early' and len(self.tx) == DEPTH - 1) else 0) | (S_RXE if rx_empty else 0) \
                     | (S_RXF if self.rx_level() == DEPTH else 0) \
-                    | (TX_IDLE if not self.tx and txf is None else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
+                    | (TX_IDLE if not self.tx and (txf is None or p == 'idle_fifo') else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
                 pop_rx = p == 'status_pop' and not rx_empty
             elif off == BAUDDIV:
                 prdata = self.active if p == 'read_active' else self.regs[BAUDDIV]
             else:
                 prdata = self.regs.get(off, 0)
-                if off == INT_STATUS:                       # the live sources read at [2:0], read-only (D-071)
+                if off == INT_STATUS and p != 'live_missing':   # the live sources read at [2:0], read-only (D-071)
                     prdata |= sum(b for b, src in zip((EN_TXE, EN_THR, EN_TMO), live, strict=True) if src)
                 if off == INT_STATUS and p == 'read_clears':
                     clear = STICKY
@@ -334,7 +342,7 @@ class Slave:
             elif off == INT_STATUS:
                 clear = STICKY if p == 'w1c_zero' else 0 if p == 'w1c_dead' else pwdata & STICKY
             elif off == CTRL:
-                wreg = (CTRL, pwdata & CTRL_MASK & ~(0 if self.v10 else LOOPBACK))
+                wreg = (CTRL, pwdata & (CTRL_MASK | (0xC0 if p == 'unnamed_kept' else 0)) & ~(0 if self.v10 else LOOPBACK))
                 push_tx = p == 'ctrl_push' and not tx_full
             elif off == BAUDDIV:
                 wreg = (BAUDDIV, pwdata & BAUD_MASK)
@@ -419,16 +427,18 @@ COV = {
           'BAUDDIV write of 1', 'CTRL write with RX_THR 1', 'CTRL write with RX_THR DEPTH',
           'irq from TX empty', 'irq from RX threshold', 'irq from RX timeout', 'irq from TX_OVF', 'irq from RX_OVR',
           'irq from framing error', 'irq from parity error', 'timeout at 640 ticks', 'timeout at 704 ticks',
-          'timeout at 768 ticks', 'timeout restart by a dropped byte', 'timeout restart by a read'),
+          'timeout at 768 ticks', 'timeout restart by a dropped byte', 'timeout restart by a read',
+          'STATUS read with the TX FIFO full', 'STATUS read with the RX FIFO full', 'INT_STATUS read with a live bit set'),
     'B': ('tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
           'rx frame with a parity error', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
           'format change during an rx frame', 'TX_DONE set', 'irq from TX_DONE', 'baud load deferred by a frame',
           'frame starts in a load cycle', 'STATUS read with BAUD_PEND set', 'BAUDDIV read while pending',
-          'rx overrun in line mode'),
+          'rx overrun in line mode', 'STATUS read with TX_IDLE 0 and the TX FIFO empty',
+          'legal write with bits no field names set'),
     'C': ('loopback frame received', 'uart_rx edge ignored in loopback', 'CTRL write with LOOPBACK 1 stored'),
 }
-SOURCES = ('TX empty', 'RX threshold', 'RX timeout', 'TX_OVF', 'RX_OVR', 'framing error', 'parity error', None, 'TX_DONE')
+SOURCES = ('TX empty', 'RX threshold', 'RX timeout', 'TX_OVF', 'RX_OVR', 'framing error', 'parity error', 'TX_DONE')
 
 
 class Checker:
@@ -475,10 +485,13 @@ class Checker:
         ctrl0 = r0[CTRL]
         lb = self.v10 and bool(ctrl0 & LOOPBACK)
         line = self.mode == 'line'
-        if self.n == 0 and (ctrl0 != CTRL_RST or r0[INT_EN] != 0):
-            self.fail('REQ-RST-001', f'out of reset CTRL 0x{ctrl0:X}, INT_EN 0x{r0[INT_EN]:X}')
+        if self.n == 0 and (ctrl0 != CTRL_RST or r0[INT_EN] != 0 or r0[BAUDDIV] != BAUD_RST or r0[INT_STATUS] != 0
+                            or before['tx'] or before['rx'] or not before['tx_idle'] or not before['rx_idle']):
+            self.fail('REQ-RST-001', f'out of reset CTRL 0x{ctrl0:X}, INT_EN 0x{r0[INT_EN]:X}, BAUDDIV {r0[BAUDDIV]}, '
+                      f'INT_STATUS 0x{r0[INT_STATUS]:X}, FIFOs {len(before["tx"])}/{len(before["rx"])}')
         self.n += 1
         q0, qt0 = list(self.q), list(self.qt)
+        txm0 = self.txm                  # the frame the transmitter sends, as the cycle starts
         # irq (D-046): the live sources from the checker's own queues and tick count, the events from INT_STATUS
         en, thr = r0[INT_EN], ctrl0 >> THR_SHIFT & THR_MASK
         limit = 64 * (10 + (1 if ctrl0 & PAR_EN else 0) + (1 if ctrl0 & STOP2 else 0))
@@ -493,7 +506,7 @@ class Checker:
                 row = 'REQ-TIM-001' if self.restart in ('push', 'reset') else 'REQ-TIM-002'
             self.fail(row, f'irq {out["irq"]}, expected {exp_irq} (INT_EN 0x{en:X})')
         if len(act) == 1:
-            self.bump(f'irq from {SOURCES[act[0] + (1 if act[0] == 7 else 0)]}')
+            self.bump(f'irq from {SOURCES[act[0]]}')
         if tmo and self.ticks == limit:
             self.bump(f'timeout at {limit} ticks', 1)
         # baud tick (REQ-TIM-003): one tick every `active` cycles between loads
@@ -570,6 +583,10 @@ class Checker:
                 self.fail('REQ-ERR-016', 'no PSLVERR on a CTRL write with LOOPBACK 1 before v1.0')
             if pslverr and not pwrite and prdata != 0:
                 self.fail('REQ-IF-008', f'errored read at 0x{paddr:X} returned 0x{prdata:X}')
+            if not expect_err and not pwrite and prdata & ~READ_MASK.get(paddr, 0xFFFFFFFF):
+                self.fail('REQ-IF-013', f'read of 0x{paddr:X} returned 0x{prdata:X}: bits no field names are set')
+            if not expect_err and pwrite and pwdata & ~FIELD_MASK.get(paddr, 0xFFFFFFFF):
+                self.bump('legal write with bits no field names set', 1)
             if expect_err:
                 own = 'REQ-ERR-007'
             else:
@@ -637,8 +654,10 @@ class Checker:
                     if r0[INT_STATUS] and 'INT_STATUS read with a bit set' in self.cov:
                         self.bump('INT_STATUS read with a bit set', 1)
                     exp_rd = r0[INT_STATUS] | sum(1 << i for i in range(3) if srcs[i])   # live [2:0] (D-071)
+                    if exp_rd & 7:
+                        self.bump('INT_STATUS read with a live bit set', 1)
                     if prdata != exp_rd:                    # a live bit is the source's row, a sticky bit the W1C row
-                        self.fail('REQ-FUNC-007' if (prdata ^ exp_rd) & 7 else 'REQ-FUNC-001',
+                        self.fail('REQ-FUNC-019' if (prdata ^ exp_rd) & 7 else 'REQ-FUNC-001',
                                   f'INT_STATUS read 0x{prdata:X}, expected 0x{exp_rd:X}')
                 elif paddr == BAUDDIV:
                     if before['pend'] and r0[BAUDDIV] != a0:
@@ -646,6 +665,18 @@ class Checker:
                     if prdata != r0[BAUDDIV]:
                         self.fail('REQ-FUNC-005', f'BAUDDIV read 0x{prdata:X}, last written 0x{r0[BAUDDIV]:X}')
                 elif paddr == STATUS:
+                    flags = (S_TXE if not qt0 else 0) | (S_TXF if len(qt0) == DEPTH else 0) \
+                        | (S_RXE if not q0 else 0) | (S_RXF if len(q0) == DEPTH else 0)
+                    if prdata & 0xF != flags:
+                        self.fail('REQ-FUNC-017', f'STATUS flags 0x{prdata & 0xF:X}, levels give 0x{flags:X}')
+                    if bool(prdata & TX_IDLE) != (not qt0 and txm0 is None):
+                        self.fail('REQ-FUNC-018', f'STATUS.TX_IDLE {bool(prdata & TX_IDLE)}, TX level {len(qt0)}, '
+                                  f'frame in flight {txm0 is not None}')
+                    for cond, name in ((len(qt0) == DEPTH, 'STATUS read with the TX FIFO full'),
+                                       (len(q0) == DEPTH, 'STATUS read with the RX FIFO full'),
+                                       (not qt0 and txm0 is not None, 'STATUS read with TX_IDLE 0 and the TX FIFO empty')):
+                        if cond:
+                            self.bump(name, 1)
                     if before['pend']:
                         self.bump('STATUS read with BAUD_PEND set', line)
                     if bool(prdata & BAUD_PEND) != before['pend']:
@@ -799,6 +830,8 @@ class Checker:
         elif tick:
             self.ticks = min(self.ticks + 1, 1023)
         # every cycle: nothing changes but what the shifter, the receiver and the row named above change
+        if r1 != exp_r and all(not (r1[k] ^ exp_r[k]) & FIELD_MASK.get(k, 0xFFFFFFFF) for k in r1):
+            own = 'REQ-IF-013'                                # only bits no field names differ (D-071)
         if tx1 != exp_tx or rx1 not in exp_rx or r1 != exp_r:     # fields a row check reported already take
             self.fail(own, f'state changed beyond its row at 0x{paddr:X}')   # their observed value above
         self.qt = exp_tx                 # after a reported failure it follows the observed FIFO
@@ -1021,6 +1054,8 @@ def run_b(e, seed):
         t(True, CTRL, TX_EN | RX_EN | fmt | 1 << THR_SHIFT)
         t(True, TXDATA, 0xA5 ^ fmt)
         d.send(0x3C ^ fmt)
+        e.wait_ticks(20)
+        t(False, STATUS)                                 # mid-frame: TX FIFO empty, TX_IDLE 0 (D-071)
         e.wait_idle()
         t(False, RXDATA)
     t(True, CTRL, TX_EN | RX_EN | PAR_EN | 1 << THR_SHIFT)
@@ -1105,16 +1140,16 @@ def run_b(e, seed):
         elif r < 0.78:
             t(False, rnd.choice((STATUS, INT_STATUS, BAUDDIV, CTRL, INT_EN)))
         elif r < 0.84:
-            t(True, INT_STATUS, rnd.randrange(32))
+            t(True, INT_STATUS, rnd.getrandbits(32))   # every bit: sticky [7:3], live [2:0], unnamed (D-071)
         elif r < 0.89:
-            t(True, INT_EN, rnd.randrange(256))
+            t(True, INT_EN, rnd.getrandbits(32))          # the eight enables and the bits no field names
         elif r < 0.93:
             t(True, BAUDDIV, rnd.choice((0, 1, 1, 2, 3)))
         elif not d.in_start():
             v = ctrl_word(rnd, en=rnd.choice((1, 3, 3, 3, 2)))
             if v & RX_EN and not e.s.regs[CTRL] & RX_EN and not (d.i >= len(d.bits)):
                 v &= ~RX_EN                              # RX_EN set only between frames on uart_rx
-            t(True, CTRL, v)
+            t(True, CTRL, v | (rnd.getrandbits(32) & ~CTRL_MASK & ~LOOPBACK if rnd.random() < 0.3 else 0))
     while not d.quiet() or d.i < len(d.bits):            # RX_EN set only between frames on uart_rx
         e.idle()
     t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)
