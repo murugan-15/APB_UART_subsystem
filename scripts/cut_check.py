@@ -36,6 +36,7 @@ KNOWN = {'sim', 'assertion', 'formal', 'board', 'review', 'script'}
 DEFINING = {'v0.1': {'sim', 'script'}, 'v0.5': {'sim', 'script', 'assertion'}, 'v1.0': set(KNOWN)}
 CUT_GATE = {'v0.1': 6, 'v0.5': 8, 'v1.0': 11}       # PLANS.md section 4: the gate whose exit allows the cut
 ROW = re.compile(r'^\| (REQ-[A-Z]+-\d{3}) \|')
+LOOSE = re.compile(r'^\|\s*(REQ-[A-Z]+-\d{3})\s*\|')
 
 
 def rd(path):
@@ -51,7 +52,7 @@ def report_ok(path, head):
     if not m or m.group(1) != head:
         return f'{path}: stamped {m.group(1) if m else "nothing"}, not {head}'
     base = os.path.basename(path)
-    want = {'lint.txt': r'^LINT PASS', 'mutants.txt': r'^MUTANTS PASS'}.get(base, r'verdict PASS')
+    want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b'}.get(base, r'verdict PASS$')
     if not re.search(want, t, re.M):
         return f'{path}: no passing verdict'
     return None
@@ -66,8 +67,13 @@ def check(cut, root, head, clean):
     for line in rd(p('docs', 'spec.md')).splitlines():
         m = ROW.match(line)
         if not m:
+            if LOOSE.match(line):
+                probs.append(f'docs/spec.md: malformed row "{line[:40]}"')
             continue
-        c = [x.strip() for x in line.strip().strip('|').split('|')]
+        c = [x.strip() for x in line.replace('\\|', '/').strip().strip('|').split('|')]
+        if len(c) < 5:
+            probs.append(f'{m.group(1)}: malformed row ({len(c)} cells)')
+            continue
         stage, meths = c[3], {x.strip() for x in c[4].split(',')}
         if stage not in CUTS:
             probs.append(f'{m.group(1)}: unknown version "{stage}"')
@@ -171,8 +177,14 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a gap for a row that does not exist', 'docs/cut_gaps.md', 'REQ-A-001', 'REQ-A-009', 'REQ-A-009 is not a row'),
     ('a gap for a method the row does not name', 'docs/cut_gaps.md', '| assertion |', '| board |', 'names method "board"'),
     ('a limitation naming no decision', 'docs/cut_gaps.md', '| 8 |', '| limitation D-777 |', 'names no decision'),
-    ('a defining method excused by a gap', 'build/reports/docs.txt', '# evidence: script REQ-A-002\n', '',
-     'REQ-A-002 script: no current evidence, and v0.1 requires script'),
+    ('a defining method excused by a gap', [('build/reports/docs.txt', '# evidence: script REQ-A-002\n', ''),
+                                            ('docs/cut_gaps.md', '| REQ-A-001 |',
+                                             '| REQ-A-002 | script | 8 | owner | later |\n| REQ-A-001 |')],
+     None, None, 'REQ-A-002 script: no current evidence, and v0.1 requires script (a gap cannot excuse it)'),
+    ('a malformed requirement row', 'docs/spec.md', '| REQ-A-002 | x | b | v0.1 | script | c |', '| REQ-A-002 | x |',
+     'REQ-A-002: malformed row'),
+    ('a verdict that only starts with PASS', 'build/reports/sim_t.txt', 'verdict PASS', 'verdict PASSED',
+     'sim_t.txt: no passing verdict'),
     ('a sim report of another commit', 'build/reports/sim_t.txt', 'commit: abc', 'commit: xyz', 'stamped xyz, not abc'),
     ('a sim report from a dirty tree', 'build/reports/sim_t.txt', 'commit: abc', 'commit: abc-dirty', 'stamped abc-dirty'),
     ('a sim report with no stamp', 'build/reports/sim_t.txt', '# commit: abc\n', '', 'stamped nothing'),
@@ -192,10 +204,12 @@ PLANTS = [  # name, file, old, new, the problem it must give
 
 def selftest():
     def build(tmp, plant=None):
+        edits = [] if not plant else plant[1] if isinstance(plant[1], list) else [plant[1:4]]
         for f, t in FIXTURE.items():
-            if plant and plant[1] == f:
-                assert plant[2] in t, plant[0]
-                t = t.replace(plant[2], plant[3])
+            for ef, old, new in edits:
+                if ef == f:
+                    assert old in t, plant[0]
+                    t = t.replace(old, new)
             os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
             open(os.path.join(tmp, f), 'w').write(t)
     ok = True
