@@ -1625,6 +1625,47 @@ Decided by:    me (2026-11-30, pace recovery proposals, all accepted; recorded 2
                verification plan, finding P-19)
 Supersedes:    none
 
+### D-095 — A named mutant must fail the check its row names (wording of conventions rule 21)
+Date:          2026-12-01
+Phase:         4
+Decision:      Each named mutant in `tb/mutants/` must fail the check its requirement row names in the verify record:
+               the regression, a formal job or an elaboration sweep. Conventions rule 21 says so.
+Alternatives:  Keep "the regression must fail on each" and move REQ-IF-012's and REQ-PAR-001's twins into the
+               regression.
+Reason:        REQ-IF-012's twin setup_ctrl is caught only by formal and REQ-PAR-001's twin depth_any by an elaboration
+               sweep (their agreed cells); a rule that names only the regression disagrees with them (second read of
+               the verification plan, P-14).
+Impact:        conventions rule 21; `docs/verification_plan.md` section 5.
+Decided by:    me (2026-12-01, VP-05, "I accept all")
+Supersedes:    none
+
+### D-096 — Code-coverage target: 100 % line and branch on rtl/
+Date:          2026-12-01
+Phase:         4
+Decision:      The lcov report of the regression must show 100 % line and 100 % branch coverage on `rtl/`; toggle
+               coverage is reported, not gated. A line or branch that no test reaches is closed by a test, or by an
+               exclusion with a written reason in `docs/verification_plan.md` section 4, read by a second reader.
+Alternatives:  A lower target (for example 95 %); toggle coverage gated as well; no code-coverage target.
+Reason:        The block is small and fully decoded, so every line and branch is reachable or has a reason it is not;
+               a target below 100 % lets an unreached corner pass without a written reason. Toggle coverage depends
+               on data values the tests choose and adds no gate that the functional bins do not already give.
+Impact:        the regression report at Gate 7; `docs/verification_plan.md` sections 4 and 5.
+Decided by:    me (2026-12-01, VP-06, "I accept all")
+Supersedes:    none
+
+### D-097 — Every mutation that survives mcy is explained or killed
+Date:          2026-12-01
+Phase:         4
+Decision:      Every random mutation that mcy reports as not detected is either shown equivalent (no input sequence
+               can tell it from the design: a written reason, read by a second reader) or killed by a new check before
+               the release that reports the score.
+Alternatives:  Report the two scores of conventions rule 21 only; a minimum score without explanations.
+Reason:        A survivor is either a missing check or an equivalent mutant; only an explanation tells the two apart,
+               and a score alone hides which.
+Impact:        the mutation report at Gate 7; `docs/verification_plan.md` section 5.
+Decided by:    me (2026-12-01, VP-07, "I accept all")
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
@@ -1662,3 +1703,4 @@ changes (see the note at the top).
 | D-089 | Reason | cover "BAUDDIV load during a break" | cover "BAUDDIV load during a break" (counted only in a break, after the second read K-02), with plants break_two and wait_hi | 2026-12-01 second read of set 4, K-02, K-03 |
 | D-088 | Decision | then returns to IDLE | then returns to IDLE at the stop bit's 16th tick; the next pop needs a later tick (D-082), so back-to-back frames are one tick apart (the last stop bit 17 ticks on the line). That IDLE tick is where a BAUDDIV load or a LOOPBACK change applies while software keeps the TX FIFO fed (D-060); a STOP-to-START path would close it. IDLE and the bit states name the transmitter's serial output, which is uart_tx except in loopback (D-052) | 2026-12-01 second read of set 4, K-09 |
 | D-093 | Reason | a synchronizer or previous sample at 1 cannot show a false start at release | the uart_rx synchronizer and the previous sample at 1 cannot show a false start at release, and every other synchronizer at its signal's reset value shows no event, request or non-empty FIFO | 2026-12-01 re-read of the set 4 fix, L-02 |
+| D-077 | Impact | A Gate 8 or Gate 10 script and its must-fail fixture | the script and its must-fail fixture are built and shown failing in the v1.0 pass of Gate 5 (D-054, the REQ-NF-002 cell) and relied on from then to Gate 10 | 2026-12-01 second read of the verification plan, P-21 (VP-02) |
