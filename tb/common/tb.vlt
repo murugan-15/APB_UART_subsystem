@@ -8,7 +8,5 @@
 lint_off -rule BLKSEQ -file "tb/*"
 // Rule 19: PROCASSINIT is waived for testbench files (clk and stimulus start from declaration values).
 lint_off -rule PROCASSINIT -file "tb/*"
-// A random word from tb_rand() is used in parts; the bits a test does not need stay unread.
-lint_off -rule UNUSEDSIGNAL -file "tb/*"
 // A testbench reference reads the reset it drives at the clock edge, while the DUT uses it asynchronously.
 lint_off -rule SYNCASYNCNET -file "tb/*"

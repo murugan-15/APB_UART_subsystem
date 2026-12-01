@@ -60,14 +60,15 @@ SEED     ?= 1
 SIM      ?= verilator
 DEFS     ?=
 M        ?=
-COMMIT    = $$(git rev-parse --short HEAD)$$(git diff --quiet HEAD -- rtl tb Makefile .svlint.toml 2>/dev/null || echo -dirty)
+# Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
+COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
+# Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
+LINT_WAIVERS_MAX := 0
 SIM_TAG   = $(TEST)$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
 SIM_DIR   = build/sim/$(SIM_TAG)
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
 VL_TB     = --binary --timing --no-sched-zero-delay --assert --trace-fst -Wall -Itb/common tb/common/tb.vlt
-# A mutant build (DEFS=MUT_*) bypasses a flop, which is then unread: that one warning is waived for mutant builds only.
-VL_MUT    = $(if $(filter MUT_%,$(DEFS)),-Wno-UNUSEDSIGNAL)
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
@@ -87,16 +88,24 @@ lint:
 	  out=$$(python3 scripts/slang_check.py $(RTL_SRCS) 2>&1); s=$$?; echo "$$out" | grep -E 'error|warning'; \
 	  if [ $$s -eq 0 ] && ! echo "$$out" | grep -q 'warning:'; then echo "slang: 0 errors, 0 warnings"; else echo "slang: FAIL"; rc=1; fi; \
 	  if svlint -c .svlint.toml $(RTL_SRCS); then echo "svlint (.svlint.toml): 0 failures"; else echo "svlint: FAIL"; rc=1; fi; \
-	  echo "waivers in rtl/: $$(cat $(RTL_SRCS) | grep -c -E 'lint_off|slang |svlint off' || true)"; \
+	  w=$$(cat $(RTL_SRCS) | grep -c -E 'lint_off|pragma diagnostic|svlint off' || true); \
+	  echo "waivers in rtl/: $$w (at most $(LINT_WAIVERS_MAX))"; [ $$w -le $(LINT_WAIVERS_MAX) ] || rc=1; \
+	  echo "waivers in tb/ (testbench only, each with its reason): $$(cat tb/common/tb.vlt tb/tests/*.sv | grep -c 'lint_off' || true)"; \
 	  t=tb/mutants/lint_twin.sv; n=0; \
-	  verilator --lint-only -Wall $$t > /dev/null 2>&1 || n=$$((n+1)); \
-	  python3 scripts/slang_check.py $$t > /dev/null 2>&1 || n=$$((n+1)); \
-	  svlint -c .svlint.toml $$t > /dev/null 2>&1 || n=$$((n+1)); \
-	  echo "self-test: $$n of 3 readers reject the planted file $$t"; [ $$n -eq 3 ] || rc=1; \
+	  o=$$(verilator --lint-only -Wall $$t 2>&1); grep -q 'Warning-WIDTHTRUNC' <<< "$$o" && n=$$((n+1)); \
+	  o=$$(python3 scripts/slang_check.py $$t 2>&1); grep -q 'mixed-var-assigns' <<< "$$o" && n=$$((n+1)); \
+	  o=$$(svlint -c .svlint.toml $$t 2>&1); grep -q 'blocking_assignment_in_always_ff' <<< "$$o" && n=$$((n+1)); \
+	  echo "self-test: $$n of 3 readers reject the planted file $$t for its planted fault"; [ $$n -eq 3 ] || rc=1; \
 	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
 
-# One directed test, one seed, an FST waveform in build/sim/<test>/wave.fst; report build/reports/sim_<test>.txt.
+# One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst; report build/reports/sim_<tag>.txt,
+# <tag> = <test>[_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
+ifeq ($(SIM),both)
+sim:
+	@$(MAKE) --no-print-directory sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) SIM=verilator && \
+	 $(MAKE) --no-print-directory sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) SIM=icarus
+else
 sim:
 	@test -n "$(TEST)" || { echo "usage: make sim TEST=<name> SEED=<n> [SIM=icarus] [DEFS=<define>]"; exit 2; }
 	@test -f tb/tests/tb_$(TEST).sv || { echo "no test tb/tests/tb_$(TEST).sv"; exit 2; }
@@ -108,29 +117,33 @@ ifeq ($(SIM),icarus)
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; } > $(SIM_RPT); \
 	  vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst -fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 else
-	@verilator $(VL_TB) $(VL_MUT) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) tb/tests/tb_$(TEST).sv \
+	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) tb/tests/tb_$(TEST).sv \
 	  $(RTL_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; } > $(SIM_RPT); \
 	  $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 endif
+endif
 
-# Rule 21 and D-095: each named mutant of tb/mutants/mutants.txt (name, define, test, row) must fail its test.
+# Rule 21 and D-095: each named mutant of tb/mutants/mutants.txt (name, define, test, row, expect) must give its
+# expected outcome: "caught" = it built, ran, and a behaviour check failed (a FAIL line other than "scenario not
+# reached"); "not-run" = its build must fail (the target's own twin, BUG-003).
 mutants:
 	@mkdir -p build/reports
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
-	  printf '%-16s %-20s %-14s %-12s %s\n' mutant define test row result; \
-	  while read -r name def test row; do \
+	  printf '%-16s %-20s %-14s %-12s %-8s %s\n' mutant define test row expect result; \
+	  while read -r name def test row expect; do \
 	    case "$$name" in ''|'#'*) continue;; esac; \
 	    if [ -n "$(M)" ] && [ "$$name" != "$(M)" ]; then continue; fi; \
 	    rpt=build/reports/sim_$${test}_$$def.txt; rm -f $$rpt; \
-	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) DEFS=$$def > /dev/null 2>&1; then r=MISSED; rc=1; \
-	    elif grep -q 'verdict FAIL' $$rpt 2>/dev/null && grep -q '^FAIL' $$rpt; then r=caught; \
-	    else r="NOT-RUN(build)"; rc=1; fi; \
-	    printf '%-16s %-20s %-14s %-12s %s\n' $$name $$def $$test $$row $$r; \
+	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) DEFS=$$def > /dev/null 2>&1; then r=MISSED; \
+	    elif grep -q 'verdict FAIL' $$rpt 2>/dev/null && [ $$(grep '^FAIL' $$rpt | grep -c -v -E 'scenario not reached|checks failed') -gt 0 ]; \
+	    then r=caught; elif grep -q 'verdict FAIL' $$rpt 2>/dev/null; then r=cover-only; else r=not-run; fi; \
+	    [ "$$r" = "$$expect" ] || rc=1; \
+	    printf '%-16s %-20s %-14s %-12s %-8s %s\n' $$name $$def $$test $$row $$expect $$r; \
 	  done < tb/mutants/mutants.txt; \
-	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every mutant caught)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
+	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/mutants.txt
 
 clean:
