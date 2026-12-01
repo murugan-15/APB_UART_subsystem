@@ -11,7 +11,7 @@ Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs
           R3  a generated file names an absolute path (PeakRDL prints its input path, so the files must not depend
               on where the repository is checked out);
           R4  docs/spec.md's REQ-RST-001 does not print the reset read values the map gives (BAUDDIV, STATUS,
-              INT_STATUS: every field's reset value, live bits included).
+              INT_STATUS: every field's reset value, live bits included; CTRL's fields and INT_EN).
 The self-test plants one error of each kind (one changed character in a generated file; one model constant off
 by one bit; one model reset value; the checkout path, and an absolute .rdl path of another checkout, in a generated file; a REQ-RST-001 reset value that differs from the map) and must see each refused before the real
 check runs. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
@@ -128,7 +128,8 @@ def spec_resets(regs, row):
     rr = reset_reads(regs)
     want = [f"BAUDDIV at {rr['BAUDDIV']}", f"STATUS read returns 0x{rr['STATUS']:02X}",
             f"INT_STATUS read 0x{rr['INT_STATUS']:02X}", f"BAUDDIV {rr['BAUDDIV']}", f"STATUS 0x{rr['STATUS']:02X}",
-            f"INT_STATUS 0x{rr['INT_STATUS']:02X}"]
+            f"INT_STATUS 0x{rr['INT_STATUS']:02X}", f"RX_THR {regs['CTRL'][1]['RX_THR'][1]}", f"INT_EN at {rr['INT_EN']}"]
+    want += [f"{f} {v}" for f, (_, v) in regs['CTRL'][1].items()]   # every CTRL field with its reset value
     return [f'R4 docs/spec.md REQ-RST-001 does not print "{w}" (the map\'s reset value)' for w in want if w not in row]
 
 
