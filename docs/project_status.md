@@ -227,8 +227,8 @@ See `docs/decisions.md` (D-001 to D-071).
 
 Gate 3 (DESIGN). The register map is decided and built (2026-11-30): D-071 (decision set M-1, closes OI-06 and OI-08),
 `rdl/uart_regs.rdl`, generated `rdl/gen/uart_regs.h` and `docs/register_map.md` (`make rdl`); `scripts/rdl_gen.py --check`
-in `make check-docs` refuses a stale generated file or a cycle-model constant that differs from the map (self-test 4 of
-4: a stale file, a drifted model mask or reset value, an absolute path in a generated file); the model follows the map (68 of 68 plants caught). Waiting on the owner: the second read of this change; the new
+in `make check-docs` refuses a stale generated file or a cycle-model constant that differs from the map (self-test 5 of
+5: a stale file, a drifted model mask or reset value, an absolute path in a generated file); the model follows the map (68 of 68 plants caught). Waiting on the owner: the second read of this change; the new
 rows D-071 needs (the STATUS read value: the FIFO flags and TX_IDLE; the INT_STATUS live bits; REQ-RST-001 widened to
 BAUDDIV 54, the INT_STATUS sticky bits 0 (INT_STATUS reads 0x01: the live TX-empty bit) and STATUS; RXDATA[31:10] and unnamed bits read 0), as one verify batch. Then one decision
 set: FIFO storage (OI-14's budget), the receiver and RX re-arm (against REQ-TIM-004), v1.0 clocking (OI-11, OI-16).
