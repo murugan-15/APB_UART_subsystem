@@ -1373,6 +1373,148 @@ Impact:        docs/spec.md REQ-FUNC-016, REQ-FUNC-020, a new row for the re-arm
 Decided by:    me (2026-12-01, "Majority with re-arm in STOP", after "Sample point is voting majority of ticks 7,8 and 9")
 Supersedes:    D-073 in part (the sample point and the stop decision tick)
 
+### D-079 — The decoded address window: parameter ADDR_W, default 12 (decision set 3, S3-1; closes OI-03)
+Date:          2026-12-01
+Phase:         3
+Decision:      PADDR is ADDR_W bits wide and every bit is decoded (D-027). ADDR_W is a parameter, legal 5 to 32,
+               default 12 (a 4 KB window); an elaboration check refuses a value outside that range.
+Alternatives:  A fixed 32-byte window (5 bits); a parameter with default 5.
+Reason:        With the whole PADDR decoded, no access in the slot aliases a register (D-027's reason). 4 KB is the
+               footprint PL011 states for its map [R3 §3.3.15]; PADDR can be up to 32 bits wide [R4 §2.1]; 5 bits is
+               the smallest width that holds the map (0x00 to 0x18, D-071). Cost: a 12-bit compare instead of 5.
+Impact:        docs/spec.md OI-03 closed, REQ-ERR-004 (window width); the window sweep (4096 offsets at the default;
+               scripts/apb_slave_model.py WINDOW already 0x1000); the port list (D-085).
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-080 — Clock and reset ports: pclk, presetn, and clk_uart at v1.0 (decision set 3, S3-2; closes OI-07)
+Date:          2026-12-01
+Phase:         3
+Decision:      The APB clock and reset ports keep R4's names in lower case: `pclk` and `presetn`. The v1.0 UART clock is
+               `clk_uart`. `presetn` is the block's only reset pin: asynchronous assertion, deassertion synchronized by
+               a 2-flop reset synchronizer per clock domain inside the block (at v1.0 one into pclk and one into
+               clk_uart).
+Alternatives:  `clk` and `rst_n` as conventions §3 and D-001 name them; a separate UART reset pin at v1.0.
+Reason:        R4 names the clock PCLK and the reset PRESETn, active low, normally connected to the system bus reset
+               [R4 §2.1], so an integrator wires by those names, and the other APB ports already use R4's names
+               (conventions §3). One reset pin needs no reset-ordering rule between domains.
+Impact:        conventions §3 and §4 (presetn is D-001's rst_n, the one active-low name without `_n`); docs/spec.md
+               OI-07 closed, the rows that name the rst_n pin; the port list (D-085).
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none (amends the naming of D-001, not its rule)
+
+### D-081 — The BAUDDIV load cycle and BAUD_PEND's fall (decision set 3, S3-3 a and b; part of OI-12)
+Date:          2026-12-01
+Phase:         3
+Decision:      A legal BAUDDIV write sets a pending register at the end of the cycle in which it completes. The load cycle
+               is the first later cycle in which the pending register is 1 and both state machines are in IDLE as the
+               cycle starts (D-060); at its end the divisor in use takes the held value and the pending register
+               clears. A write that completes in a load cycle is held for the next load (the last write wins).
+               STATUS.BAUD_PEND is the pending register: a STATUS read that completes in the load cycle reads 1, and
+               reads from the next cycle read 0.
+Alternatives:  Load in the write's own completing cycle when both are idle; BAUD_PEND as pending and not load (reads 0
+               in the load cycle), a path from both state machines into PRDATA.
+Reason:        Every term is a register as the cycle starts, so no path runs from the APB decode or the state machines
+               into the divisor or PRDATA; it is the Gate 2 model's convention (scripts/apb_slave_model.py), so no model
+               change.
+Impact:        docs/spec.md OI-12 (the load and BAUD_PEND cycles settled), REQ-FUNC-004, REQ-FUNC-006.
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-082 — The transmitter starts a frame only in a tick cycle (decision set 3, S3-3 c; closes OI-12)
+Date:          2026-12-01
+Phase:         3
+Decision:      The transmitter pops the TX FIFO only in a cycle in which the baud generator ticks, so the start bit, like
+               every later bit, lasts 16 ticks, 16N cycles.
+Alternatives:  Pop in any cycle (the Gate 2 model): the start bit lasts 15N + 1 to 16N cycles.
+Reason:        scripts/tx_start_align.py: popping in any cycle makes the start bit up to 0.0624 bit short at the
+               promised rates and moves every later edge early by that much, costing an ideal far end 0.597 points
+               (8N1) or 0.545 points (8E1) of its slow-side margin. Aligning costs one AND term on the pop and a wait
+               of at most N - 1 cycles before a frame starts.
+Impact:        docs/spec.md OI-12 closed, REQ-FUNC-015 (the start bit 16 ticks from a tick-cycle pop); the frame
+               trackers of REQ-FUNC-008, 009, 012, 013; scripts/apb_slave_model.py (the pop waits for a tick; plant
+               pop_any_phase).
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-083 — A LOOPBACK change applies with both state machines in IDLE; the loopback mux follows the synchronizer (decision set 3, S3-4; closes OI-10)
+Date:          2026-12-01
+Phase:         3
+Decision:      At v1.0 a CTRL write that changes LOOPBACK is held; the loopback in use takes the written value in the
+               first later cycle in which both state machines are in IDLE as the cycle starts (D-060's condition, as a
+               BAUDDIV load, D-081). A CTRL read returns the written value. No STATUS bit is added. The loopback mux
+               selects between the transmitter's serial output and the output of the uart_rx 2-flop synchronizer, so the
+               synchronizer's input is a pin-to-flop path. Leaving loopback while the far end is in a frame is a
+               receiver enabled during a far-end frame (REQ-FUNC-010's case).
+Alternatives:  The change applies at once, a change in flight stated as unsupported (a frame on uart_tx is cut: the far
+               end can take a wrong byte with no error bit); a per-direction switch at frame boundaries (the receiver
+               can see a TX frame from its middle).
+Reason:        No frame is ever cut on either path, with one flop and D-060's term that the BAUDDIV load already builds;
+               the mux after the synchronizer keeps the structural CDC script of D-077 free of a combinational exception.
+Impact:        docs/spec.md OI-10 closed, REQ-FUNC-014; scripts/apb_slave_model.py (the held loopback and the mux after
+               the synchronizer; plants loop_now and loop_pre_sync); the board sequencer (D-086).
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-084 — The v1.0 crossing structures (decision set 3, S3-5; part of OI-11)
+Date:          2026-12-01
+Phase:         3
+Decision:      Every synchronizer is 2 flops. CTRL and BAUDDIV each cross from pclk to clk_uart by their own 4-phase
+               request and acknowledge handshake that holds the value until acknowledged; a write while one is in
+               flight is held and sent next (the last wins). The framing and parity errors, RX_OVR and TX_DONE each cross
+               to pclk by a toggle synchronizer. The TX and RX FIFOs are the Gray-pointer asynchronous FIFO of R20.
+Alternatives:  3-flop synchronizers; one handshake carrying CTRL and BAUDDIV together; pulse synchronizers with a
+               minimum spacing rule.
+Reason:        The structures D-076 named, made concrete so each crossing's latency bound can be measured; 2 flops as
+               D-001's reset synchronizer; one handshake per register keeps a CTRL write from waiting on a BAUDDIV load.
+Impact:        the v1.0 RTL and the CDC script (D-077); the v1.0 rows (D-087).
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-085 — Port list, parameters and modules (decision set 3, S3-6)
+Date:          2026-12-01
+Phase:         3
+Decision:      Ports: pclk, presetn, psel, penable, pwrite, paddr[ADDR_W-1:0], pwdata[31:0] in; prdata[31:0], pready,
+               pslverr out; uart_rx in (asynchronous, 2-flop synchronizer); uart_tx out (registered); irq out; at v1.0
+               clk_uart in. Parameters: DEPTH (D-040), ADDR_W (D-079). Modules, one per file: apb_uart (top), uart_regs,
+               uart_fifo (v1.0 adds uart_async_fifo), uart_baud, uart_transmitter, uart_receiver, uart_sync2,
+               uart_rst_sync. The block diagram is the one in the decision set (private set3_proposal.md), to be drawn
+               in docs/architecture.md.
+Alternatives:  Engines named uart_tx and uart_rx (the same names as two ports).
+Reason:        The APB3 signal set of A-01 with the names of D-080; no module shares a port's name.
+Impact:        docs/architecture.md (new); the RTL file list at Gate 5.
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-086 — The board test sequencer (decision set 3, S3-7; designs D-008)
+Date:          2026-12-01
+Phase:         3
+Decision:      An FSM in rtl/board/ is the APB requester on the Basys 3: after reset it writes BAUDDIV 54 and CTRL with
+               TX_EN and RX_EN; at v1.0 it runs a loopback self-test (LOOPBACK set, one byte sent, STATUS polled until
+               the RX FIFO is not empty, RXDATA compared; LD0 on pass, LD1 on fail; LOOPBACK cleared); it sends a fixed
+               ASCII message from a ROM in rtl/board/, polling STATUS so a TXDATA write never finds the TX FIFO full;
+               then it echoes RXDATA to TXDATA forever, polling STATUS. The centre button is the reset (presetn its
+               inverse). The same top runs as the simulation integration test.
+Alternatives:  Interrupt-driven (needs irq logic in the sequencer); no self-test.
+Reason:        Polling needs no interrupt logic (irq is checked in simulation, REQ-FUNC-007); writing BAUDDIV exercises
+               its path and BAUD_PEND on the board; the loopback self-test needs no wiring (D-052).
+Impact:        rtl/board/ at Gate 10; the integration test; the LED pins to confirm before Gate 10.
+Decided by:    me (2026-12-01, "I accept all", decision set 3)
+Supersedes:    none
+
+### D-087 — The v1.0 row texts are written at the start of the v1.0 pass (amends D-076's timing; OI-11)
+Date:          2026-12-01
+Phase:         3
+Decision:      The v1.0 rule of each row OI-11 names is written, as verify batches, at the start of the v1.0 pass (D-054),
+               with each crossing's latency bound measured on the v1.0 RTL in simulation at unrelated clock periods, not
+               at Gate 3 exit. Gate 3 fixes the principle (D-076) and the structures (D-084). OI-11 moves to that pass.
+Alternatives:  The row texts at Gate 3 exit (D-076), with the bounds from a separate CDC cycle model.
+Reason:        The sprint and the usage budget: a separate model of the crossings would be built only to be replaced by
+               the RTL measurement; v0.1 RTL starts sooner.
+Impact:        docs/spec.md OI-11 (gate: the v1.0 pass); the sprint plan.
+Decided by:    me (2026-12-01, "I accept all", proposal 1 of the usage review)
+Supersedes:    D-076 in part (when the row texts are written)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

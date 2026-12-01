@@ -218,7 +218,7 @@ def main():
     for cand in CANDIDATES:
         for fname, par, st2 in FORMATS:
             worst_f = worst_s = 1.0
-            for D, (r, nf, ns) in need.items():
+            for D, (_r, nf, ns) in need.items():
                 f, s = limit(D, cand, par, st2, +1), limit(D, cand, par, st2, -1)
                 lim[cand, fname, D] = (f, s)
                 if f < 0 or s < 0:
@@ -244,7 +244,7 @@ def main():
             continue
         for fname, par, st2 in FORMATS[:2]:
             worst = 1.0
-            for D, (r, nf, ns) in need.items():
+            for D, (_r, nf, _ns) in need.items():
                 worst = min(worst, closed_fast(D, cand, par, 'restart') - nf)
             for D in (54, 109):
                 f0, s0 = lim[cand, fname, D]

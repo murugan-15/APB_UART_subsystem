@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
-"""Start-bit alignment of the transmitter (spec open item OI-12, Gate 3 decision set 3).
+"""Start-bit alignment of the transmitter (D-082; spec OI-12, closed).
 
 Cycle model: the baud generator ticks once every D cycles (REQ-TIM-003). The transmitter pops in cycle t; uart_tx
 is low from cycle t + 1 and each bit ends on its 16th tick after the pop cycle (REQ-FUNC-015; a tick in the pop cycle
