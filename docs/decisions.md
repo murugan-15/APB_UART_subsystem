@@ -1688,6 +1688,59 @@ Impact:        `docs/spec.md` UB-09; REQ-RST-001's coverage; the checkers' `ASSU
 Decided by:    me (2026-12-01, VP-01 option A, "I accept all (VP-01a's A option)")
 Supersedes:    none
 
+### D-099 — Named mutants live as patch files in tb/mutants/, never in rtl/ (amends conventions rule 21)
+Date:          2026-12-01
+Phase:         5
+Decision:      Each named mutant of an RTL file is a unified diff `tb/mutants/<name>.patch`. `make sim MUT=<name>` copies
+               rtl/ to build/mut/<name>/, applies the patch there and builds the test from that copy; rtl/ holds no
+               mutant code. A patch that no longer applies makes its row not-run, which fails `make mutants` (planted
+               row stale_patch). Testbench twins (a planted race, a planted build failure) stay as testbench defines.
+Alternatives:  Mutants planted in rtl/ under `ifdef MUT_*` (rule 21's wording until now, used in M1.1's first commits).
+Reason:        The shipped RTL carries no dead test code for an integrator to read, lint or synthesize past; a patch
+               whose context drifts from the RTL is refused instead of silently mutating nothing.
+Impact:        conventions rule 21 and section 7; tb/mutants/mutants.txt (plant column); the Makefile sim and mutants
+               targets; M1.1's six RTL mutants converted.
+Decided by:    me (2026-12-01, "move them")
+Supersedes:    none (amends the wording of conventions rule 21, D-095 stands)
+
+### D-100 — uart_baud compares the incremented count with the divisor (one incrementer, no decrementer)
+Date:          2026-12-01
+Phase:         5
+Decision:      tick = (cnt_q + 1 >= div), with cnt_q + 1 also the next count when there is no tick; the decrementer
+               div - 1 of the first M1.1 commit is removed.
+Alternatives:  tick = (cnt_q >= div - 1) (the first M1.1 RTL: same behaviour for every legal div, one more 16-bit
+               arithmetic block).
+Reason:        One adder serves both the next count and the compare, so the decrementer goes; every legal div (1 to
+               65535) gives the same ticks, shown by the unchanged directed test and its mutants; div = 0 (never in
+               use, REQ-ERR-014) would tick every cycle instead of every 65536 cycles.
+Impact:        rtl/uart_baud.sv; the tick_off patch (cnt_q + 1 > div); the M1.1 explanation (private); the resource
+               effect is measured by the Gate 6 Tier 1 report, not claimed here.
+Decided by:    me (2026-12-01, item 3 of the M1.1 questions, "yes")
+Supersedes:    none
+
+### D-101 — A release cut is decided by a script over the rows of that cut, and reruns every earlier check
+Date:          2026-12-01
+Phase:         5
+Decision:      `make cut CUT=<vX.Y>` reruns at the commit to be tagged lint, every directed test on both simulators and
+               every named mutant, then `scripts/cut_check.py --cut <vX.Y>` passes only if: the tree is clean; every
+               report is stamped with that commit and passes; each row of docs/spec.md at or below the cut has, for each
+               method the cut requires (v0.1 sim; v0.5 adds assertion; v1.0 adds formal, board and review) and the row
+               names, either current evidence (a tagged test or checker with a passing report) or a row of
+               docs/cut_gaps.md naming a later gate and its owner; CHANGELOG.md has the cut's section. The passing
+               reports are copied to release/<vX.Y>/ and committed after the tag, so the evidence a claim cites is
+               readable in the repository, not only in the untracked build/.
+Alternatives:  The cut decided at the gate exit by reading (D-003 and PLANS.md section 3 as they stood); evidence left
+               in build/ only.
+Reason:        D-003 asks that each cut make only the claims its evidence supports, and nothing checked it: the plan's
+               status column reads "not run" for every row, build/ is not in the repository, and D-054's second pass
+               "re-verifies only what changed" while a v1.0 change to the registers can break a v0.1 row. A script
+               over the same sources keeps the claims, the evidence and the limitations in step at every cut.
+Impact:        scripts/cut_check.py (self-test of 8 planted errors, run by make check-docs), the Makefile cut target,
+               docs/cut_gaps.md, CHANGELOG.md, release/; conventions section 7; PLANS.md section 3 (private);
+               D-054 (every cut reruns every earlier check).
+Decided by:    me (2026-12-01, "If those are not meeting the standard then make it happen")
+Supersedes:    D-054 in part (what the second pass re-verifies)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

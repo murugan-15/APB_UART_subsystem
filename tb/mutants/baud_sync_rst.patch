@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant baud_sync_rst (tb/mutants/mutants.txt): applied by make sim MUT=baud_sync_rst to a copy of rtl/ in build/mut/.
+--- a/rtl/uart_baud.sv
++++ b/rtl/uart_baud.sv
+@@ -38,7 +38,7 @@
+     if (tick) cnt_d = '0;
+   end
+ 
+-  always_ff @(posedge clk or negedge rst_n) begin
++  always_ff @(posedge clk) begin   // mutant baud_sync_rst: the counter's reset waits for an edge
+     if (!rst_n) cnt_q <= '0;
+     else        cnt_q <= cnt_d;
+   end

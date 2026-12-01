@@ -18,11 +18,7 @@ module uart_rst_sync (
   logic meta_q;   // first flop: samples the constant 1 once arst_n is high; may go metastable
   logic sync_q;   // second flop: the released value, a full cycle after meta_q
 
-`ifdef MUT_RST_SYNC_ASSERT
-  always_ff @(posedge clk) begin   // mutant rst_sync_assert: assertion waits for a clock edge
-`else
   always_ff @(posedge clk or negedge arst_n) begin
-`endif
     if (!arst_n) begin
       meta_q <= 1'b0;
       sync_q <= 1'b0;
@@ -32,13 +28,7 @@ module uart_rst_sync (
     end
   end
 
-`ifdef MUT_RST_1FLOP
-  assign rst_n = meta_q;           // mutant rst_1flop: release one edge early (reset_release.py --plant)
-  logic mut_unused;                // the bypassed flop, read here so lint stays clean (*unused*)
-  assign mut_unused = sync_q;
-`else
   assign rst_n = sync_q;
-`endif
 
 endmodule
 

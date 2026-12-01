@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tick_off (tb/mutants/mutants.txt): applied by make sim MUT=tick_off to a copy of rtl/ in build/mut/.
+--- a/rtl/uart_baud.sv
++++ b/rtl/uart_baud.sv
+@@ -31,7 +31,7 @@
+   assign cnt_inc = cnt_q + CNT_W'(1);
+ 
+   // >=, not ==: after a load to a smaller div the count may already be past it; the tick comes at once (D-074).
+-  assign tick = (cnt_inc >= div);
++  assign tick = (cnt_inc > div);   // mutant tick_off: a tick every div + 1 cycles
+ 
+   always_comb begin
+     cnt_d = cnt_inc;

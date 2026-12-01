@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Planted twin of D-099: its context no longer matches rtl/uart_baud.sv, so it must not apply (make mutants expects not-run).
+--- a/rtl/uart_baud.sv
++++ b/rtl/uart_baud.sv
+@@ -31,7 +31,7 @@
+   assign cnt_inc = cnt_q + CNT_W'(1);
+ 
+   // >=, not ==: after a load to a smaller div the count may already be past it; the tick comes at once (D-074).
+-  assign tick = (cnt_q >= last);
++  assign tick = (cnt_inc > div);   // mutant tick_off: a tick every div + 1 cycles
+ 
+   always_comb begin
+     cnt_d = cnt_inc;
