@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+#
+# Named mutants (conventions rule 21, D-095): each is planted in rtl/ under its define and must make the named test
+# fail. Row: the requirement row whose verify cell names the mutant, or "rule-18" for a mutant that shows a directed
+# test's own check failing once (conventions rule 18) and is not in the verify record.
+# name          define               test           row
+sync_1flop      MUT_SYNC_1FLOP       uart_sync2     rule-18
+rst_1flop       MUT_RST_1FLOP        uart_rst_sync  rule-18
+rst_sync_assert MUT_RST_SYNC_ASSERT  uart_rst_sync  rule-18
+tick_off        MUT_TICK_OFF         uart_baud      REQ-TIM-003
+load_restart    MUT_LOAD_RESTART     uart_baud      REQ-TIM-003
