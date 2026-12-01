@@ -208,8 +208,9 @@ Other tools (D-013):
     printed in the lint report and may only go down, unless an increase is
     approved and recorded. (BUG-002: a blanket waiver hid a real error)
 21. **The regression reports two mutation scores:** the named mutants in
-    `tb/mutants/` (known bugs, planted under a define; the regression must
-    fail on each) and mcy's random mutations. (p19)
+    `tb/mutants/` (known bugs, planted under a define; each must fail the
+    check its requirement row names: the regression, a formal job or an
+    elaboration sweep, D-095) and mcy's random mutations. (p19)
 22. **Every report is stamped** with the command, the tool versions and the
     commit, and counts as evidence only on the pinned versions of §1.1.
     (p24: PROCASSINIT is reported only under `-Wall`. Ubuntu 24.04's
