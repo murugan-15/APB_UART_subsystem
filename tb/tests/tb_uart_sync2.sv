@@ -7,7 +7,7 @@
 // holds RST_VAL while rst_n is low and until a value sampled after the release has passed both
 // flops, and that q changes only at a rising edge or at an asynchronous reset. d changes at the
 // rising edge (NBA, rule 5) or 1 to 4 ns after it (never on an edge); rst_n asserts mid-cycle.
-// Must fail with +define+MUT_SYNC_1FLOP.
+// Must fail with MUT=sync_1flop.
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -117,6 +117,9 @@ module tb_uart_sync2;
         d3 <= r[11:9];
       end                                       // else: d holds
     end
+`ifdef TB_HANG_TWIN
+    wait (1'b0);                         // planted: never finishes; the watchdog must fail it (BUG-007)
+`endif
     tb_cover("q rose two edges after d", n_rise);
     tb_cover("q fell two edges after d", n_fall);
     tb_cover("q held at RST_VAL in or just after reset", n_hold);

@@ -3,176 +3,243 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 """cut_check.py: may this commit be cut as release CUT? (D-101; D-003: only the claims its evidence supports)
 
-Rows: every row of docs/spec.md whose version is at or below CUT (v0.1 < v0.5 < v1.0). Methods a cut requires of a
-row, cumulative, and only those the row's verify column names (METHODS below): v0.1 sim; v0.5 adds assertion; v1.0
-adds formal, board and review. For each (row, method) the check needs one of:
-  evidence  for sim: a test tb/tests/tb_<t>.sv with a tag line "// Rows: <ID>, ..." whose reports
-            build/reports/sim_<t>.txt and sim_<t>_icarus.txt both say "verdict PASS" and "# commit: <HEAD>" (not
-            -dirty). Evidence of the other methods is read here when its first source exists (assertion: the
-            checkers of Gate 5, tagged "// Rows:"; formal: the sby reports of Gate 8; board: the bring-up summary of
-            Gate 10; review: docs/design_review.md of Gate 11); until then only a gap satisfies them.
-  gap       a row of docs/cut_gaps.md: | ID | method | gate | owner | reason |, gate a number after the cut's gate,
-            so the cut states it instead of claiming it.
-Also: the working tree is clean, `make lint` and `make mutants` reports are current and pass, every test in tb/tests/
-has a current passing report on both simulators (each cut reruns every earlier check, D-101), and CHANGELOG.md has a
-"## <CUT>" section. A tag line names a row only when the test or checker meets the row's whole verify cell for that
-method; partial work is not tagged (unit tests of one block carry no tag).
+Rows: every row of docs/spec.md whose version is at or below CUT (v0.1 < v0.5 < v1.0); a version or a verify method
+outside the known sets is refused. Every method a row's verify column names must have, at every cut that includes
+the row, either
+  evidence  sim: a test tb/tests/tb_<t>.sv with a tag line "// Rows: <ID>, ..." whose two reports
+                 build/reports/sim_<t>.txt and sim_<t>_icarus.txt are current and pass;
+            any method: a current, passing report in build/reports/ with a line "# evidence: <method> <ID>, ...";
+            a tag names a row only when the test, checker or job meets the row's whole verify cell for that method
+            (partial work, such as a unit test of one block, carries no tag);
+  or a gap  a row of docs/cut_gaps.md: | ID | method | gate | owner | reason |, gate a number after the cut's gate
+            (v0.1: 6, v0.5: 8, v1.0: 11), or "limitation D-NNN" naming a decision that accepts it (D-003).
+A cut's defining methods take evidence only, never a gap: v0.1 sim and script; v0.5 adds assertion; v1.0 adds formal,
+board and review. A report is current when its "# commit:" line is HEAD without -dirty, and passes by its type:
+lint.txt "LINT PASS", mutants.txt "MUTANTS PASS", any other "verdict PASS". Also: a clean working tree, current
+passing lint and mutants reports, every test of tb/tests/ current and passing on both simulators (each cut reruns
+every earlier check), and a "## <CUT>" section in CHANGELOG.md that names every gapped row of the cut.
 
-Usage:  python3 scripts/cut_check.py --cut v0.1       the check (exit 1 with every missing item listed)
-        python3 scripts/cut_check.py --selftest       planted errors, each must be refused
+Usage:  python3 scripts/cut_check.py --cut v0.1                 the check (exit 1 with every missing item listed)
+        python3 scripts/cut_check.py --cut v0.1 --archive DIR   the check; on a pass copy the current reports to DIR
+        python3 scripts/cut_check.py --selftest                 planted errors on a fixture, each must give its own problem
 """
 import glob
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
 CUTS = ['v0.1', 'v0.5', 'v1.0']
-METHODS = {'v0.1': {'sim'}, 'v0.5': {'sim', 'assertion'}, 'v1.0': {'sim', 'assertion', 'formal', 'board', 'review'}}
+KNOWN = {'sim', 'assertion', 'formal', 'board', 'review', 'script'}
+DEFINING = {'v0.1': {'sim', 'script'}, 'v0.5': {'sim', 'script', 'assertion'}, 'v1.0': set(KNOWN)}
 CUT_GATE = {'v0.1': 6, 'v0.5': 8, 'v1.0': 11}       # PLANS.md section 4: the gate whose exit allows the cut
+ROW = re.compile(r'^\| (REQ-[A-Z]+-\d{3}) \|')
 
 
-def spec_rows(text):
-    rows = {}
-    for line in text.splitlines():
-        m = re.match(r'^\| (REQ-[A-Z]+-\d{3}) \|', line)
-        if m:
-            cells = [c.strip() for c in line.strip().strip('|').split('|')]
-            rows[m.group(1)] = (cells[3], {x.strip() for x in cells[4].split(',')})
-    return rows
-
-
-def tags(paths):
-    out = {}
-    for p in paths:
-        for line in open(p):
-            m = re.match(r'^\s*//\s*Rows:\s*(.*)$', line)
-            if m:
-                for rid in re.findall(r'REQ-[A-Z]+-\d{3}', m.group(1)):
-                    out.setdefault(rid, []).append(p)
-    return out
+def rd(path):
+    return open(path).read() if os.path.exists(path) else ''
 
 
 def report_ok(path, head):
-    if not os.path.exists(path):
+    """None if the report is current and passes by its type, else the problem."""
+    t = rd(path)
+    if not t:
         return f'{path}: missing'
-    t = open(path).read()
     m = re.search(r'^# commit: (\S+)', t, re.M)
     if not m or m.group(1) != head:
         return f'{path}: stamped {m.group(1) if m else "nothing"}, not {head}'
-    if not re.search(r'verdict PASS|^LINT PASS|^MUTANTS PASS', t, re.M):
+    base = os.path.basename(path)
+    want = {'lint.txt': r'^LINT PASS', 'mutants.txt': r'^MUTANTS PASS'}.get(base, r'verdict PASS')
+    if not re.search(want, t, re.M):
         return f'{path}: no passing verdict'
     return None
 
 
-def gaps(text):
-    out, bad = {}, []
-    for line in text.splitlines():
-        m = re.match(r'^\| (REQ-[A-Z]+-\d{3}) \|', line)
-        if m:
-            c = [x.strip() for x in line.strip().strip('|').split('|')]
-            if len(c) != 5 or not c[2].isdigit() or not c[3] or not c[4]:
-                bad.append(f'cut_gaps.md: {m.group(1)} must give method, gate (a number), owner and reason')
-                continue
-            out[(c[0], c[1])] = int(c[2])
-    return out, bad
-
-
-def check(cut, d):
-    """d: spec, tests (name -> path), checkers (paths), reports (path -> text or None), gaps, changelog, head, clean."""
+def check(cut, root, head, clean):
     probs = []
-    if not d['clean']:
+    p = (lambda *a: os.path.join(root, *a))
+    if not clean:
         probs.append('working tree not clean: a cut is made from a commit')
-    rank = CUTS.index(cut)
-    rows = {k: v for k, v in spec_rows(d['spec']).items() if v[0] in CUTS and CUTS.index(v[0]) <= rank}
-    if not rows:
+    rows = {}
+    for line in rd(p('docs', 'spec.md')).splitlines():
+        m = ROW.match(line)
+        if not m:
+            continue
+        c = [x.strip() for x in line.strip().strip('|').split('|')]
+        stage, meths = c[3], {x.strip() for x in c[4].split(',')}
+        if stage not in CUTS:
+            probs.append(f'{m.group(1)}: unknown version "{stage}"')
+            continue
+        for x in sorted(meths - KNOWN):
+            probs.append(f'{m.group(1)}: unknown method "{x}"')
+        rows[m.group(1)] = (stage, meths & KNOWN)
+    in_cut = {k: v for k, v in rows.items() if CUTS.index(v[0]) <= CUTS.index(cut)}
+    if not in_cut:
         probs.append('no rows found in docs/spec.md for this cut')
-    for name in ('lint', 'mutants'):
-        e = report_ok(f'build/reports/{name}.txt', d['head']) if d['reports'] is None else d['reports'].get(name)
+    for name in ('lint.txt', 'mutants.txt'):
+        e = report_ok(p('build', 'reports', name), head)
         if e:
             probs.append(e)
-    ok_tests = set()
-    for t, path in d['tests'].items():
-        es = [d['report'](f'build/reports/sim_{t}{s}.txt') for s in ('', '_icarus')]
+    evidence = set()
+    for t in sorted(glob.glob(p('tb', 'tests', 'tb_*.sv'))):
+        name = os.path.basename(t)[3:-3]
+        es = [report_ok(p('build', 'reports', f'sim_{name}{s}.txt'), head) for s in ('', '_icarus')]
         es = [e for e in es if e]
         probs += es
         if not es:
-            ok_tests.add(path)
-    sim_tags = tags(d['tests'].values()) if d['tags'] is None else d['tags']
-    gap, bad = gaps(d['gaps'])
-    probs += bad
-    covered = met = 0
-    for rid, (_, verify) in sorted(rows.items()):
-        for meth in sorted(METHODS[cut] & verify):
-            covered += 1
-            ev = meth == 'sim' and any(p in ok_tests for p in sim_tags.get(rid, []))
+            for line in open(t):
+                m = re.match(r'^\s*//\s*Rows:\s*(.*)$', line)
+                if m:
+                    evidence |= {(rid, 'sim') for rid in re.findall(r'REQ-[A-Z]+-\d{3}', m.group(1))}
+    for r in sorted(glob.glob(p('build', 'reports', '*.txt'))):
+        if report_ok(r, head):
+            continue
+        for m in re.finditer(r'^# evidence: (\w+) (.*)$', rd(r), re.M):
+            evidence |= {(rid, m.group(1)) for rid in re.findall(r'REQ-[A-Z]+-\d{3}', m.group(2))}
+    decisions = set(re.findall(r'^### (D-\d{3}) ', rd(p('docs', 'decisions.md')), re.M))
+    gap = {}
+    for line in rd(p('docs', 'cut_gaps.md')).splitlines():
+        m = ROW.match(line)
+        if not m:
+            continue
+        c = [x.strip() for x in line.strip().strip('|').split('|')]
+        rid = m.group(1)
+        if len(c) != 5 or not c[3] or not c[4]:
+            probs.append(f'cut_gaps.md: {rid} must give method, gate, owner and reason')
+        elif rid not in rows:
+            probs.append(f'cut_gaps.md: {rid} is not a row of docs/spec.md')
+        elif c[1] not in rows[rid][1]:
+            probs.append(f'cut_gaps.md: {rid} names method "{c[1]}", which its row does not')
+        elif not (c[2].isdigit() or re.fullmatch(r'limitation (D-\d{3})', c[2])):
+            probs.append(f'cut_gaps.md: {rid} {c[1]}: gate must be a number or "limitation D-NNN"')
+        else:
+            gap[(rid, c[1])] = c[2]
+    sec = re.search(rf'^## {re.escape(cut)}\b(.*?)(?=^## |\Z)', rd(p('CHANGELOG.md')), re.M | re.S)
+    if not sec:
+        probs.append(f'CHANGELOG.md: no "## {cut}" section')
+    total = met = 0
+    for rid, (_, meths) in sorted(in_cut.items()):
+        for meth in sorted(meths):
+            total += 1
             g = gap.get((rid, meth))
-            if ev:
+            if (rid, meth) in evidence:
                 met += 1
+            elif meth in DEFINING[cut]:
+                probs.append(f'{rid} {meth}: no current evidence, and {cut} requires {meth} (a gap cannot excuse it)')
             elif g is None:
                 probs.append(f'{rid} {meth}: no evidence and no gap in docs/cut_gaps.md')
-            elif g <= CUT_GATE[cut]:
+            elif g.startswith('limitation'):
+                if g.split()[1] not in decisions:
+                    probs.append(f'{rid} {meth}: "{g}" names no decision of docs/decisions.md')
+            elif int(g) <= CUT_GATE[cut]:
                 probs.append(f'{rid} {meth}: gap names gate {g}, which this cut ({cut}, gate {CUT_GATE[cut]}) must close')
-    if not re.search(rf'^## {re.escape(cut)}\b', d['changelog'], re.M):
-        probs.append(f'CHANGELOG.md: no "## {cut}" section')
-    return probs, len(rows), covered, met
+            if g is not None and (rid, meth) not in evidence and sec and rid not in sec.group(1):
+                probs.append(f'CHANGELOG.md: the {cut} section does not list the gap {rid} {meth}')
+    return probs, len(in_cut), total, met
 
 
-def real(cut):
-    head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
-    clean = subprocess.run(['git', 'status', '--porcelain'], capture_output=True, text=True).stdout.strip() == ''
-    tests = {os.path.basename(p)[3:-3]: p for p in sorted(glob.glob('tb/tests/tb_*.sv'))}
-    rd = (lambda p: open(p).read() if os.path.exists(p) else '')
-    d = {'spec': rd('docs/spec.md'), 'tests': tests, 'reports': None, 'tags': None, 'gaps': rd('docs/cut_gaps.md'),
-         'changelog': rd('CHANGELOG.md'), 'head': head, 'clean': clean, 'report': lambda p: report_ok(p, head)}
-    return check(cut, d)
+def archive(root, head, dest):
+    os.makedirs(dest, exist_ok=True)
+    n = 0
+    for r in sorted(glob.glob(os.path.join(root, 'build', 'reports', '*.txt'))):
+        if re.search(rf'^# commit: {re.escape(head)}$', rd(r), re.M):
+            shutil.copy(r, dest)
+            n += 1
+    return n
+
+
+FIXTURE = {
+    'docs/spec.md': '| REQ-A-001 | x | b | v0.1 | sim, assertion | c |\n| REQ-A-002 | x | b | v0.1 | script | c |\n'
+                    '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n',
+    'docs/decisions.md': '### D-003 — release cuts\n',
+    'docs/cut_gaps.md': '| REQ-A-001 | assertion | 8 | owner | checkers at Gate 5, cut at v0.5 |\n',
+    'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n',
+    'tb/tests/tb_t.sv': '// Rows: REQ-A-001\nmodule tb_t; endmodule\n',
+    'build/reports/sim_t.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
+    'build/reports/sim_t_icarus.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
+    'build/reports/lint.txt': '# commit: abc\nLINT PASS\n',
+    'build/reports/mutants.txt': '# commit: abc\nMUTANTS PASS (every outcome as expected)\n',
+    'build/reports/docs.txt': '# commit: abc\n# evidence: script REQ-A-002\n# exit code 0; verdict PASS\n',
+}
+PLANTS = [  # name, file, old, new, the problem it must give
+    ('a row method with no evidence and no gap', 'docs/cut_gaps.md', '| REQ-A-001 | assertion | 8 |', '| x |',
+     'REQ-A-001 assertion: no evidence and no gap'),
+    ('a gap naming a gate the cut must close', 'docs/cut_gaps.md', '| 8 |', '| 5 |', 'which this cut (v0.1, gate 6) must close'),
+    ('a gap with no owner', 'docs/cut_gaps.md', '| owner |', '|  |', 'must give method, gate, owner and reason'),
+    ('a gap for a row that does not exist', 'docs/cut_gaps.md', 'REQ-A-001', 'REQ-A-009', 'REQ-A-009 is not a row'),
+    ('a gap for a method the row does not name', 'docs/cut_gaps.md', '| assertion |', '| board |', 'names method "board"'),
+    ('a limitation naming no decision', 'docs/cut_gaps.md', '| 8 |', '| limitation D-777 |', 'names no decision'),
+    ('a defining method excused by a gap', 'build/reports/docs.txt', '# evidence: script REQ-A-002\n', '',
+     'REQ-A-002 script: no current evidence, and v0.1 requires script'),
+    ('a sim report of another commit', 'build/reports/sim_t.txt', 'commit: abc', 'commit: xyz', 'stamped xyz, not abc'),
+    ('a sim report from a dirty tree', 'build/reports/sim_t.txt', 'commit: abc', 'commit: abc-dirty', 'stamped abc-dirty'),
+    ('a sim report with no stamp', 'build/reports/sim_t.txt', '# commit: abc\n', '', 'stamped nothing'),
+    ('a failing sim report', 'build/reports/sim_t_icarus.txt', 'verdict PASS', 'verdict FAIL', 'sim_t_icarus.txt: no passing'),
+    ('evidence claimed by a failing test', 'build/reports/sim_t_icarus.txt', 'verdict PASS', 'verdict FAIL',
+     'REQ-A-001 sim: no current evidence'),
+    ('a lint report that fails', 'build/reports/lint.txt', 'LINT PASS', 'LINT FAIL', 'lint.txt: no passing verdict'),
+    ('a mutants report with only a verdict word elsewhere', 'build/reports/mutants.txt', 'MUTANTS PASS', 'verdict PASS',
+     'mutants.txt: no passing verdict'),
+    ('evidence in a stale report', 'build/reports/docs.txt', 'commit: abc', 'commit: old', 'REQ-A-002 script: no current'),
+    ('an unknown verify method', 'docs/spec.md', 'v0.1 | script |', 'v0.1 | scrpt |', 'unknown method "scrpt"'),
+    ('an unknown version', 'docs/spec.md', 'v1.0 | sim, formal', 'v0.3 | sim, formal', 'unknown version "v0.3"'),
+    ('no CHANGELOG section for the cut', 'CHANGELOG.md', '## v0.1', '## v0.5', 'no "## v0.1" section'),
+    ('a CHANGELOG section that omits a gap', 'CHANGELOG.md', 'REQ-A-001', 'the checkers', 'does not list the gap REQ-A-001'),
+]
 
 
 def selftest():
-    spec = ('| REQ-A-001 | x | b | v0.1 | sim, assertion | c |\n| REQ-A-002 | x | b | v0.1 | sim | c |\n'
-            '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n')
-    good = {'spec': spec, 'tests': {'t': 'tb_t.sv'}, 'reports': {}, 'tags': {'REQ-A-001': ['tb_t.sv']},
-            'gaps': '| REQ-A-002 | sim | 7 | owner | the block test waits for M2 |\n',
-            'changelog': '## v0.1\n', 'head': 'abc', 'clean': True, 'report': lambda p: None}
-    planted = [
-        ('a row with no evidence and no gap', {'gaps': ''}),
-        ('a gap that names a gate the cut must close', {'gaps': '| REQ-A-002 | sim | 5 | owner | r |\n'}),
-        ('a gap with no owner', {'gaps': '| REQ-A-002 | sim | 7 |  | r |\n'}),
-        ('a test report stamped by another commit or failing', {'report': lambda p: f'{p}: stamped xyz, not abc'}),
-        ('a lint report that does not pass', {'reports': {'lint': 'build/reports/lint.txt: no passing verdict'}}),
-        ('a dirty working tree', {'clean': False}),
-        ('no CHANGELOG section for the cut', {'changelog': '## v0.5\n'}),
-        ('evidence from a test whose report fails', {'report': lambda p: 'x' if 'sim_t' in p else None,
-                                                     'gaps': ''}),
-    ]
-    probs, *_ = check('v0.1', good)
-    if probs:
-        print('cut_check self-test: the correct fixture fails:', probs)
-        return False
-    n = 0
-    for name, change in planted:
-        p, *_ = check('v0.1', {**good, **change})
-        if p:
+    def build(tmp, plant=None):
+        for f, t in FIXTURE.items():
+            if plant and plant[1] == f:
+                assert plant[2] in t, plant[0]
+                t = t.replace(plant[2], plant[3])
+            os.makedirs(os.path.dirname(os.path.join(tmp, f)), exist_ok=True)
+            open(os.path.join(tmp, f), 'w').write(t)
+    ok = True
+    with tempfile.TemporaryDirectory() as tmp:
+        build(tmp)
+        probs, *_ = check('v0.1', tmp, 'abc', True)
+        if probs:
+            print('cut_check self-test: the correct fixture fails:', probs)
+            ok = False
+        probs, *_ = check('v0.1', tmp, 'abc', False)
+        dirty = any('not clean' in x for x in probs)
+    n = int(dirty)
+    if not dirty:
+        print('cut_check self-test: not refused: a dirty working tree')
+    for plant in PLANTS:
+        with tempfile.TemporaryDirectory() as tmp:
+            build(tmp, plant)
+            probs, *_ = check('v0.1', tmp, 'abc', True)
+        if any(plant[4] in x for x in probs):
             n += 1
         else:
-            print(f'cut_check self-test: not refused: {name}')
-    print(f'cut_check self-test: {n} of {len(planted)} planted errors refused; the correct fixture passes')
-    return n == len(planted)
+            print(f'cut_check self-test: "{plant[0]}" not refused for its own reason; got {probs}')
+    print(f'cut_check self-test: {n} of {len(PLANTS) + 1} planted errors refused, each for its own reason; '
+          f'the correct fixture {"passes" if ok else "FAILS"}')
+    return ok and n == len(PLANTS) + 1
 
 
 def main(argv):
     if argv == ['--selftest']:
         return 0 if selftest() else 1
-    if len(argv) != 2 or argv[0] != '--cut' or argv[1] not in CUTS:
+    if len(argv) not in (2, 4) or argv[0] != '--cut' or argv[1] not in CUTS or (len(argv) == 4 and argv[2] != '--archive'):
         print(__doc__)
         return 2
     if not selftest():
         return 1
-    probs, nrows, covered, met = real(argv[1])
-    for p in probs:
-        print('  ' + p)
-    print(f'cut_check {argv[1]}: {"pass" if not probs else "FAIL"} ({nrows} rows; {met} of {covered} row methods '
-          f'with current evidence; {len(probs)} problems)')
+    head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    clean = subprocess.run(['git', 'status', '--porcelain'], capture_output=True, text=True).stdout.strip() == ''
+    probs, nrows, total, met = check(argv[1], '.', head, clean)
+    for x in probs:
+        print('  ' + x)
+    print(f'cut_check {argv[1]}: {"pass" if not probs else "FAIL"} ({nrows} rows; {met} of {total} row methods with '
+          f'current evidence; {len(probs)} problems)')
+    if not probs and len(argv) == 4:
+        print(f'archived {archive(".", head, argv[3])} current reports to {argv[3]}')
     return 0 if not probs else 1
 
 

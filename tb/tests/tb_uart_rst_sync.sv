@@ -9,7 +9,7 @@
 // at edge E0 (NBA at the edge) leaves rst_n low after E0 and E1 and releases it at E0 + 2. Then
 // random holds, release phases and assertion phases from the seed. Asynchronous changes go through
 // tb_async, 1 to 4 ns after a rising edge, never on an edge. Every cover counts what rst_n did.
-// Must fail with +define+MUT_RST_1FLOP, +define+MUT_RST_SYNC_ASSERT and +define+TB_RACE_TWIN (a
+// Must fail with MUT=rst_1flop, MUT=rst_sync_assert and +define+TB_RACE_TWIN (a
 // planted stimulus on the falling edge, which tb_async refuses: BUG-004).
 `timescale 1ns / 1ps
 `default_nettype none

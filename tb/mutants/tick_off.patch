@@ -8,7 +8,7 @@
  
    // >=, not ==: after a load to a smaller div the count may already be past it; the tick comes at once (D-074).
 -  assign tick = (cnt_inc >= div);
-+  assign tick = (cnt_inc > div);   // mutant tick_off: a tick every div + 1 cycles
++  assign tick = (cnt_q >= div);    // mutant tick_off: a tick every div + 1 cycles
  
    always_comb begin
      cnt_d = cnt_inc;

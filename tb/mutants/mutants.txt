@@ -9,7 +9,8 @@
 # Row: "rule-18" for a directed test's own must-fail (conventions rule 18). tick_off and load_restart are also
 # REQ-TIM-003's named twins, but that row's check is the tick SVA (Gate 5) and the formal job (Gate 8); until those
 # exist the directed test catching them is a rule-18 result and REQ-TIM-003's twins are not met.
-# tb_race_twin and tb_build_twin are the planted errors of BUG-004 and BUG-003 (AGENTS.md section 5); sync2_width0
+# tb_race_twin, tb_build_twin and hang_twin are the planted errors of BUG-004, BUG-003 and BUG-007 (AGENTS.md
+# section 5); stale_patch and stale_context those of D-099 (a removed and a changed context line); sync2_width0
 # is uart_sync2's WIDTH check (rule 3): its build must stop on the $error (Verilator; Icarus prints it, then crashes).
 # name          plant                test           row      expect
 sync_1flop      patch                uart_sync2     rule-18  caught
@@ -22,3 +23,5 @@ tb_race_twin    TB_RACE_TWIN         uart_rst_sync  BUG-004  caught
 tb_build_twin   TB_BUILD_TWIN        uart_baud      BUG-003  not-run
 sync2_width0    TB_WIDTH0            uart_sync2     rule-3   not-run
 stale_patch     patch                uart_baud      D-099    not-run
+stale_context   patch                uart_baud      D-099    not-run
+hang_twin       TB_HANG_TWIN         uart_sync2     BUG-007  caught

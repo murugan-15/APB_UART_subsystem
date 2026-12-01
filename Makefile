@@ -64,7 +64,7 @@ DEFS     ?=
 MUT      ?=
 M        ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
-COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
+COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
 LINT_WAIVERS_MAX := 0
 SIM_TAG   = $(TEST)$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
@@ -116,7 +116,7 @@ sim:
 	@test -f tb/tests/tb_$(TEST).sv || { echo "no test tb/tests/tb_$(TEST).sv"; exit 2; }
 	@mkdir -p $(SIM_DIR) build/reports
 	$(if $(MUT),@mkdir -p build/mut/$(MUT) && cp -r rtl build/mut/$(MUT)/ && \
-	  patch -s -p1 --no-backup-if-mismatch -d build/mut/$(MUT) < tb/mutants/$(MUT).patch)
+	  patch -s -p1 --fuzz=0 --no-backup-if-mismatch -d build/mut/$(MUT) < tb/mutants/$(MUT).patch)
 ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
@@ -155,17 +155,19 @@ mutants:
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/mutants.txt
 
-# D-101: a release cut reruns every check at the commit (every earlier cut's checks included), then cut_check.py
-# decides; on a pass the stamped reports are copied to release/<CUT>/ for the evidence commit that follows the tag.
+# D-101: a release cut reruns every check that exists at the commit (check-docs, license, lint, every directed test on
+# both simulators, every named mutant; the regression and the formal jobs join when they exist), then cut_check.py
+# decides; on a pass it copies the reports stamped with this commit to release/<CUT>/ for the evidence commit.
 CUT ?=
 cut:
 	@test -n "$(CUT)" || { echo "usage: make cut CUT=v0.1|v0.5|v1.0"; exit 2; }
+	$(MAKE) --no-print-directory check-docs
+	$(MAKE) --no-print-directory license
 	$(MAKE) --no-print-directory lint
 	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants
-	python3 scripts/cut_check.py --cut $(CUT)
-	mkdir -p release/$(CUT) && cp build/reports/*.txt release/$(CUT)/
+	python3 scripts/cut_check.py --cut $(CUT) --archive release/$(CUT)
 
 clean:
 	rm -rf build

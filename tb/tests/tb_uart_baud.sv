@@ -14,7 +14,7 @@
 // Scenarios: reset value 54, N = 1, 2, 3, 1000, 65535, loads to a smaller divisor past and before
 // the count, to a larger one, in a tick cycle and in the cycle after one, a reset asserted inside a
 // tick cycle (tick must drop at once: the asynchronous reset of D-001, D-093), then random loads.
-// Must fail with +define+MUT_TICK_OFF, +define+MUT_LOAD_RESTART and +define+MUT_BAUD_SYNC_RST.
+// Must fail with MUT=tick_off, MUT=load_restart and MUT=baud_sync_rst.
 `timescale 1ns / 1ps
 `default_nettype none
 

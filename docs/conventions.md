@@ -209,8 +209,9 @@ Other tools (D-013):
     printed in the lint report and may only go down, unless an increase is
     approved and recorded. (BUG-002: a blanket waiver hid a real error)
 21. **The regression reports two mutation scores:** the named mutants in
-    `tb/mutants/` (known bugs, each a patch applied to a copy of `rtl/`, so
-    the shipped RTL carries none, D-099; each must fail the check its
+    `tb/mutants/` (known RTL bugs, each a patch applied to a copy of `rtl/`,
+    so the shipped RTL carries none, D-099; testbench twins are testbench
+    defines; each must fail the check its
     requirement row names: the regression, a formal job or an elaboration
     sweep, D-095) and mcy's random mutations. (p19)
 22. **Every report is stamped** with the command, the tool versions and the
@@ -340,12 +341,12 @@ save the decoded log under `build/reports/bringup/`. That is hard evidence for t
 | `make probe` | Runs all capability probes | pass/fail per probe | yes |
 | `make probe-mac` | Runs the original Mac M0 suite in `tb/probes/mac_suite/` | pass/fail per probe vs its own baseline | yes |
 | `make probe-accept` | Copies the latest probe results over `tb/probes/expected.txt` (after review) | — | yes |
-| `make sim TEST=<name> SEED=<n>` | One test, one seed, FST waveform in `build/sim/<tag>/`, `<tag>` = `<test>[_<define>][_icarus]`; `SIM=icarus` runs the plain directed tests on Icarus (rule 6), `SIM=both` on Verilator then Icarus; `DEFS=<define>` builds a testbench twin; `MUT=<name>` builds against `rtl/` with `tb/mutants/<name>.patch` applied (D-099) | `build/reports/sim_<tag>.txt`, stamped (rule 22, `-dirty` also for untracked files); verdict of rule 8; exits nonzero on failure | yes |
+| `make sim TEST=<name> SEED=<n>` | One test, one seed, FST waveform in `build/sim/<tag>/`, `<tag>` = `<test>[_<mutant>][_<define>][_icarus]`; `SIM=icarus` runs the plain directed tests on Icarus (rule 6), `SIM=both` on Verilator then Icarus; `DEFS=<define>` builds a testbench twin; `MUT=<name>` builds against `rtl/` with `tb/mutants/<name>.patch` applied (D-099) | `build/reports/sim_<tag>.txt`, stamped (rule 22, `-dirty` also for untracked files); verdict of rule 8; exits nonzero on failure | yes |
 | `make regression` | All tests × seeds × configs; summary table | `build/reports/regression.txt` | planned |
 | `make lint` | The three readers of rule 16 on all RTL: `verilator --lint-only -Wall`, slang (`scripts/slang_check.py`) and svlint with `.svlint.toml`; then its must-fail twin `tb/mutants/lint_twin.sv`, which each reader must reject with its own planted code (rule 18) | `build/reports/lint.txt`, stamped, warnings listed, waiver counts for rtl/ (against the Makefile's maximum, rule 20) and tb/; exits nonzero on any warning, a waiver above the maximum or an accepted twin | yes |
 | `make mutants [M=<name>]` | Each row of `tb/mutants/mutants.txt` (a patch applied to a copy of `rtl/`, D-099, or a testbench define) must give its expected outcome: caught (a behaviour check fails, not only a cover) or not-run (a planted build failure); a failed build never counts as caught (rule 21, D-095, BUG-003) | `build/reports/mutants.txt`; exits nonzero on any other outcome | yes |
 | `make rdl` | Generates `rdl/gen/uart_regs.h` and `docs/register_map.md` from `rdl/uart_regs.rdl` (D-007, D-071); `make check-docs` (and so CI) runs `scripts/rdl_gen.py --check`, which refuses a stale generated file or a cycle-model constant that differs from the map | exits nonzero on a stale file or a drifted constant | yes |
-| `make cut CUT=<vX.Y>` | Release cut (D-101): reruns lint, every directed test on both simulators and every named mutant at the commit, then `scripts/cut_check.py`: every row of the cut has evidence or a row of `docs/cut_gaps.md`, every report is current, the tree is clean, `CHANGELOG.md` has the section; on a pass copies the reports to `release/<vX.Y>/` | `scripts/cut_check.py` lists every missing item; exits nonzero on any | yes |
+| `make cut CUT=<vX.Y>` | Release cut (D-101): reruns check-docs, license, lint, every directed test on both simulators and every named mutant at the commit, then `scripts/cut_check.py`: every method each row of the cut names has current evidence or a row of `docs/cut_gaps.md` (never for the cut's defining methods), every report is current, the tree is clean, `CHANGELOG.md` has the section naming every gap; on a pass copies the reports stamped with the commit to `release/<vX.Y>/` | `scripts/cut_check.py` lists every missing item; exits nonzero on any | yes |
 | `make ci` | Runs every check CI runs, locally or in a Codespace (D-010) | exits nonzero on any failure | planned |
 | `make formal` | All `.sby` jobs | per-job pass/fail + depth | planned |
 | `make synth` | Tier 1: Yosys `synth_xilinx` resource report | `build/reports/synth.txt` | planned |

@@ -22,7 +22,7 @@ Gate 4 tools check (D-006): each method names the tools that run it, at the vers
 Applicability of the other checks:
 
 - Lint: the three readers of conventions rule 16 (Verilator 5.050 `--lint-only -Wall`, slang 12.1.0, svlint 0.9.5 with `.svlint.toml`), REQ-NF-004, from Gate 5.
-- Fault injection: the named mutants of each row (the cycle model's planted bugs, ported to `tb/mutants/` under a define) and mcy 0.69 random mutations, reported as two scores (rule 21).
+- Fault injection: the named mutants of each row (the cycle model's planted bugs, ported to `tb/mutants/` as patches applied to a copy of rtl/, D-099) and mcy 0.69 random mutations, reported as two scores (rule 21).
 - Code coverage: Verilator `--coverage` published through lcov 2.0 (Ubuntu 24.04 package) (rule 15); functional coverage from covergroups, with the coverage number computed to IEEE 1800-2023 section 19.11, not taken from `get_inst_coverage()` (probe p26).
 - CDC and RDC: v0.1 and v0.5 have one clock (REQ-NF-001); from v1.0 the structural script and the written review of D-077 (REQ-NF-002). No CDC tool is in the toolchain (conventions section 1.1). RDC: from v1.0 each clock domain leaves reset through its own reset synchronizer (D-001, D-093), which the same structural script lists as a synchronizer and the written review covers (REQ-NF-002).
 - Synthesis and timing: Yosys 0.69 `synth_xilinx` resources from v0.1 (Tier 1), timing at Gate 10 by the tiers of conventions section 6 (REQ-NF-003).
