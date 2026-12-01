@@ -223,7 +223,7 @@ same-cycle principle (D-076), the CDC sign-off scope (D-077). Evidence: `scripts
 planted bug refused) and `scripts/fifo_budget.py` (Tier 1). The model followed the decisions then (80 of 80 plants over 55
 rows). Spec swept: OI-09 and OI-16 closed, OI-14 moved to Gate 5, REQ-FUNC-020 added, UB-02, UB-05 and UB-07 from the
 model; second read done (chain closed). D-078 (the owner, 2026-12-01): each bit the majority of ticks 7, 8, 9 with re-arm
-in STOP; REQ-FUNC-021 added; the model 83 of 83 plants over 56 rows. Cells REQ-TIM-003 and REQ-NF-003 agreed; REQ-FUNC-016,
--020 and -021 drafted. Next: the owner's agreement of those three cells, one second read of D-078, then the remaining Gate 3 items (OI-03, OI-07, OI-10, OI-11 rows, OI-12, the block diagram and port list). Tier 2:
+in STOP; REQ-FUNC-021 added; the model 84 of 84 plants over 56 rows. All five cells of decision set 2 and D-078 agreed by
+the owner (60 cells recorded); second read of D-078 0 ERROR, 7 WARN fixed (chain closed). Next: the remaining Gate 3 items (OI-03, OI-07, OI-10, OI-11 rows, OI-12, the block diagram and port list). Tier 2:
 the openXC7 probe built a Basys 3 bitstream in the cloud container (private progress file); its installer pins are
 proposed, not applied.

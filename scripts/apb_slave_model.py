@@ -140,7 +140,8 @@ PLANTS = {                                   # name: (row it breaks, description
     'rx_late':      ('REQ-TIM-004', 'the receiver votes each bit after the start bit at ticks 11 to 13 instead of 7 to 9'),
     'no_vote':      ('REQ-FUNC-016', 'the receiver takes each bit from the tick-8 sample alone (no majority, D-078)'),
     'no_rearm':     ('REQ-FUNC-021', 'the receiver waits for a new falling edge after a good stop bit (no re-arm in STOP, D-078)'),
-    'no_false_start': ('REQ-FUNC-020', 'the receiver takes a start bit sampled 1 as a frame (no false-start rejection, D-073)'),
+    'rearm_fe':     ('REQ-FUNC-021', 'the receiver also re-arms after a first stop bit whose majority is 0 (a framing error)'),
+    'no_false_start': ('REQ-FUNC-020', 'the receiver takes a start bit whose majority is 1 as a frame (no false-start rejection, D-073)'),
     'fs_late':      ('REQ-FUNC-020', 'after a false start the receiver returns to IDLE only after the start bit\'s 16th tick'),
     'load_restart': ('REQ-TIM-003', 'a BAUDDIV load restarts the tick counter at 0 (the rejected option of D-074)'),
     'ovr_overwrite': ('REQ-ERR-008', 'an RX overrun overwrites the newest entry (the store side of the rejected option of D-039)'),
@@ -313,7 +314,7 @@ class Slave:
                     rxf = None
                 elif len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
                     rxf, char = None, self.rx_char(sm, f)
-                    if sm[-1] == 1 and sample == 0 and p != 'no_rearm' and (ctrl & RX_EN or p == 'rxen_ignored'):
+                    if (sm[-1] == 1 or p == 'rearm_fe') and sample == 0 and p != 'no_rearm' and (ctrl & RX_EN or p == 'rxen_ignored'):
                         rxf, rx_start = [ctrl & FMT, 0, [], []], True      # D-078: re-arm in STOP
                 else:
                     rxf = [rxf[0], k, sm, vt]
@@ -425,7 +426,7 @@ class Slave:
         self.txf, self.rxf, self.prev = txf, rxf, prev
         self.sync = [rx_in, self.sync[0]]
         return dict(pready=pready, pslverr=pslverr, prdata=prdata, irq=irq, uart_tx=uart_tx, tick=tick,
-                    pop=pop, push=char, uart_rx=uart_rx, rx_start=rx_start)
+                    pop=pop, push=char, uart_rx=uart_rx, rx_start=rx_start, rx_s=sample)
 
 
 def depth_accepted(depth, plant=None):
@@ -824,7 +825,9 @@ class Checker:
                         if cond:
                             self.bump(key, 1)
                 self.rxm = r = None
-                if not after['rx_idle'] and not out['rx_start']:
+                if not after['rx_idle'] and out['rx_start'] and push & FE_BIT:
+                    self.fail('REQ-FUNC-021', 'the receiver re-armed after a first stop bit whose majority is 0')
+                elif not after['rx_idle'] and not out['rx_start']:          # D-078: only the re-arm leaves IDLE out
                     self.fail('REQ-FUNC-016', 'the receiver is not IDLE after its push')
             elif r is not None and after['rx_idle']:
                 self.fail('REQ-FUNC-011' if r['off'] else 'REQ-FUNC-016', 'the receiver left its frame without a push')
@@ -1300,16 +1303,18 @@ def far_end(plant, rates=FAR_RATES, cases=None, row='REQ-TIM-004'):
     if not given and rates[-1] == FAR_RATES[-1]:                    # a phase sweep at the fastest rate (fewest cycles per tick)
         d_top = round(FAR_PCLK / (16 * rates[-1]))
         cases += [(rates[-1], f, x, ph) for f in FAR_SWEEP for x in FAR_OFFSETS for ph in range(0, d_top, 3)]
-    for rate, fmt, x, phase in cases:
+    for case in cases:
+        rate, fmt, x, phase = case[:4]
+        fe0 = len(case) > 4 and case[4]                 # the first frame's stop bit sent 0 (a framing error)
         d = round(FAR_PCLK / (16 * rate))
         s, cyc = Slave(plant, 'line'), [0]
         bits = []
-        for b in FAR_BYTES:
+        for n, b in enumerate(FAR_BYTES):
             data = [(b >> j) & 1 for j in range(8)]
             bits += [0] + data
             if fmt & PAR_EN:
                 bits.append((sum(data) + (1 if fmt & PAR_ODD else 0)) % 2)
-            bits += [1, 1] if fmt & STOP2 else [1]
+            bits += [1, 1] if fmt & STOP2 else [0 if fe0 and n == 0 else 1]
         period = FAR_PCLK / (rate * (1 + x))           # far-end bit time, in PCLK cycles
         start = [None]
 
@@ -1320,10 +1325,18 @@ def far_end(plant, rates=FAR_RATES, cases=None, row='REQ-TIM-004'):
             return bits[i] if i < len(bits) else 1
 
         def step(pins, s=s, cyc=cyc, line=line):
-            busy = s.rxf is not None
+            busy, en = s.rxf is not None, bool(s.regs[CTRL] & RX_EN)
             out = s.cycle(*pins, False, None, line(cyc[0]))
             if out['rx_start'] and busy:                    # D-078: a frame started by the re-arm in STOP
                 rearms[fmt & PAR_EN] = rearms.get(fmt & PAR_EN, 0) + 1
+            if given and out['push'] is not None:           # REQ-FUNC-021 on the receiver's internal signals (D-066)
+                good = not out['push'] & FE_BIT
+                must = good and out['rx_s'] == 0 and en
+                if must != (out['rx_start'] and busy):
+                    fails.append(f'{row}: push 0x{out["push"]:X} (stop majority {int(good)}, tick-9 sample {out["rx_s"]}, '
+                                 f'RX_EN {int(en)}): re-arm {"missing" if must else "where D-078 forbids it"}')
+                elif good and out['rx_s'] == 1:
+                    rearms['none'] = rearms.get('none', 0) + 1     # a good stop bit with its tick-9 sample 1
             cyc[0] += 1
             return out
 
@@ -1341,11 +1354,11 @@ def far_end(plant, rates=FAR_RATES, cases=None, row='REQ-TIM-004'):
         got = [xfer(False, RXDATA)['prdata'] for _ in range(len(FAR_BYTES) + 1)]
         runs += 1
         want = list(FAR_BYTES) + [0]
-        if got != want:
+        if not fe0 and got != want:
             fails.append(f'{row}: {rate} baud (D = {d}), CTRL format 0x{fmt:02X}, far end '
                          f'{x * 100:+.1f} %: read {[hex(g) for g in got]}, sent {[hex(w) for w in want]}')
-    if given and plant is None and set(rearms) != {0, PAR_EN}:
-        fails.append(f'{row}: no re-arm in STOP seen at {"8N1" if 0 not in rearms else "8E1"} (coverage)')
+    if given and plant is None and not {0, PAR_EN, 'none'} <= set(rearms):
+        fails.append(f'{row}: coverage: re-arms {rearms}, expected one at 8N1, one at 8E1 and a good stop bit without one')
     far_end.rearms = rearms
     return fails, runs
 
@@ -1360,6 +1373,8 @@ def rearm_case(plant):
     d = round(FAR_PCLK / (16 * 57600))
     own = FAR_PCLK / (16 * d) / 57600 - 1
     cases = [(57600, fmt, (1 + m) * (1 + own) - 1, ph) for fmt, m in REARM_MISMATCH for ph in range(0, d, 4)]
+    cases += [(57600, fmt, (1 + m) * (1 + own) - 1, ph, True) for fmt, m in REARM_MISMATCH for ph in (0, d // 2)]
+    cases += [(57600, 0, 0.0, ph) for ph in (0, d // 2)]                # no mismatch: good stop bits, no re-arm
     return far_end(plant, cases=cases, row='REQ-FUNC-021')
 
 
@@ -1403,7 +1418,8 @@ def main():
         bad = bad or bool(far)
         ra, n = rearm_case(None)
         print(f'{"PASS" if not ra else "FAIL"}    re-arm in STOP (REQ-FUNC-021): {n} bursts between the two limits, '
-              f'{len(ra)} failures; re-arms 8N1 {far_end.rearms.get(0, 0)}, 8E1 {far_end.rearms.get(PAR_EN, 0)}' + ''.join(f'\n        {f}' for f in ra[:5]))
+              f'{len(ra)} failures; re-arms 8N1 {far_end.rearms.get(0, 0)}, 8E1 {far_end.rearms.get(PAR_EN, 0)}, '
+              f'good stop bits without one {far_end.rearms.get("none", 0)}' + ''.join(f'\n        {f}' for f in ra[:5]))
         bad = bad or bool(ra)
     caught = 0
     for name in names:
