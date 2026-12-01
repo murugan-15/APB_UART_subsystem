@@ -4,7 +4,7 @@ The first Gate 0 probe suite, written and baselined on the Mac host (Apple Silic
 Homebrew toolchain) on 2026-10-10. It is kept here as a separate suite; the project's
 own baseline is the suite one level up (`tb/probes/`, `make probe`).
 
-It covers four constructs the main suite does not probe yet (`conventions.md` §2.3):
+It covers four constructs the main suite does not probe yet (`docs/project_history.md`, conventions §2.3):
 classes with queues and mailboxes (p01), covergroups (p03), `--coverage` (p07) and
 FST waveform dumps (p08). Porting those into the main suite is milestone M0b.
 
