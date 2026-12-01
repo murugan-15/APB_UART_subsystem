@@ -129,7 +129,11 @@ module tb_uart_baud;
     // the release.
     @(posedge clk); div <= 16'd54;
     @(negedge clk);
-    while (!(k == 54 && 32'(div) == 54)) @(negedge clk);   // k settled: this cycle is a tick cycle
+    hold = 0;                                               // bounded: fails instead of hanging (M11F-01)
+    while (!(k == 54 && 32'(div) == 54) && hold < 1000) begin
+      @(negedge clk);                                       // k settled: this cycle is a tick cycle
+      hold = hold + 1;
+    end
     tb_async(2);                                            // 7 ns into the cycle, before its end
     `TB_CHECK(tick === 1'b1, "the reset case needs a tick cycle")
     rst_n = 1'b0;
