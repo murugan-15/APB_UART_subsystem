@@ -23,9 +23,9 @@ PHASES positions across one tick and the four cycle positions next to a tick. Th
 and confirmed on a grid below it; it is compared with the mismatch REQ-TIM-004 asks at each promised rate (D-068).
 Load (part 2): a BAUDDIV load while idle (D-045) that rewrites the divisor in use, j cycles before the tick that
 detects a start edge; 'restart' sets the shared counter to 0 (the Gate 2 model's convention), 'keep' lets it run on.
-Part 2b: a load of another value (UB-07) lands after a start edge and before the old grid's detecting tick; the edge is
-then seen at the first tick after both, up to one old tick plus one new tick after it, so the frame is lost once that
-passes half a bit of the new rate. Part 4: the limits at D = 1 to 4 (OI-09). Part 5: every glitch width below 8D.
+Part 2b: a load of another value (UB-07) near a start edge, before the old grid's detecting tick; the edge is then seen
+at the first tick after both, up to the longer of one old tick and one new tick after it (the count is kept, D-074), so
+the frame is lost once that passes half a bit of the new rate (8 new ticks). Part 4: the limits at D = 1 to 4 (OI-09). Part 5: every glitch width below 8D.
 
 Closed form of the fast limit (the check on the simulation): the next start edge must come after the sample that
 decides the first stop bit. M = 16 x (bits up to and including the first stop bit) ticks (160 at 8N1, 176 with
