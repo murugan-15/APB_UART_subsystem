@@ -13,8 +13,8 @@ sample at cycle c is the line at c - 2) -> the receiver. A candidate is three ch
   rearm   'idle': IDLE in the cycle the first stop bit is decided (push there, D-062);
           'stop': as 'idle', and with 'maj' a good stop whose live sample at tick 9 is already 0 starts the next
           frame at that tick (the study's re-arm in STOP).
-Every candidate has false-start rejection off; it does not change the timing limits (the start bit's own sample
-is 0 in every frame of these bursts).
+Every candidate has false-start rejection off in parts 1 and 2; it does not change the timing limits (the start
+bit's own sample is 0 in every frame of these bursts). Part 3 shows what it changes: a glitch on an idle line.
 
 Far end: back-to-back bursts (each start bit right after the last stop bit) of BYTES, every bit 16 * D / (1 + m)
 cycles long as a real number, m the rate mismatch with the block's own rate (fast > 0). The first edge is swept over
@@ -56,11 +56,11 @@ def frame_bits(byte, parity, stop2):
     return [0] + data + ([sum(data) % 2] if parity else []) + ([1, 1] if stop2 else [1])
 
 
-def receive(bits, start, period, D, cand, parity, phase, load=None):
+def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False, tail=40):
     """Run the receiver over the line; return the pushes (byte, parity error, framing error)."""
     sample_kind, tick_kind, rearm = cand
     nbits = 10 + parity                                   # start, 8 data, parity, first stop (D-062)
-    end = start + len(bits) * period + 40 * D
+    end = start + len(bits) * period + tail * D
 
     def samp(c):                                          # synchronizer: the line two cycles earlier
         i = math.floor((c - 2 - start) / period)
@@ -111,7 +111,9 @@ def receive(bits, start, period, D, cand, parity, phase, load=None):
                     b = int(sum(votes) * 2 > len(votes))
                     votes = []
                     got.append(b)
-                    if k == nbits - 1:
+                    if k == 0 and b == 1 and reject:      # false-start rejection: the start bit's sample is 1
+                        frame = False
+                    elif k == nbits - 1:
                         data = got[1:9]
                         perr = parity and (sum(data) + got[9]) % 2 == 1
                         pushes.append((sum(x << i for i, x in enumerate(data)), perr, b == 0))
@@ -175,6 +177,14 @@ def limit(D, cand, parity, stop2, sign, load=None):
         if not ok(D, cand, parity, stop2, sign * lo * g / 6, load):
             return -1.0
     return lo
+
+
+def glitch(D, width, reject, parity=False):
+    """A low pulse of `width` cycles on an idle line, placed on a tick: the pushes of the shared-tick, one-sample
+    receiver (the noise case of false-start rejection)."""
+    period = width                                         # one "bit" of the pulse; the rest of the line is idle
+    start = 1000 * D - 3.5                                 # the synchronized pulse covers the tick at 1000 D - 1
+    return receive([0], start, period, D, ('one', 'shared', 'idle'), parity, 0, None, reject, tail=200)
 
 
 def closed_fast(D, cand, parity, load=None):
@@ -242,6 +252,15 @@ def main():
             print(f'  {"/".join(cand):17s} {fname}  load restarts the counter: fast limit {100 * cr:.3f} % at D=109, '
                   f'worst margin {100 * worst:+.3f} points ({"meets" if worst >= 0 else "FAILS"}); load keeps the '
                   f'counter: limits unchanged (checked at D=54, 109)')
+    print('3. a low glitch on an idle line, seen on one tick (shared tick, one sample at tick 8, 8N1, D = 54):')
+    for w in (1, 8 * 54 - 1):
+        for rej in (False, True):
+            got = glitch(54, w, rej)
+            print(f'  width {w:3d} cycles, false-start rejection {"on " if rej else "off"}: pushes {got}')
+            if rej and got:
+                fails.append(f'glitch of {w} cycles pushes {got} with false-start rejection on')
+    if not glitch(54, 1, False):
+        fails.append('a 1-cycle glitch on a tick pushes nothing without false-start rejection (the hazard not shown)')
     if fails:
         print('FAIL:\n  ' + '\n  '.join(fails))
         return 1
