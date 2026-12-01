@@ -236,8 +236,9 @@ Other tools (D-013):
   FPGA memory initialization, documented), no `$display` in synthesizable paths.
 
 **Naming**
-- `clk` / `clk_<domain>`; active-low signals end in `_n` (`rst_n`). The names of the APB clock and the v1.0 UART
-  clock (D-051) are fixed at Gate 3 (spec open item OI-07).
+- `clk` / `clk_<domain>`; active-low signals end in `_n` (`rst_n`). Exception (D-080): the APB pins keep R4's names in
+  lower case, so the block's clock and reset are `pclk` and `presetn` (the one active-low name without `_n`); the v1.0
+  UART clock is `clk_uart`.
 - Registers: `<name>_q`; next-state combinational value: `<name>_d`.
 - Parameters `UPPER_CASE`; derived constants as `localparam`.
 - Port direction is visible from the port list (ANSI style); no `i_`/`o_` prefixes required.
@@ -264,7 +265,7 @@ Other tools (D-013):
 
 ## 4. Reset convention — APPROVED (D-001, 2026-10-10)
 
-- Single active-low reset input `rst_n`.
+- Single active-low reset input `rst_n` (in this block `presetn`, D-080).
 - Asynchronous assertion, synchronous deassertion via a 2-flop reset synchronizer per clock domain.
 - Reset only control state (FSM state, valid flags, pointers, counters); datapath registers
   that are always written before being read may be left unreset — document each such choice.

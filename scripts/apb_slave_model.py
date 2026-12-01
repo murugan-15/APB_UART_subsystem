@@ -81,7 +81,7 @@ NAMES = {TXDATA: 'TXDATA', RXDATA: 'RXDATA', STATUS: 'STATUS', CTRL: 'CTRL', BAU
          INT_STATUS: 'INT_STATUS'}
 READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
 
-ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 22))
+ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 23))
         + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
@@ -135,6 +135,8 @@ PLANTS = {                                   # name: (row it breaks, description
     'done_early':   ('REQ-FUNC-013', 'TX_DONE set when the last byte leaves the TX FIFO (the rejected option of D-020)'),
     'loop_leak':    ('REQ-FUNC-014', 'in loopback uart_tx follows the transmitter instead of staying high'),
     'loop_rx':      ('REQ-FUNC-014', 'in loopback the receiver still listens to uart_rx'),
+    'loop_now':     ('REQ-FUNC-022', 'a LOOPBACK change applies at once, during a frame (the rejected option of D-083)'),
+    'pop_any_phase': ('REQ-FUNC-015', 'the transmitter pops in any cycle, not only in a tick cycle (the rejected option of D-082)'),
     'msb_first':    ('REQ-FUNC-015', 'the transmitter sends the data bits MSB first'),
     'rx_msb':       ('REQ-FUNC-016', 'the receiver assembles the data bits MSB first'),
     'rx_late':      ('REQ-TIM-004', 'the receiver votes each bit after the start bit at ticks 11 to 13 instead of 7 to 9'),
@@ -187,6 +189,7 @@ class Slave:
         self.last_pop = 0                                   # storage reset value (D-001)
         self.stalled = False
         self.active, self.pend, self.bcnt = self.regs[BAUDDIV], False, 0   # baud generator
+        self.lb = False                                     # the loopback in use (D-083)
         self.tmo = 0                                        # RX timeout count, in ticks
         self.txf = None                                     # transmitter: [bits, bit index, ticks in bit]; None: IDLE
         self.rxf = None                                     # receiver: [format, ticks since the start tick, samples]
@@ -252,7 +255,7 @@ class Slave:
         irq = any(src and (en >> i & 1 or (p == 'irq_mask' and i == 0)) for i, src in enumerate(live_irq)) \
             or bool(self.regs[INT_STATUS] & (en >> EN_SHIFT))
         tick = self.bcnt == self.active if p == 'tick_off' else self.bcnt >= self.active - 1   # >=: D-074
-        lb = self.v10 and bool(ctrl & LOOPBACK)
+        lb = self.v10 and (bool(ctrl & LOOPBACK) if p == 'loop_now' else self.lb)   # D-083: the loopback in use
         txf = self.txf
         serial = 1 if txf is None or txf[1] >= len(txf[0]) else txf[0][txf[1]]
         uart_tx = 1 if lb and p != 'loop_leak' else serial
@@ -261,7 +264,7 @@ class Slave:
         if self.mode == 'strobe':
             pop = sp and bool(self.tx)
         elif txf is None:
-            pop = bool(self.tx) and bool(ctrl & TX_EN or p == 'txen_ignored')
+            pop = bool(self.tx) and bool(ctrl & TX_EN or p == 'txen_ignored') and (tick or p == 'pop_any_phase')  # D-082
         elif p == 'txen_abort' and not ctrl & TX_EN:
             txf = None
         elif tick:
@@ -287,8 +290,8 @@ class Slave:
             txf = [bits, 0, 0]
         tx_done = (pop and len(self.tx) == 1) if p == 'done_early' else (tx_end and not self.tx)
         # receiver
-        rx_in = serial if lb and p != 'loop_rx' else uart_rx
-        sample, prev, rxf, char, rx_start = self.sync[1], self.prev, self.rxf, None, False
+        rx_in = uart_rx                                  # D-083: the synchronizer takes the pin; the mux follows it
+        sample, prev, rxf, char, rx_start = (serial if lb and p != 'loop_rx' else self.sync[1]), self.prev, self.rxf, None, False
         if self.mode == 'strobe':
             char = rp
         elif rxf is not None and p == 'rxen_abort' and not ctrl & RX_EN:
@@ -409,6 +412,8 @@ class Slave:
                     sets |= (FE if char & FE_BIT else 0) | (PE if char & PE_BIT else 0)
         st = self.regs[INT_STATUS]
         self.regs[INT_STATUS] = (((st | sets) & ~clear) if p == 'clear_wins' else ((st & ~clear) | sets)) | stick
+        if self.txf is None and self.rxf is None:       # D-083: LOOPBACK applies with both state machines in IDLE
+            self.lb = bool(self.regs[CTRL] & LOOPBACK)
         if self.pend and (p == 'baud_now' or (self.txf is None and self.rxf is None)):
             self.active, self.pend = self.regs[BAUDDIV], False          # D-074: the counter keeps counting
             self.bcnt = 0 if tick or p == 'load_restart' else self.bcnt + 1
@@ -473,7 +478,8 @@ COV = {
           'legal CTRL write with bits no field names set', 'legal BAUDDIV write with bits no field names set',
           'legal INT_EN write with bits no field names set', 'legal INT_STATUS write with bits no field names set',
           'INT_STATUS write of 1 to a live bit'),
-    'C': ('loopback frame received', 'uart_rx edge ignored in loopback', 'CTRL write with LOOPBACK 1 stored'),
+    'C': ('loopback frame received', 'uart_rx edge ignored in loopback', 'CTRL write with LOOPBACK 1 stored',
+          'LOOPBACK change deferred by a frame'),
 }
 SOURCES = ('TX empty', 'RX threshold', 'RX timeout', 'TX_OVF', 'RX_OVR', 'framing error', 'parity error', 'TX_DONE')
 
@@ -487,6 +493,7 @@ class Checker:
         self.qt = []                     # TX FIFO as the checker sees it (D-038): writes at the pins, shifter pop strobe
         self.n = 0
         self.since = None                # cycles since the last tick; None: the next interval is not checked
+        self.lb_ck = False               # D-083: the loopback in use, as the checker holds it
         self.floor = 0                   # D-074: after a load, the next tick no earlier than this many cycles
         self.ticks, self.restart = 0, 'reset'   # ticks since the last RX timeout restart, and what restarted it
         self.txm = self.rxm = None       # the frame the transmitter sends; the frame the receiver takes
@@ -521,8 +528,12 @@ class Checker:
         rx0, r0 = before['rx'], before['regs']
         tx1, rx1, r1 = after['tx'], after['rx'], after['regs']
         ctrl0 = r0[CTRL]
-        lb = self.v10 and bool(ctrl0 & LOOPBACK)
+        lb = self.v10 and self.lb_ck                     # D-083: the loopback in use, held until both are in IDLE
         line = self.mode == 'line'
+        if before['tx_idle'] and before['rx_idle']:
+            self.lb_ck = bool(ctrl0 & LOOPBACK)
+        elif self.v10 and bool(ctrl0 & LOOPBACK) != self.lb_ck:
+            self.bump('LOOPBACK change deferred by a frame', 1)
         if self.n == 0 and (ctrl0 != CTRL_RST or r0[INT_EN] != 0 or r0[BAUDDIV] != BAUD_RST or r0[INT_STATUS] != 0
                             or before['tx'] or before['rx'] or not before['tx_idle'] or not before['rx_idle']):
             self.fail('REQ-RST-001', f'out of reset CTRL 0x{ctrl0:X}, INT_EN 0x{r0[INT_EN]:X}, BAUDDIV {r0[BAUDDIV]}, '
@@ -759,8 +770,9 @@ class Checker:
             m = self.txm
             exp_out = 1 if m is None or lb else m['bits'][m['i']]
             if out['uart_tx'] != exp_out:
-                self.fail('REQ-FUNC-014' if lb else self.tx_row(m), f'uart_tx {out["uart_tx"]}, expected {exp_out}')
-            exp_pop = before['tx_idle'] and bool(ctrl0 & TX_EN) and bool(qt0)
+                held = self.v10 and bool(ctrl0 & LOOPBACK) != lb   # a LOOPBACK change still held (D-083)
+                self.fail('REQ-FUNC-022' if held else 'REQ-FUNC-014' if lb else self.tx_row(m), f'uart_tx {out["uart_tx"]}, expected {exp_out}')
+            exp_pop = before['tx_idle'] and bool(ctrl0 & TX_EN) and bool(qt0) and tick   # D-082: only in a tick cycle
             if pop != exp_pop:
                 self.fail('REQ-FUNC-008' if pop and not ctrl0 & TX_EN else 'REQ-FUNC-015',
                           f'shifter pop {pop}, expected {exp_pop}')
@@ -1257,7 +1269,12 @@ def run_c(e, seed):
         e.wait_idle()
         for _ in range(3):
             t(False, RXDATA)
-    t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)
+    t(True, CTRL, TX_EN | RX_EN | LOOPBACK | 1 << THR_SHIFT)
+    t(True, TXDATA, 0x0F)
+    e.wait(40)                                           # a loopback frame in flight
+    t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)        # D-083: held until both are in IDLE; the frame stays looped
+    e.wait_idle()
+    t(False, RXDATA)
     d.send(0x44)
     e.wait_idle()
     t(False, RXDATA)
@@ -1324,7 +1341,7 @@ def far_end(plant, rates=FAR_RATES, cases=None, row='REQ-TIM-004'):
             i = int((c - start[0]) / period)
             return bits[i] if i < len(bits) else 1
 
-        def step(pins, s=s, cyc=cyc, line=line):
+        def step(pins, s=s, cyc=cyc, line=line, fmt=fmt):
             busy, en = s.rxf is not None, bool(s.regs[CTRL] & RX_EN)
             out = s.cycle(*pins, False, None, line(cyc[0]))
             if out['rx_start'] and busy:                    # D-078: a frame started by the re-arm in STOP
