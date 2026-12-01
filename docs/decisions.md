@@ -1666,6 +1666,26 @@ Impact:        the mutation report at Gate 7; `docs/verification_plan.md` sectio
 Decided by:    me (2026-12-01, VP-07, "I accept all")
 Supersedes:    none
 
+### D-098 — No APB transfer in the first two cycles after presetn rises (VP-01)
+Date:          2026-12-01
+Phase:         4
+Decision:      An APB transfer whose Setup cycle is one of the first two pclk cycles with presetn high is unsupported
+               behaviour (UB-09): its completion and its effect are not defined. The simulation and formal checkers
+               hold the requester to it with an `ASSUME` (conventions rule 11). A frame whose start bit begins while
+               the internal reset is asserted may be lost or received with a framing error (UB-10).
+Alternatives:  Hold PREADY low while the internal reset is asserted, so such a transfer waits; no reset synchronizer
+               for the APB clock domain (presetn assumed synchronous to pclk).
+Reason:        With the 2-flop reset synchronizer of D-080, a transfer whose Setup is in the first cycle with presetn
+               high completes while the block is still in internal reset when presetn rises at a pclk edge, and one in
+               the first two cycles when it rises between edges and the first flop resolves late
+               (`scripts/reset_release.py`, with a planted 1-flop synchronizer refused). R4 says nothing about
+               transfers right after release [R4 §2.1]. Holding PREADY low would change REQ-IF-001 and D-028; dropping
+               the synchronizer would reverse part of D-080 and D-001.
+Impact:        `docs/spec.md` UB-09 and UB-10; REQ-RST-001's coverage; the checkers' `ASSUME` at Gates 5 and 8; the
+               integration notes of the datasheet (Gate 11).
+Decided by:    me (2026-12-01, VP-01 option A, "I accept all (VP-01a's A option)")
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
