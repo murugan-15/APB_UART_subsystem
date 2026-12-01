@@ -29,6 +29,12 @@ module tb_uart_sync2;
   uart_sync2 #(.WIDTH(1), .RST_VAL(1'b1)) u_s1 (.clk(clk), .rst_n(rst_n), .d(d1), .q(q1));
   uart_sync2 #(.WIDTH(W), .RST_VAL(RV3))  u_s3 (.clk(clk), .rst_n(rst_n), .d(d3), .q(q3));
 
+`ifdef TB_WIDTH0
+  // Planted: WIDTH 0 must stop elaboration ($error of rule 3); make mutants expects this build not to run.
+  logic [1:0] q0;
+  uart_sync2 #(.WIDTH(0)) u_s0 (.clk(clk), .rst_n(rst_n), .d(2'b00), .q(q0));
+`endif
+
   always #5 clk = ~clk;
 
   // Reference: what each rising edge sampled, and the first edge that sampled rst_n high.
@@ -69,24 +75,40 @@ module tb_uart_sync2;
     `TB_CHECK($realtime == t_edge || !rst_n, $sformatf("q changed at %0t, not at a rising edge", $time))
   end
 
+  // A reset inside the cycle, 1 to 4 ns after the edge, held one to three edges.
+  task automatic reset_mid(input int unsigned ns, input int unsigned hold);
+    realtime dly;
+    dly = ns;
+    tb_async(dly);
+    if (q1 !== 1'b1 && q3 !== RV3) n_rst_mid = n_rst_mid + 1;   // both q away from RST_VAL
+    rst_n = 1'b0;
+    #0.1;
+    `TB_CHECK(q1 === 1'b1 && q3 === RV3, "q not at RST_VAL at once after rst_n fell")
+    repeat (hold) @(posedge clk);
+    rst_n <= 1'b1;
+  endtask
+
   initial begin
-    int unsigned r;
+    /* verilator lint_off UNUSEDSIGNAL */
+    int unsigned r;                    // a random word, used in parts
+    /* verilator lint_on UNUSEDSIGNAL */
+    realtime     dly;
     tb_seed_init();
     repeat (3) @(posedge clk);
     rst_n <= 1'b1;
     while (e < NE) begin
       @(posedge clk);
       r = tb_rand();
-      if (r[31:22] == 10'd0) begin              // reset inside the cycle, held one to three edges
-        #(1 + 32'(r[13:12]));                    // 1 to 4 ns after the edge: never on an edge
-        if (q1 !== 1'b1 || q3 !== RV3) n_rst_mid = n_rst_mid + 1;
-        rst_n = 1'b0;
-        #0.1;
-        `TB_CHECK(q1 === 1'b1 && q3 === RV3, "q not at RST_VAL at once after rst_n fell")
-        repeat (1 + 32'(r[17:16]) % 3) @(posedge clk);
-        rst_n <= 1'b1;
+      if (e == NE / 2) begin                    // directed: both q away from RST_VAL, then a reset mid-cycle
+        d1 <= 1'b0;
+        d3 <= ~RV3;
+        repeat (3) @(posedge clk);
+        reset_mid(2, 2);
+      end else if (r[31:22] == 10'd0) begin     // random reset inside the cycle
+        reset_mid(1 + 32'(r[13:12]), 1 + 32'(r[17:16]) % 3);
       end else if (r[3:0] == 4'd0) begin       // a change inside the cycle, 1 to 4 ns after the edge
-        #(1 + 32'(r[5:4]));
+        dly = 1 + 32'(r[5:4]);
+        tb_async(dly);
         d1 = r[8];
         d3 = r[11:9];
         n_mid = n_mid + 1;
@@ -99,7 +121,7 @@ module tb_uart_sync2;
     tb_cover("q fell two edges after d", n_fall);
     tb_cover("q held at RST_VAL in or just after reset", n_hold);
     tb_cover("d changed between edges", n_mid);
-    tb_cover("reset asserted mid-cycle with q away from RST_VAL", n_rst_mid);
+    tb_cover("reset mid-cycle with both q away from RST_VAL", n_rst_mid);
     tb_finish();
   end
 

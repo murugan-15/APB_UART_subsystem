@@ -5,8 +5,9 @@
 // Domain: clk (pclk before v1.0, clk_uart from v1.0, D-051); rst_n the domain's synchronized reset.
 // div is the divisor in use, held by uart_regs (BAUDDIV, reset 54, D-071, D-081). tick is high for
 // one cycle every div cycles. A change of div (a BAUDDIV load) does not restart the counter: the
-// next tick comes in the first cycle in which the count has reached the new div - 1, at once if
-// it is already there (D-074). div = 0 is never in use (a write of 0 is refused, REQ-ERR-014);
+// next tick comes in the first cycle in which the count has reached or passed the new div - 1, so
+// in the first cycle the new div is in use (the cycle after the load cycle, D-081) if the count is
+// already there or past it (D-074). tick is combinational from cnt_q and div. div = 0 is never in use (a write of 0 is refused, REQ-ERR-014);
 // it would give a tick every 65536 cycles. No parameters: BAUDDIV.DIV is 16 bits (D-071).
 `default_nettype none
 
@@ -20,7 +21,9 @@ module uart_baud (
   localparam int unsigned DIV_MAX = 65535;               // BAUDDIV.DIV is 16 bits (D-071)
   localparam int unsigned CNT_W   = $clog2(DIV_MAX);     // count 0 to DIV_MAX - 1: 16 bits (D-091)
 
-  logic [CNT_W-1:0] cnt_q;    // cycles since the last tick, minus 1; 0 after reset and after a tick
+  logic [CNT_W-1:0] cnt_q;    // cycles since the last tick, minus 1; 0 after reset and after a tick.
+                              // At most the largest div in use - 1; after a load to a smaller div it
+                              // can sit above the new div - 1 for the one cycle that then ticks.
   logic [CNT_W-1:0] cnt_d;
   logic [15:0]      last;     // the count at which the tick fires: div - 1
 
@@ -49,7 +52,11 @@ module uart_baud (
   end
 `endif
 
+`ifdef MUT_BAUD_SYNC_RST
+  always_ff @(posedge clk) begin           // mutant baud_sync_rst: the counter's reset waits for an edge
+`else
   always_ff @(posedge clk or negedge rst_n) begin
+`endif
     if (!rst_n) cnt_q <= '0;
     else        cnt_q <= cnt_d;
   end

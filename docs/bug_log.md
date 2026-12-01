@@ -78,10 +78,14 @@ Classification:  harness
 Fix:             a mutant counts as caught only if its report holds "verdict FAIL" and a FAIL line from the run;
                  a failed build reports NOT-RUN(build) and fails the target; mutant builds waive only
                  UNUSEDSIGNAL (the bypassed flop), the clean build keeps -Wall (Makefile, M1.1 commit).
-Regression:      `make mutants`: before the waiver 3 of 5 NOT-RUN, 0 MISSED; after it and tb_uart_baud, 5 of 5
-                 caught, each report with its FAIL lines (e.g. tick_off: "FAIL 560000 tick 0 with k 54, div 54").
-Prevention:      the NOT-RUN outcome is part of the target; tb_uart_baud did not exist when the bug showed, so the
-                 two baud mutants were the natural planted case.
+Regression:      `make mutants`: after the guard, 4 of 5 NOT-RUN (sync_1flop and rst_1flop: UNUSEDSIGNAL on the
+                 bypassed flop; tick_off and load_restart: tb_uart_baud not yet written), rst_sync_assert caught;
+                 after tb_uart_baud and the lint fix, 5 of 5 caught, each report with its FAIL lines (e.g. tick_off:
+                 "FAIL 560000 tick 0 with k 54, div 54").
+Prevention:      the not-run outcome is part of the target, and a planted row proves it: tb_build_twin
+                 (TB_BUILD_TWIN, an undeclared name in tb_check.svh) must come out not-run. After the second read
+                 (M11-16, M11-17) a mutant counts as caught only on a behaviour FAIL line, not a missed cover, and
+                 the bypassed flops are read by a `mut_unused` signal, so mutant builds need no waiver.
 Lesson:          A must-fail check must tell "failed for the planted reason" from "did not run" (BUG-002's
                  lesson again: a check can pass for the wrong reason).
 
@@ -99,9 +103,49 @@ Classification:  testbench
 Fix:             asynchronous changes fall 1 to 4 ns after a rising edge in tb_uart_rst_sync and tb_uart_sync2 (the
                  latter had the same pattern); the watcher split into `@(posedge rst_n)` and `@(negedge rst_n)`.
 Regression:      both tests pass on Verilator and Icarus (seeds 3, 5); the three synchronizer mutants still caught.
-Prevention:      every directed test runs on both simulators before it is relied on; a race that one simulator's
-                 ordering hides shows on the other.
+Prevention:      asynchronous stimulus goes through tb_async (tb_check.svh), which fails any change that lands on a
+                 clock edge; the planted row tb_race_twin (TB_RACE_TWIN: the old 5 ns delay) must be caught, and is
+                 (`make mutants`). `make sim SIM=both` runs a test on both simulators (second read M11-22).
 Lesson:          A random delay range must exclude the checking edge, not only the driving edge.
+
+### BUG-005 — A testbench check that could not fail: the baud counter's asynchronous reset
+Date:            2026-12-01
+Found by:        second read of M1.1 (private m1_1_read.md, M11-10, ERROR)
+Reproduce:       tb_uart_baud at 0681396 with uart_baud's counter flop changed to `always_ff @(posedge clk)`
+                 (synchronous reset): seeds 1, 2, 3 all PASS.
+Symptom:         the test passed with the asynchronous reset removed, which D-001 and D-093 require.
+Evidence:        the reset was asserted at k = 21 with div 54, where tick is 0 before and after the reset, so
+                 "tick low 0.1 ns after rst_n fell" held either way.
+Hypothesis:      a check is only as strong as the state it is applied in; here the state made it vacuous.
+Root cause:      testbench: the check's precondition (tick high before the reset) was never established.
+Classification:  testbench
+Fix:             the reset is asserted 7 ns into a tick cycle (k == div == 54), the test first checks tick is high,
+                 then low 0.1 ns after rst_n falls; a cover counts the drop. Named mutant baud_sync_rst added.
+Regression:      `make mutants`: baud_sync_rst caught ("FAIL ... tick still high 0.1 ns after rst_n fell in a
+                 tick cycle"); the clean test passes on both simulators, Verilator seeds 1 to 50.
+Prevention:      the mutant stays in tb/mutants/mutants.txt; every reset check states the value it expects to
+                 change and checks it before the reset.
+Lesson:          Check a reset where it changes something, and prove it with a mutant that keeps the old value.
+
+### BUG-006 — `pipefail` turned a grep match into a failure
+Date:            2026-12-01
+Found by:        `make lint` and `make mutants` after the second-read fixes, before commit
+Reproduce:       a recipe under `set -o pipefail` with `cmd | grep -q PATTERN` where cmd exits nonzero or
+                 writes after grep has exited
+Symptom:         the lint self-test reported "0 of 3 readers reject the planted file" and three mutants with real
+                 FAIL lines reported "cover-only".
+Evidence:        each reader's output did hold its code (WIDTHTRUNC, mixed-var-assigns,
+                 blocking_assignment_in_always_ff); the mutants' reports held lines such as "FAIL 560000 tick 0".
+Hypothesis:      pipefail takes the pipeline's status from any failing stage: the linter's own nonzero exit, or
+                 the SIGPIPE the producer gets when `grep -q` stops reading at its first match.
+Root cause:      script: a pipeline's exit status used as a match test under pipefail.
+Classification:  harness
+Fix:             the output is captured first and searched with a here-string (lint), or counted with `grep -c`,
+                 which reads all its input (mutants).
+Regression:      `make lint`: 3 of 3 for the planted codes, and the same greps on rtl/uart_baud.sv give 0 of 3;
+                 `make mutants`: 9 of 9 as expected.
+Prevention:      both targets' must-fail rows: a broken match shows as a twin not rejected or a mutant not caught.
+Lesson:          Under pipefail, never take `producer | grep -q` as the match result.
 
 ## Notes on the rebuilt line (2026-10-13)
 

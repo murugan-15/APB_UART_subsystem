@@ -34,6 +34,8 @@ module uart_rst_sync (
 
 `ifdef MUT_RST_1FLOP
   assign rst_n = meta_q;           // mutant rst_1flop: release one edge early (reset_release.py --plant)
+  logic mut_unused;                // the bypassed flop, read here so lint stays clean (*unused*)
+  assign mut_unused = sync_q;
 `else
   assign rst_n = sync_q;
 `endif

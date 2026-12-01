@@ -3,8 +3,10 @@
 //
 // lint_twin: the must-fail twin of `make lint` (conventions rule 18). Each of the three readers of rule 16
 // must reject this file; `make lint` runs them on it after the real run and fails if any reader accepts it.
-// Planted: a truncating assignment (Verilator -Wall: WIDTHTRUNC), a variable driven by always_comb and by
-// a continuous assignment (slang's analysis pass: multiple drivers), a blocking assignment in always_ff
+// Planted, one per reader, and `make lint` requires each reader's own code in its output: a truncating
+// assignment (Verilator -Wall: WIDTHTRUNC; it also reports other warnings here, which do not count), a
+// variable driven by always_comb and by a continuous assignment (slang's analysis pass: "cannot mix
+// continuous and procedural assignments", -Wmixed-var-assigns), a blocking assignment in always_ff
 // (svlint: blocking_assignment_in_always_ff).
 `default_nettype none
 

@@ -4,7 +4,10 @@
 // tb_check.svh: shared self-checking pieces for the directed tests (conventions rule 8).
 // Include inside a testbench module. Provides:
 //   `TB_CHECK(cond, msg)   count a check; on failure print "FAIL <time> <msg>" and count an error
-//   tb_seed_init()         read +seed=<n> (default 1), print it (conventions section 7)
+//   tb_seed_init()         read +seed=<n> (default 1), print it (conventions section 7); seed 0 runs as
+//                          state 1 (xorshift32 has no zero state), so seeds 0 and 1 are the same run
+//   tb_async(ns)           wait ns, for stimulus between edges; FAIL if it then lands on a clock edge, where
+//                          stimulus and check would share a time step (BUG-004; clock period 10 ns)
 //   tb_rand()              the next number of a xorshift32 stream from the seed (same on every simulator)
 //   tb_cover(name, n)      a scenario the test must reach: n == 0 is an error
 //   tb_finish()            print the verdict: "PASS" with the counts, or "FAIL" and a nonzero exit ($fatal)
@@ -27,14 +30,26 @@ task automatic tb_seed_init();
   string wave;
   int unsigned seed;
   if (!$value$plusargs("seed=%d", seed)) seed = 1;
-  if (seed == 0) seed = 1;                      // xorshift32 has no zero state
-  tb_state = seed;
-  $display("SEED %0d", seed);
+  tb_state = (seed == 0) ? 1 : seed;            // xorshift32 has no zero state
+  $display("SEED %0d (state %0d)", seed, tb_state);
   if ($value$plusargs("wave=%s", wave)) begin
     $dumpfile(wave);
     $dumpvars(0);
   end
 endtask
+
+localparam longint TB_HALF_PS = 5000;          // half of the 10 ns clock period of every directed test
+
+task automatic tb_async(input realtime ns);
+  longint t_ps;
+  #(ns);
+  t_ps = longint'($realtime * 1000.0);
+  `TB_CHECK(t_ps % TB_HALF_PS != 0, $sformatf("asynchronous stimulus on a clock edge at %0t", $time))
+endtask
+
+`ifdef TB_BUILD_TWIN
+  initial tb_build_twin_undeclared = 1'b1;      // planted: must not build (make mutants expects NOT-RUN, BUG-003)
+`endif
 
 function automatic int unsigned tb_rand();
   tb_state = tb_state ^ (tb_state << 13);
