@@ -1,0 +1,73 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan -->
+# Architecture — APB UART
+
+The Gate 3 architecture, collected from the decisions that fix it. Nothing here is decided in this file: each line names
+its decision, and a change starts there. Register layout: `docs/register_map.md`, generated from `rdl/uart_regs.rdl`
+(D-071). Requirements: `docs/spec.md`.
+
+## Ports and parameters (D-085)
+
+| Port | Dir | Width | Version | Note |
+|---|---|---|---|---|
+| `pclk` | in | 1 | all | APB clock (D-080) |
+| `presetn` | in | 1 | all | the only reset: asynchronous assertion, deassertion synchronized per clock domain (D-001, D-080) |
+| `psel`, `penable`, `pwrite` | in | 1 | all | APB3 signal set; no PSTRB, PPROT or PWAKEUP (A-01) |
+| `paddr` | in | `ADDR_W` | all | every bit decoded (D-027, D-079) |
+| `pwdata` | in | 32 | all | |
+| `prdata` | out | 32 | all | |
+| `pready`, `pslverr` | out | 1 | all | no wait states (D-028) |
+| `uart_rx` | in | 1 | all | asynchronous; a 2-flop synchronizer (D-084) |
+| `uart_tx` | out | 1 | all | high when no frame is in flight |
+| `irq` | out | 1 | all | D-046 |
+| `clk_uart` | in | 1 | v1.0 | the UART clock, any frequency; the promised rates at 100 MHz (D-051, D-075, D-080) |
+
+| Parameter | Legal | Default | Decision |
+|---|---|---|---|
+| `DEPTH` | a power of two, 4 to 256 | 16 | D-040 |
+| `ADDR_W` | 5 to 32 | 12 (a 4 KB window) | D-079 |
+
+## Block diagram
+
+```text
+          pclk domain                                  | UART domain (clk_uart at v1.0; pclk before, D-051)
+                                                       |
+ APB ──► uart_regs ── CTRL, BAUDDIV ──[handshake]──────┼─► uart_baud ── tick ──┬─► uart_transmitter ──► loopback ─► uart_tx
+        (decode,     INT_EN, INT_STATUS ◄─[toggle]─────┼── events              │      ▲ pop (tick only)    mux
+         PSLVERR) ── TXDATA push ─► TX FIFO ───────────┼──────────────────────────────┘                      │
+                  ◄─ RXDATA pop ─── RX FIFO ◄──────────┼── push ◄─ uart_receiver ◄─ loopback mux ◄─ 2-flop sync ◄─ uart_rx
+        irq ◄── INT_STATUS & INT_EN                    |   (synchronous FIFOs before v1.0, Gray-pointer async FIFOs at v1.0)
+        reset synchronizer (presetn)                   |   reset synchronizer (presetn, v1.0)
+```
+
+The handshake and toggle crossings exist at v1.0 only; before v1.0 the same signals are wires in one domain.
+
+## Modules (D-085; one per file, conventions §3)
+
+| Module | Role | Decisions |
+|---|---|---|
+| `apb_uart` | top: wiring, the loopback mux after the uart_rx synchronizer | D-052, D-083 |
+| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, INT_EN, INT_STATUS, irq | D-027, D-044 to D-049, D-071, D-081 |
+| `uart_fifo` | synchronous FIFO, inferred array, synchronous write and asynchronous read | D-040, D-072 |
+| `uart_async_fifo` | v1.0: Gray-pointer asynchronous FIFO | D-051, D-084 |
+| `uart_baud` | tick every BAUDDIV cycles; a load keeps the counter | D-045, D-074 |
+| `uart_transmitter` | pops only in a tick cycle; frame format taken at the pop | D-050, D-065, D-082 |
+| `uart_receiver` | shared tick, majority of ticks 7, 8, 9, false-start rejection, re-arm in STOP | D-017, D-073, D-078 |
+| `uart_sync2` | 2-flop synchronizer | D-084 |
+| `uart_rst_sync` | reset synchronizer, one per clock domain | D-001, D-080 |
+
+## Rules fixed at Gate 3
+
+- BAUDDIV load (D-081): the pending register is set at the end of a legal write's completing cycle; the load is the first
+  later cycle with both state machines in IDLE as the cycle starts (D-060); STATUS.BAUD_PEND is the pending register.
+- LOOPBACK (D-083): held like BAUDDIV and applied at the end of a cycle with both state machines in IDLE as the cycle
+  starts; no frame is cut.
+- Crossings at v1.0 (D-076, D-084): 2-flop synchronizers; one 4-phase handshake each for CTRL and BAUDDIV; a toggle
+  synchronizer for each INT_STATUS event; Gray-pointer FIFOs. The v1.0 row texts and latency bounds come at the start of
+  the v1.0 pass (D-087). CDC sign-off: written review plus a netlist script (D-077).
+
+## Board test sequencer (D-086, designs D-008)
+
+`rtl/board/`: after reset, write BAUDDIV 54 and CTRL (TX_EN, RX_EN); at v1.0 a loopback self-test (LD0 pass, LD1 fail);
+send a fixed ASCII message, polling STATUS; then echo RXDATA to TXDATA, polling STATUS. The centre button is the reset.
+The same top is the simulation integration test.
