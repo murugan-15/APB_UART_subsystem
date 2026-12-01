@@ -40,7 +40,7 @@ addrmap uart_regs {
         field { sw = r; hw = w; desc = "TX FIFO full flag (level DEPTH)."; } TX_FULL[1:1] = 0;
         field { sw = r; hw = w; desc = "RX FIFO empty flag (level 0)."; } RX_EMPTY[2:2] = 1;
         field { sw = r; hw = w; desc = "RX FIFO full flag (level DEPTH)."; } RX_FULL[3:3] = 0;
-        field { sw = r; hw = w; desc = "1 when the TX FIFO is empty and the transmitter state machine is in IDLE: all written bytes have left uart_tx (D-071)."; } TX_IDLE[4:4] = 1;
+        field { sw = r; hw = w; desc = "1 when the TX FIFO is empty and the transmitter state machine is in IDLE: every byte the TX FIFO accepted has been sent (D-071)."; } TX_IDLE[4:4] = 1;
         field { sw = r; hw = w; desc = "1 while a written BAUDDIV value waits for both state machines to be in IDLE (D-045, D-060)."; } BAUD_PEND[5:5] = 0;
     } STATUS @ 0x08;
 
@@ -77,7 +77,7 @@ addrmap uart_regs {
 
     reg {
         name = "Interrupt status";
-        desc = "Bits [2:0] read the live sources and ignore writes; bits [7:3] are sticky events, cleared by a write of 1 (D-043); a set by a source other than the APB in the cycle of the clear wins (D-042, D-049). A read has no side effect. irq is the OR of every bit with its INT_EN bit (D-046).";
+        desc = "Bits [2:0] read the live sources and ignore writes; bits [7:3] are sticky events, cleared by a write of 1 (D-043); a set by a source other than the APB in the cycle of the clear wins (D-042, D-049). A read has no side effect. irq is the OR, over every bit, of that bit AND its INT_EN bit (D-046).";
         field { sw = r; hw = w; desc = "Live: the TX FIFO empty flag."; } TX_EMPTY[0:0] = 1;
         field { sw = r; hw = w; desc = "Live: RX level at or above CTRL.RX_THR (D-048)."; } RX_THR[1:1] = 0;
         field { sw = r; hw = w; desc = "Live: the RX timeout condition (D-047, D-061)."; } RX_TIMEOUT[2:2] = 0;

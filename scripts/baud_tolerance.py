@@ -18,7 +18,7 @@ error with the far-end bound of the opposite sign, so it is printed as |own| + f
 Worst mismatch at the far-end limit (D-068): the far end at +-3 % of nominal against the block's own rate, the larger of
 1.03 / (1 + own) - 1 and 1 - 0.97 / (1 + own) over the promised rates: what the receiver must absorb.
 
-Docs check (--docs): every number D-068 and docs/spec.md print from this script is compared with the computed value
+Docs check (--docs): every number D-068, D-071, rdl/uart_regs.rdl and docs/spec.md print from this script is compared with the computed value
 (the promised rate list, 0.469 %, -3.119 % at D = 14 and 7, the 1.36 % far-end bound, the worst mismatch); its
 self-test changes one printed number and must see it refused. The model imports PROMISED from here (one list).
 
@@ -91,12 +91,18 @@ def doc_numbers():
         'divisors': f'D = {rows[unprom[0]][0]} and {rows[unprom[1]][0]}',
         'far': f'{far_max * 100:.2f} %',
         'mismatch': f'{m * 100:.2f} % at {mr}',
+        # D-071: the slowest rate of a 16-bit and of a 10-bit divisor, and the BAUDDIV reset value for 115200
+        'div16': f'reach {round(PCLK_BOARD / (16 * 0xFFFF))} baud',
+        'div10': f'slowest rate {round(PCLK_BOARD / (16 * 0x3FF))}',
+        'reset': f'{own(PCLK_BOARD, 115200)[0]} gives 115200',
+        'rdl_reset': f'DIV[15:0] = {own(PCLK_BOARD, 115200)[0]}',
     }
 
 
 def docs_problems(texts, nums):
     """texts: {name: text}. Every expected string must appear in the place that prints it."""
-    want = {'D-068': ('rates', 'own', 'unpromised', 'divisors', 'mismatch'), 'REQ-TIM-004': ('rates', 'far')}
+    want = {'D-068': ('rates', 'own', 'unpromised', 'divisors', 'mismatch'), 'REQ-TIM-004': ('rates', 'far'),
+            'D-071': ('div16', 'div10', 'reset'), 'RDL': ('reset', 'rdl_reset')}
     probs = []
     for name, keys in want.items():
         for k in keys:
@@ -110,7 +116,10 @@ def doc_texts():
     d068 = re.search(r'^### D-068 .*?(?=^### |^## )', dec, re.M | re.S).group(0)
     spec = (ROOT / 'docs/spec.md').read_text()
     row = re.search(r'^\| REQ-TIM-004 \|.*$', spec, re.M).group(0)
-    return {'D-068': re.sub(r'\s+', ' ', d068), 'REQ-TIM-004': row}
+    d071 = re.search(r'^### D-071 .*?(?=^### |^## )', dec, re.M | re.S).group(0)
+    d071 += ''.join(re.findall(r'^\| D-071 \|.*$', dec, re.M))      # with its errata rows (entries are never edited)
+    rdl = (ROOT / 'rdl/uart_regs.rdl').read_text()
+    return {'D-068': re.sub(r'\s+', ' ', d068), 'REQ-TIM-004': row, 'D-071': re.sub(r'\s+', ' ', d071), 'RDL': rdl}
 
 
 def self_check():
@@ -136,13 +145,14 @@ def main():
     if "--docs" in sys.argv:
         nums, texts = doc_numbers(), doc_texts()
         planted = dict(texts, **{'D-068': texts['D-068'].replace(nums['own'], '0.470 %')})
-        if not docs_problems(planted, nums):
+        planted71 = dict(texts, **{'D-071': texts['D-071'].replace(nums['div10'], 'slowest rate 6108')})
+        if not docs_problems(planted, nums) or not docs_problems(planted71, nums):
             print("docs check self-test: FAIL (a changed number was not refused)")
             return 1
         probs = docs_problems(texts, nums)
         for p in probs:
             print(f"docs check: {p}")
-        print(f"docs check: {'FAIL' if probs else 'pass'} (self-test: a changed number refused)")
+        print(f"docs check: {'FAIL' if probs else 'pass'} (self-test: a changed number in D-068 and in D-071 refused)")
         return 1 if probs else 0
     return 0
 
