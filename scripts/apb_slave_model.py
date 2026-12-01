@@ -135,6 +135,8 @@ PLANTS = {                                   # name: (row it breaks, description
     'done_early':   ('REQ-FUNC-013', 'TX_DONE set when the last byte leaves the TX FIFO (the rejected option of D-020)'),
     'loop_leak':    ('REQ-FUNC-014', 'in loopback uart_tx follows the transmitter instead of staying high'),
     'loop_rx':      ('REQ-FUNC-014', 'in loopback the receiver still listens to uart_rx'),
+    'break_two':    ('REQ-FUNC-016', 'after a framing-error push the previous sample reads 1, so one break gives a second byte (against D-089)'),
+    'wait_hi':      ('REQ-FUNC-004', 'the BAUDDIV load also waits for uart_rx high, as a WAIT_HI receiver would (the rejected option of D-089)'),
     'loop_now':     ('REQ-FUNC-022', 'a LOOPBACK change applies at once, during a frame (the rejected option of D-083)'),
     'pop_any_phase': ('REQ-FUNC-015', 'the transmitter pops in any cycle, not only in a tick cycle (the rejected option of D-082)'),
     'msb_first':    ('REQ-FUNC-015', 'the transmitter sends the data bits MSB first'),
@@ -322,6 +324,8 @@ class Slave:
                 else:
                     rxf = [rxf[0], k, sm, vt]
             prev = sample
+            if p == 'break_two' and char is not None and char & FE_BIT and rxf is None:
+                prev = 1
         # APB reads
         prdata, pop_rx, push_tx, set_ovf, wreg, clear, stick = 0, False, False, False, None, 0, 0
         if done and not pwrite:
@@ -414,7 +418,7 @@ class Slave:
         self.regs[INT_STATUS] = (((st | sets) & ~clear) if p == 'clear_wins' else ((st & ~clear) | sets)) | stick
         if self.txf is None and self.rxf is None:       # D-083: LOOPBACK applies with both state machines in IDLE
             self.lb = bool(self.regs[CTRL] & LOOPBACK)
-        if self.pend and (p == 'baud_now' or (self.txf is None and self.rxf is None)):
+        if self.pend and (p == 'baud_now' or (self.txf is None and self.rxf is None and (p != 'wait_hi' or self.sync[1]))):
             self.active, self.pend = self.regs[BAUDDIV], False          # D-074: the counter keeps counting
             self.bcnt = 0 if tick or p == 'load_restart' else self.bcnt + 1
         else:
@@ -493,6 +497,7 @@ class Checker:
         self.qt = []                     # TX FIFO as the checker sees it (D-038): writes at the pins, shifter pop strobe
         self.n = 0
         self.since = None                # cycles since the last tick; None: the next interval is not checked
+        self.brk = False                 # the last frame on uart_rx was a break
         self.lb_ck = False               # D-083: the loopback in use, as the checker holds it
         self.floor = 0                   # D-074: after a load, the next tick no earlier than this many cycles
         self.ticks, self.restart = 0, 'reset'   # ticks since the last RX timeout restart, and what restarted it
@@ -517,6 +522,7 @@ class Checker:
         if not a['regs'][CTRL] & RX_EN:
             self.bump('frame sent with RX_EN 0', 1)
         self.line.append(fr)
+        self.brk = bool(fr.get('brk'))                   # a break on uart_rx (D-089's cover)
 
     def tx_row(self, m):
         return 'REQ-FUNC-009' if m and m['off'] else 'REQ-FUNC-012' if m and m['changed'] else 'REQ-FUNC-015'
@@ -579,7 +585,7 @@ class Checker:
             self.floor = self.since + 1
         if before['pend'] and not load:
             self.bump('baud load deferred by a frame', line)
-        if load and out['uart_rx'] == 0:                 # D-060: the receiver is in IDLE during a break (S4-2)
+        if load and out['uart_rx'] == 0 and self.brk:    # D-060: the receiver is in IDLE during a break (D-089)
             self.bump('BAUDDIV load during a break', line)
         # the APB transfer
         exp_tx = qt0[1:] if pop and qt0 else list(qt0)
@@ -957,7 +963,7 @@ class Driver:
                 n = self.todo.pop(0)[1]
                 self.bits, self.i, self.k, self.blen, self.spike = [0] * n + [1, 1], 0, 0, 16, None
                 par = 0 if self.env.s.regs[CTRL] & PAR_EN else None
-                self.env.c.line_start(dict(byte=0, stop1=0, par=par, one_stop=False))
+                self.env.c.line_start(dict(byte=0, stop1=0, par=par, one_stop=False, brk=True))
                 return
             if self.todo[0][0] == 'glitch':
                 n = self.todo.pop(0)[1]
