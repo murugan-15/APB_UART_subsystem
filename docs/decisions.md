@@ -1632,8 +1632,8 @@ Decision:      Each named mutant in `tb/mutants/` must fail the check its requir
                the regression, a formal job or an elaboration sweep. Conventions rule 21 says so.
 Alternatives:  Keep "the regression must fail on each" and move REQ-IF-012's and REQ-PAR-001's twins into the
                regression.
-Reason:        REQ-IF-012's twin setup_ctrl is caught only by formal and REQ-PAR-001's twin depth_any by an elaboration
-               sweep (their agreed cells); a rule that names only the regression disagrees with them (second read of
+Reason:        REQ-IF-012's twin setup_ctrl is caught only by formal and REQ-PAR-001's RTL twin (the check built with
+               the upper bound 512) by the elaboration script (their agreed cells); a rule that names only the regression disagrees with them (second read of
                the verification plan, P-14).
 Impact:        conventions rule 21; `docs/verification_plan.md` section 5.
 Decided by:    me (2026-12-01, VP-05, "I accept all")
@@ -1656,9 +1656,10 @@ Supersedes:    none
 ### D-097 — Every mutation that survives mcy is explained or killed
 Date:          2026-12-01
 Phase:         4
-Decision:      Every random mutation that mcy reports as not detected is either shown equivalent (no input sequence
-               can tell it from the design: a written reason, read by a second reader) or killed by a new check before
-               the release that reports the score.
+Decision:      mcy runs with a fixed seed, logged in its report (probe p19). Every random mutation it reports as not
+               detected is either shown equivalent (no input sequence can tell it from the design: by an eqy or formal
+               equivalence job where one runs, else by a written reason read by a second reader) or killed by a new
+               check before the release that reports the score.
 Alternatives:  Report the two scores of conventions rule 21 only; a minimum score without explanations.
 Reason:        A survivor is either a missing check or an equivalent mutant; only an explanation tells the two apart,
                and a score alone hides which.
@@ -1666,23 +1667,24 @@ Impact:        the mutation report at Gate 7; `docs/verification_plan.md` sectio
 Decided by:    me (2026-12-01, VP-07, "I accept all")
 Supersedes:    none
 
-### D-098 — No APB transfer in the first two cycles after presetn rises (VP-01)
+### D-098 — No APB transfer starts before the second pclk edge with presetn sampled high (VP-01)
 Date:          2026-12-01
 Phase:         4
-Decision:      An APB transfer whose Setup cycle is one of the first two pclk cycles with presetn high is unsupported
-               behaviour (UB-09): its completion and its effect are not defined. The simulation and formal checkers
-               hold the requester to it with an `ASSUME` (conventions rule 11). A frame whose start bit begins while
-               the internal reset is asserted may be lost or received with a framing error (UB-10).
+Decision:      An APB transfer whose Setup cycle begins before the second rising pclk edge at which presetn is
+               sampled high is unsupported behaviour (UB-09): its completion and its effect are not defined. The
+               simulation and formal checkers hold the requester to it with an `ASSUME` (conventions rule 11).
 Alternatives:  Hold PREADY low while the internal reset is asserted, so such a transfer waits; no reset synchronizer
                for the APB clock domain (presetn assumed synchronous to pclk).
 Reason:        With the 2-flop reset synchronizer of D-080, a transfer whose Setup is in the first cycle with presetn
                high completes while the block is still in internal reset when presetn rises at a pclk edge, and one in
                the first two cycles when it rises between edges and the first flop resolves late
-               (`scripts/reset_release.py`, with a planted 1-flop synchronizer refused). R4 says nothing about
-               transfers right after release [R4 §2.1]. Holding PREADY low would change REQ-IF-001 and D-028; dropping
+               (`scripts/reset_release.py`, in `make check-docs` with a planted 1-flop synchronizer refused). R4 defines
+               PRESETn as the active-LOW reset, normally connected to the system bus reset [R4 §2.1]; it states no rule
+               for transfers right after release. Holding PREADY low would change REQ-IF-001 and D-028; dropping
                the synchronizer would reverse part of D-080 and D-001.
-Impact:        `docs/spec.md` UB-09 and UB-10; REQ-RST-001's coverage; the checkers' `ASSUME` at Gates 5 and 8; the
-               integration notes of the datasheet (Gate 11).
+Impact:        `docs/spec.md` UB-09; REQ-RST-001's coverage; the checkers' `ASSUME` at Gates 5 and 8; the board test
+               sequencer of D-086 (an APB requester reset by a button, so an asynchronous release: its first transfer
+               follows UB-09, Gate 10); the integration notes of the datasheet (Gate 11).
 Decided by:    me (2026-12-01, VP-01 option A, "I accept all (VP-01a's A option)")
 Supersedes:    none
 
@@ -1724,3 +1726,7 @@ changes (see the note at the top).
 | D-088 | Decision | then returns to IDLE | then returns to IDLE at the stop bit's 16th tick; the next pop needs a later tick (D-082), so back-to-back frames are one tick apart (the last stop bit 17 ticks on the line). That IDLE tick is where a BAUDDIV load or a LOOPBACK change applies while software keeps the TX FIFO fed (D-060); a STOP-to-START path would close it. IDLE and the bit states name the transmitter's serial output, which is uart_tx except in loopback (D-052) | 2026-12-01 second read of set 4, K-09 |
 | D-093 | Reason | a synchronizer or previous sample at 1 cannot show a false start at release | the uart_rx synchronizer and the previous sample at 1 cannot show a false start at release, and every other synchronizer at its signal's reset value shows no event, request or non-empty FIFO | 2026-12-01 re-read of the set 4 fix, L-02 |
 | D-077 | Impact | A Gate 8 or Gate 10 script and its must-fail fixture | the script and its must-fail fixture are built and shown failing in the v1.0 pass of Gate 5 (D-054, the REQ-NF-002 cell) and relied on from then to Gate 10 | 2026-12-01 second read of the verification plan, P-21 (VP-02) |
+| D-098 | Decision | ... with an `ASSUME` (conventions rule 11). A frame whose start bit begins while the internal reset is asserted may be lost or received with a framing error (UB-10). | ... with an `ASSUME` (conventions rule 11). (UB-10 removed: out of reset RX_EN is 0, REQ-RST-001, and the receiver starts a frame only while RX_EN is 1, REQ-FUNC-010, so no frame is taken across the reset; setting RX_EN during a frame is UB-04.) The forbidden Setup cycles are counted from the edges at which presetn is sampled high, so a clocked check can count them. | 2026-12-01 second read of the Gate 4 batch, B4-03 (ERROR), B4-04 |
+| D-098 | Reason, Impact | R4 says nothing about transfers right after release [R4 §2.1]; Impact without the board sequencer | R4 defines PRESETn only [R4 §2.1] and states no rule for transfers after release; Impact adds the D-086 sequencer (an asynchronous button release) | 2026-12-01 second read of the Gate 4 batch, B4-02, B4-08 |
+| D-095 | Reason | REQ-PAR-001's twin depth_any by an elaboration sweep | REQ-PAR-001's RTL twin (upper bound 512) by the elaboration script; depth_any is the model's twin | 2026-12-01 second read of the Gate 4 batch, B4-01 |
+| D-097 | Decision | (no seed; equivalence by a written reason) | mcy runs with a fixed, logged seed (p19); equivalence by eqy or a formal equivalence job where one runs, else a written reason | 2026-12-01 second read of the Gate 4 batch, B4-11 |
