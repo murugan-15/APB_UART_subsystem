@@ -4,9 +4,9 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 4 — Verification plan (Gate 3 closed 2026-12-01; Gate 2 closed 2026-11-30)
+Current phase/gate: 5 — Stage 1 RTL (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
-Active milestone:   none — Gate 4 deliverable: docs/verification_plan.md, generated from the verify record
+Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
 Last updated:       2026-12-01
 ```
 
@@ -18,7 +18,7 @@ Last updated:       2026-12-01
 | 1 Learn | done (2026-11-27) | `docs/context_note.md` (fresh read: 1 error, fixed; acceptance read: 0 content errors); exit checks: guide check and self-test pass, check_quality_plan and `make check-docs` pass, rule audit of 45 boxes (`rule_audit.py` 100 of 100 checks; the guide, `rule_audit.py` and check_quality_plan are in the private repository), errata trend recorded; three weighted acceptance samples (1, 3, 1 content errors, all fixed); closed on measured error rates with the study guide frozen (D-022) |
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | done (2026-12-01, approved by the owner) | `docs/architecture.md`, `docs/register_map.md` (from `rdl/uart_regs.rdl`, D-071), D-071 to D-093 in four decision sets; every second-read chain closed at 0 ERROR (private set2_read, d078_read, set3_read, set3_fix_read, set4_read, set4_fix_read); model 88 of 88 planted bugs over 57 rows; verify record 61 rows agreed; checkpoint graded (private learning_log) |
-| 4 Verification plan | in progress | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
+| 4 Verification plan | done (2026-12-01, approved by the owner) | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
 | 5 Stage 1 RTL | not started | |
 | 6 Stage 2 RTL | not started | |
 | 7 Stage 3 verification | not started | |
@@ -41,7 +41,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 1 | Tools for the later gates chosen and probed before anything relies on them (D-011 to D-014) | uvm-verilator, mcy, eqy, svlint, slang, PeakRDL, lcov, sigrok-cli, reuse; probes p15 to p27; `make license` | pass (2026-11-15): `make probe` 48 / 20 / 0 matches the new baseline; `reuse lint` and `make check-docs` pass |
 | 2 | Requirements traceable by ID | `docs/spec.md` with REQ-* IDs | pass (2026-11-30): 54 REQ rows, check 8 of `make check-docs` passes on the real file (it first refused 6 rows with more than one shall); every behaviour row has a planted bug the model catches (68 of 68); `baud_tolerance.py --docs` passes |
 | 3 | One register description generating docs and C header (D-007); board test sequencer designed (D-008) | SystemRDL + PeakRDL (`rdl/`, probed in p21); `rtl/board/` | pass (2026-12-01): `make rdl` generates `rdl/gen/uart_regs.h` and `docs/register_map.md`; `rdl_gen.py --check` in `make check-docs` refuses a stale file or a drifted model constant (its own planted errors, 6, all refused); sequencer designed in D-086 (`rtl/board/` built at Gate 10) |
-| 4 | Verification plan names a tool per check | `docs/verification_plan.md` | not run |
+| 4 | Verification plan names a tool per check | `docs/verification_plan.md` | pass (2026-12-01): section 1 names every method's tools at their section 1.1 pins; the generator refuses a method or tool without a version (its planted errors, 6, all refused) |
 | 5 | RTL lint clean on three readers | `verilator --lint-only -Wall`; slang (`scripts/slang_check.py`, p22); svlint with `.svlint.toml` (p23). Verible is not used: its binaries are release downloads, which the cloud host blocks | not run |
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
@@ -88,7 +88,6 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-Gate 3 closed 2026-12-01 (owner: "Approve gate 3"). Gate 4 (PLAN): entry is the deferred L8 checkpoint round (PLANS.md),
-with the re-asks of the Gate 3 checkpoint (private learning_log); then `docs/verification_plan.md` and the traceability
-matrix generated by script from the verify record and read once (pace decision of 2026-11-30); covers as model coverage
-keys. Finished history: `docs/project_history.md`.
+Gate 4 closed 2026-12-01 (owner: "I approve both"). Gate 5 (IMPLEMENT), milestone M1: Stage 1 RTL of the v0.1 block,
+built and explained one module at a time (M1.1 uart_sync2, uart_rst_sync, uart_baud; then FIFO, transmitter, receiver,
+registers, top and the vector replay of D-094), with make lint and make sim. Finished history: `docs/project_history.md`.
