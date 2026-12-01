@@ -75,7 +75,9 @@ BAUD_MASK, BAUD_RST = 0xFFFF, 54                          # D-071: 115200 at PCL
 TX_IDLE, BAUD_PEND = 1 << 4, 1 << 5                       # STATUS bits (D-071)
 S_TXE, S_TXF, S_RXE, S_RXF = 1, 2, 4, 8                    # STATUS [3:0]: the FIFO flags (D-071)
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
-FIELD_MASK = {CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: STICKY}   # stored bits (D-071)
+FIELD_MASK = {CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}   # named bits (D-071)
+NAMES = {TXDATA: 'TXDATA', RXDATA: 'RXDATA', STATUS: 'STATUS', CTRL: 'CTRL', BAUDDIV: 'BAUDDIV', INT_EN: 'INT_EN',
+         INT_STATUS: 'INT_STATUS'}
 READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
 
 ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 20))
@@ -154,6 +156,11 @@ PLANTS = {                                   # name: (row it breaks, description
     'full_early':   ('REQ-FUNC-017', 'STATUS.TX_FULL reads 1 at TX level DEPTH - 1'),
     'idle_fifo':    ('REQ-FUNC-018', 'STATUS.TX_IDLE reads the TX FIFO empty flag alone, 1 while the last frame is sent'),
     'live_missing': ('REQ-FUNC-019', 'an INT_STATUS read returns 0 at the live bits [2:0]'),
+    'live_stuck':   ('REQ-FUNC-019', 'a write of 1 to INT_STATUS[2:0] is stored and read back after its source falls'),
+    'baud_kept':    ('REQ-IF-013', 'a BAUDDIV write stores all 32 bits of PWDATA'),
+    'idle_fsm':     ('REQ-FUNC-018', 'STATUS.TX_IDLE reads the transmitter state machine alone, 1 with bytes waiting'),
+    'rst_txdone':   ('REQ-RST-001', 'INT_STATUS resets with TX_DONE set'),
+    'rst_rxptr':    ('REQ-RST-001', 'the RX FIFO write pointer resets to 1, so STATUS reads the RX FIFO not empty'),
     'unnamed_kept': ('REQ-IF-013', 'a CTRL write stores PWDATA[7:6], bits no field names, and a read returns them'),
 }
 
@@ -167,9 +174,9 @@ class Slave:
         p = self.plant = plant
         self.mode, self.v10 = mode, v10
         self.tx = []
-        self.mem, self.rd, self.wr = [0] * DEPTH, 0, 0          # RX FIFO: pointers modulo 2 * DEPTH
+        self.mem, self.rd, self.wr = [0] * DEPTH, 0, 1 if p == 'rst_rxptr' else 0   # RX FIFO: pointers modulo 2 * DEPTH
         self.regs = {CTRL: CTRL_RST | (TX_EN if p == 'rst_ctrl' else 0), BAUDDIV: 2 if p == 'rst_baud' else BAUD_RST,
-                     INT_EN: EN_TXE if p == 'rst_inten' else 0, INT_STATUS: 0}
+                     INT_EN: EN_TXE if p == 'rst_inten' else 0, INT_STATUS: TX_DONE if p == 'rst_txdone' else 0}
         self.last_pop = 0                                   # storage reset value (D-001)
         self.stalled = False
         self.active, self.pend, self.bcnt = self.regs[BAUDDIV], False, 0   # baud generator
@@ -292,7 +299,7 @@ class Slave:
                     rxf = [rxf[0], k, sm]
             prev = sample
         # APB reads
-        prdata, pop_rx, push_tx, set_ovf, wreg, clear = 0, False, False, False, None, 0
+        prdata, pop_rx, push_tx, set_ovf, wreg, clear, stick = 0, False, False, False, None, 0, 0
         if done and not pwrite:
             if err:
                 prdata = 0xEE if p == 'err_data' else 0
@@ -308,7 +315,7 @@ class Slave:
             elif off == STATUS:
                 prdata = (S_TXE if not self.tx else 0) | (S_TXF if tx_full or (p == 'full_early' and len(self.tx) == DEPTH - 1) else 0) | (S_RXE if rx_empty else 0) \
                     | (S_RXF if self.rx_level() == DEPTH else 0) \
-                    | (TX_IDLE if not self.tx and (txf is None or p == 'idle_fifo') else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
+                    | (TX_IDLE if (not self.tx or p == 'idle_fsm') and (txf is None or p == 'idle_fifo') else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
                 pop_rx = p == 'status_pop' and not rx_empty
             elif off == BAUDDIV:
                 prdata = self.active if p == 'read_active' else self.regs[BAUDDIV]
@@ -341,11 +348,13 @@ class Slave:
                         self.tx[-1] = pwdata & 0xFF
             elif off == INT_STATUS:
                 clear = STICKY if p == 'w1c_zero' else 0 if p == 'w1c_dead' else pwdata & STICKY
+                if p == 'live_stuck':
+                    stick = pwdata & 7
             elif off == CTRL:
                 wreg = (CTRL, pwdata & (CTRL_MASK | (0xC0 if p == 'unnamed_kept' else 0)) & ~(0 if self.v10 else LOOPBACK))
                 push_tx = p == 'ctrl_push' and not tx_full
             elif off == BAUDDIV:
-                wreg = (BAUDDIV, pwdata & BAUD_MASK)
+                wreg = (BAUDDIV, pwdata if p == 'baud_kept' else pwdata & BAUD_MASK)
             else:
                 wreg = (INT_EN, pwdata & INTEN_MASK)
         if p == 'err_store' and pslverr and pwrite and off == CTRL and not (pwdata >> THR_SHIFT) & THR_MASK:
@@ -378,7 +387,7 @@ class Slave:
                 if p == 'drop_sets_err':
                     sets |= (FE if char & FE_BIT else 0) | (PE if char & PE_BIT else 0)
         st = self.regs[INT_STATUS]
-        self.regs[INT_STATUS] = ((st | sets) & ~clear) if p == 'clear_wins' else ((st & ~clear) | sets)
+        self.regs[INT_STATUS] = (((st | sets) & ~clear) if p == 'clear_wins' else ((st & ~clear) | sets)) | stick
         if self.pend and (p == 'baud_now' or (self.txf is None and self.rxf is None)):
             self.active, self.pend, self.bcnt = self.regs[BAUDDIV], False, 0
         else:
@@ -428,14 +437,19 @@ COV = {
           'irq from TX empty', 'irq from RX threshold', 'irq from RX timeout', 'irq from TX_OVF', 'irq from RX_OVR',
           'irq from framing error', 'irq from parity error', 'timeout at 640 ticks', 'timeout at 704 ticks',
           'timeout at 768 ticks', 'timeout restart by a dropped byte', 'timeout restart by a read',
-          'STATUS read with the TX FIFO full', 'STATUS read with the RX FIFO full', 'INT_STATUS read with a live bit set'),
+          'STATUS read with the TX FIFO full', 'STATUS read with the RX FIFO full', 'INT_STATUS read with a live bit set',
+          'STATUS read with the TX FIFO at DEPTH-1', 'STATUS read with the TX FIFO empty', 'STATUS read with the RX FIFO empty',
+          'read of a byte with both error bits'),
     'B': ('tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
           'rx frame with a parity error', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
           'format change during an rx frame', 'TX_DONE set', 'irq from TX_DONE', 'baud load deferred by a frame',
           'frame starts in a load cycle', 'STATUS read with BAUD_PEND set', 'BAUDDIV read while pending',
           'rx overrun in line mode', 'STATUS read with TX_IDLE 0 and the TX FIFO empty',
-          'legal write with bits no field names set'),
+          'STATUS read with bytes waiting and the transmitter in IDLE', 'STATUS read with TX_IDLE 1',
+          'legal CTRL write with bits no field names set', 'legal BAUDDIV write with bits no field names set',
+          'legal INT_EN write with bits no field names set', 'legal INT_STATUS write with bits no field names set',
+          'INT_STATUS write of 1 to a live bit'),
     'C': ('loopback frame received', 'uart_rx edge ignored in loopback', 'CTRL write with LOOPBACK 1 stored'),
 }
 SOURCES = ('TX empty', 'RX threshold', 'RX timeout', 'TX_OVF', 'RX_OVR', 'framing error', 'parity error', 'TX_DONE')
@@ -585,8 +599,10 @@ class Checker:
                 self.fail('REQ-IF-008', f'errored read at 0x{paddr:X} returned 0x{prdata:X}')
             if not expect_err and not pwrite and prdata & ~READ_MASK.get(paddr, 0xFFFFFFFF):
                 self.fail('REQ-IF-013', f'read of 0x{paddr:X} returned 0x{prdata:X}: bits no field names are set')
-            if not expect_err and pwrite and pwdata & ~FIELD_MASK.get(paddr, 0xFFFFFFFF):
-                self.bump('legal write with bits no field names set', 1)
+            if not expect_err and pwrite and paddr in FIELD_MASK and pwdata & ~FIELD_MASK[paddr]:
+                self.bump(f'legal {NAMES[paddr]} write with bits no field names set', 1)
+            if not expect_err and pwrite and paddr == INT_STATUS and pwdata & 7:
+                self.bump('INT_STATUS write of 1 to a live bit', 1)
             if expect_err:
                 own = 'REQ-ERR-007'
             else:
@@ -627,6 +643,8 @@ class Checker:
                             self.fail('REQ-FUNC-003', f'RXDATA read returned error bits 0x{prdata >> 8:X}, head 0x{q0[0]:X}')
                         if q0[0] >> 8 and 'read of a byte with error bits' in self.cov:
                             self.bump('read of a byte with error bits', 1)
+                        if q0[0] >> 8 == 3:
+                            self.bump('read of a byte with both error bits', 1)
                         exp_rx = [rx0[1:] + ([pv] if push is not None else [])]   # D-036: kept when full
                         if push is not None and len(q0) == DEPTH:
                             if 'pop and push, rx full' in self.cov:
@@ -653,7 +671,7 @@ class Checker:
                 elif paddr == INT_STATUS:
                     if r0[INT_STATUS] and 'INT_STATUS read with a bit set' in self.cov:
                         self.bump('INT_STATUS read with a bit set', 1)
-                    exp_rd = r0[INT_STATUS] | sum(1 << i for i in range(3) if srcs[i])   # live [2:0] (D-071)
+                    exp_rd = r0[INT_STATUS] & STICKY | sum(1 << i for i in range(3) if srcs[i])   # live [2:0] (D-071)
                     if exp_rd & 7:
                         self.bump('INT_STATUS read with a live bit set', 1)
                     if prdata != exp_rd:                    # a live bit is the source's row, a sticky bit the W1C row
@@ -673,6 +691,11 @@ class Checker:
                         self.fail('REQ-FUNC-018', f'STATUS.TX_IDLE {bool(prdata & TX_IDLE)}, TX level {len(qt0)}, '
                                   f'frame in flight {txm0 is not None}')
                     for cond, name in ((len(qt0) == DEPTH, 'STATUS read with the TX FIFO full'),
+                                       (len(qt0) == DEPTH - 1, 'STATUS read with the TX FIFO at DEPTH-1'),
+                                       (not qt0, 'STATUS read with the TX FIFO empty'),
+                                       (not q0, 'STATUS read with the RX FIFO empty'),
+                                       (bool(qt0) and txm0 is None, 'STATUS read with bytes waiting and the transmitter in IDLE'),
+                                       (not qt0 and txm0 is None, 'STATUS read with TX_IDLE 1'),
                                        (len(q0) == DEPTH, 'STATUS read with the RX FIFO full'),
                                        (not qt0 and txm0 is not None, 'STATUS read with TX_IDLE 0 and the TX FIFO empty')):
                         if cond:
@@ -809,7 +832,7 @@ class Checker:
         if r1[INT_STATUS] != exp_is:
             d = r1[INT_STATUS] ^ exp_is
             dropped = push is not None and not accepted
-            row = 'REQ-FUNC-001' if w1c else \
+            row = 'REQ-FUNC-019' if d & 7 else 'REQ-FUNC-001' if w1c else \
                 'REQ-ERR-002' if d & TX_OVF and txw_full else \
                 'REQ-ERR-009' if d & RX_OVR and dropped else \
                 'REQ-ERR-010' if d & (FE | PE) and dropped else \
@@ -969,6 +992,10 @@ def run_a(e, seed):
     t(True, INT_STATUS, FE, rp=(None, 0x53 | FE_BIT))    # the receiver sets FE in the cycle of its clear
     t(False, INT_STATUS)
     t(True, INT_STATUS, STICKY)
+    t(False, RXDATA)                                     # drain 0x53, then a byte with both error bits (D-071 [9:8])
+    e.idle(rp=0x54 | FE_BIT | PE_BIT)
+    t(False, RXDATA)
+    t(True, INT_STATUS, STICKY)
     for v in range(DEPTH):
         e.idle(rp=0x60 + v)
     e.idle(rp=0x6F | FE_BIT | PE_BIT)                    # dropped: RX_OVR only
@@ -1094,6 +1121,7 @@ def run_b(e, seed):
     e.wait_ticks(40)
     t(True, CTRL, RX_EN | 1 << THR_SHIFT)                # TX_EN cleared during a frame: it finishes, 0xC2 waits
     e.wait(500)
+    t(False, STATUS)                                     # 0xC2 waiting, transmitter in IDLE: TX_IDLE 0 (D-071)
     t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)
     e.wait_idle()
     t(True, INT_STATUS, STICKY)
@@ -1134,7 +1162,7 @@ def run_b(e, seed):
         if r < 0.45:
             e.idle()
         elif r < 0.6:
-            t(True, TXDATA, rnd.randrange(256))
+            t(True, TXDATA, rnd.getrandbits(32) if rnd.random() < 0.3 else rnd.randrange(256))   # [31:8] ignored
         elif r < 0.72:
             t(False, RXDATA)
         elif r < 0.78:
@@ -1144,7 +1172,7 @@ def run_b(e, seed):
         elif r < 0.89:
             t(True, INT_EN, rnd.getrandbits(32))          # the eight enables and the bits no field names
         elif r < 0.93:
-            t(True, BAUDDIV, rnd.choice((0, 1, 1, 2, 3)))
+            t(True, BAUDDIV, rnd.choice((0, 1, 1, 2, 3)) | (rnd.getrandbits(16) << 16 if rnd.random() < 0.3 else 0))
         elif not d.in_start():
             v = ctrl_word(rnd, en=rnd.choice((1, 3, 3, 3, 2)))
             if v & RX_EN and not e.s.regs[CTRL] & RX_EN and not (d.i >= len(d.bits)):
