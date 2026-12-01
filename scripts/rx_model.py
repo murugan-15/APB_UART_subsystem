@@ -23,6 +23,9 @@ PHASES positions across one tick and the four cycle positions next to a tick. Th
 and confirmed on a grid below it; it is compared with the mismatch REQ-TIM-004 asks at each promised rate (D-068).
 Load (part 2): a BAUDDIV load while idle (D-045) that rewrites the divisor in use, j cycles before the tick that
 detects a start edge; 'restart' sets the shared counter to 0 (the Gate 2 model's convention), 'keep' lets it run on.
+Part 2b: a load of another value (UB-07) lands after a start edge and before the old grid's detecting tick; the edge is
+then seen at the first tick after both, up to one old tick plus one new tick after it, so the frame is lost once that
+passes half a bit of the new rate. Part 4: the limits at D = 1 to 4 (OI-09). Part 5: every glitch width below 8D.
 
 Closed form of the fast limit (the check on the simulation): the next start edge must come after the sample that
 decides the first stop bit. M = 16 x (bits up to and including the first stop bit) ticks (160 at 8N1, 176 with
@@ -233,7 +236,7 @@ def main():
                 fails.append(f'{cand} {fname}: the Gate 2 model receiver must meet REQ-TIM-004')
     print('2. a BAUDDIV load while idle (D-045) that rewrites the divisor in use, at every position from one tick before a '
           'start edge to its detecting tick; shared tick only (the restarted counter ignores it). A load of another value '
-          'while a start bit is on the line is outside REQ-TIM-004 (its detection waits up to one old tick)')
+          'while a start bit is on the line is outside REQ-TIM-004 (UB-07): see 2b')
     for cand in CANDIDATES:
         if cand[1] != 'shared':
             continue
@@ -272,6 +275,30 @@ def main():
         fails.append(f'UB-05: pushes {got5}, expected 0x55 with its framing error and 0xA3 not received intact')
     if not glitch(54, 1, False):
         fails.append('a 1-cycle glitch on a tick pushes nothing without false-start rejection (the hazard not shown)')
+    print('2b. a load of another value while a start bit is on the line (UB-07): the far end already at the new rate, no '
+          'mismatch, one-sample shared-tick receiver, 8N1, D = 54; the first edge swept across one old tick and the load back from the old detecting tick over one old tick')
+    cand = CANDIDATES[0]
+    bits = [b for x in BYTES for b in frame_bits(x, False, False)]
+    want = [(x, False, False) for x in BYTES]
+    for dold in (108, 27, 651):
+        runs = [(e, j) for e in range(0, dold, max(1, dold // 16)) for j in range(0, dold, max(1, dold // 16))]
+        lost = sum(receive(bits, 1000 * 54 + e + 0.001, 16 * 54, 54, cand, False, 0, ('keep', dold, j)) != want
+                   for e, j in runs)
+        print(f'  old divisor {dold:3d}: bursts received wrongly at {lost} of {len(runs)} (edge, load) positions')
+        if (dold > 8 * 54) != bool(lost):              # lost only when one old tick passes half a bit (8 new ticks)
+            fails.append(f'2b: a load from {dold} to 54 loses {lost} bursts, expected {"some" if dold > 8 * 54 else "none"}')
+    print('4. small divisors (OI-09): one-sample shared-tick receiver, 8E1')
+    for D in (1, 2, 3, 4):
+        f, s = limit(D, cand, True, False, +1), limit(D, cand, True, False, -1)
+        print(f'  D = {D}: fast {100 * f:.3f} %, slow {100 * s:.3f} %')
+        if f < 0.0347 or s < 0.0346:
+            fails.append(f'4: D = {D} limits {f:.4f}, {s:.4f} below the REQ-TIM-004 demand')
+    print('5. glitch width sweep (D = 54, 8N1, false-start rejection on): every width from 1 to 8D - 1 cycles')
+    bad = [w for w in range(1, 8 * 54) if glitch(54, w, True)]
+    first = next(w for w in range(8 * 54, 16 * 54) if glitch(54, w, True))
+    print(f'  widths that push a byte: {len(bad)} of {8 * 54 - 1}; the narrowest pulse that pushes: {first} cycles')
+    if bad:
+        fails.append(f'5: glitches of {bad[:5]} cycles push a byte with false-start rejection on')
     if fails:
         print('FAIL:\n  ' + '\n  '.join(fails))
         return 1

@@ -175,7 +175,7 @@ stated at Gate 2 (O-19; the seed's draft map marks it for Phase 3), and the asyn
 
 | Claim | Where it is written | What settles it |
 |---|---|---|
-| As proposed (shared 16× tick, stop bit decided at the last stop sample, previous-sample flop updated on ticks only, D-017), the receiver loses the next start edge in a back-to-back burst when the far end is more than 3.90 % fast at 8N1 (3.53 % at 8E1), so the usual ±2 % at each end does not fit | `project_status.md`, open decision "RX re-arm" (limits and options) | O-11 at Gate 3, then a directed test against the RTL (D-021) |
+| As proposed (shared 16× tick, stop bit decided at the last stop sample, previous-sample flop updated on ticks only, D-017), the receiver loses the next start edge in a back-to-back burst when the far end is more than 3.90 % fast at 8N1 (3.53 % at 8E1), so the usual ±2 % at each end does not fit | `scripts/rx_model.py` (limits and options; decided as D-073, 2026-12-01) | O-11 decided at Gate 3 (D-073), then a directed test against the RTL (D-021) |
 
 The model (`scripts/cp_l5_model.py`, private repo) was written for the proposed receiver, with
 D-017's tick-only previous sample. The Gate 3 receiver model (D-024: one executable model in `scripts/`,
