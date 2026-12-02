@@ -141,8 +141,15 @@ install_svlint() {
 install_pytools() {
   # setuptools first: wavedrom's sdist does not build with the setuptools 68 of Ubuntu 24.04 (install_layout
   # error, seen 2026-11-30), and pip's build reads the installed setuptools in this container.
-  pip3 install -q --break-system-packages "$(grep -E '^setuptools==' "$ROOT/requirements-tools.txt" | cut -d' ' -f1)"
+  # --ignore-installed: never uninstall the distro's python3-setuptools. pip removed its files and left its .pth,
+  # and the system Python that sigrok-cli embeds then printed an error into every decode (p20 FAIL, BUG-008).
+  pip3 install -q --break-system-packages --ignore-installed \
+    "$(grep -E '^setuptools==' "$ROOT/requirements-tools.txt" | cut -d' ' -f1)"
   pip3 install -q --break-system-packages -r "$ROOT/requirements-tools.txt"
+  if dpkg -s python3-setuptools >/dev/null 2>&1 && dpkg --verify python3-setuptools | grep -q ' /usr/lib/python3/'; then
+    echo "install_pytools: the distro's python3-setuptools lost files (BUG-008); reinstall it" >&2
+    return 1
+  fi
 }
 
 build_openxc7() {

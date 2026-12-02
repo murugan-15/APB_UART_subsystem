@@ -2,17 +2,19 @@
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 //
 // APB UART register map: the one source of every software-visible fact (D-007). The layout and reset values
-// are D-071 (decision set M-1, closes OI-06 and OI-08), with VERSION added by D-104; the behaviour rules each desc names are the decisions
+// are D-071 (decision set M-1, closes OI-06 and OI-08) and D-104 (VERSION); the behaviour rules each desc names are the decisions
 // cited there. Generated from this file by `make rdl` (scripts/rdl_gen.py): rdl/gen/uart_regs.h and
 // docs/register_map.md; `make check-docs` refuses a stale generated file or a cycle-model constant
 // (scripts/apb_slave_model.py) that differs from this map. The register RTL is written by hand (D-007).
 //
 // Rules SystemRDL cannot state, which the checkers carry: an access to an offset with no register, a
-// write to STATUS, RXDATA or VERSION or a read of TXDATA gets PSLVERR with no side effect and PRDATA 0 (D-027, D-030); a
+// write to STATUS, RXDATA or VERSION or a read of TXDATA gets PSLVERR with no side effect and PRDATA 0 (D-027,
+// D-030, D-033, D-104); a
 // BAUDDIV write whose DIV is 0 (D-044), a CTRL write whose RX_THR is 0 or above DEPTH (D-048), and before v1.0 a
 // CTRL write with LOOPBACK 1 (D-057) get PSLVERR and store nothing. Bits no field names read 0 and ignore
-// writes (D-071). VERSION.DEPTH_LOG2 is log2 of the DEPTH parameter of the build; its reset value here is the
-// default DEPTH 16 (D-104); MAJOR and MINOR name the release, checked against the cut by scripts/cut_check.py.
+// writes (D-071). VERSION.DEPTH_LOG2 is log2 of the DEPTH parameter of the build; its reset value here is
+// the default DEPTH 16 (D-104); MAJOR and MINOR name the release, checked against the cut by
+// scripts/cut_check.py.
 
 addrmap uart_regs {
     name = "APB UART";

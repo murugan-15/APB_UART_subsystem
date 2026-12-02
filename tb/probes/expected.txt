@@ -66,3 +66,7 @@ p26_covergroup             verilator-type-coverage FAIL
 p26_covergroup             iverilog               FAIL
 p27_fst_dump               verilator              PASS
 p27_fst_dump               iverilog               PASS
+p28_hier_ref               verilator              PASS
+p28_hier_ref               iverilog               PASS
+p28_hier_ref               verilator-twin         PASS
+p28_hier_ref               iverilog-twin          PASS

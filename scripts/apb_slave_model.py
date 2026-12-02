@@ -170,6 +170,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'tmo_drop':     ('REQ-TIM-002', 'a byte dropped by an overrun does not restart the RX timeout (the rejected option of D-063)'),
     'tick_off':     ('REQ-TIM-003', 'the baud generator ticks every BAUDDIV + 1 cycles'),
     'rst_ctrl':     ('REQ-RST-001', 'CTRL resets with TX_EN 1'),
+    'version_write': ('REQ-ERR-005', 'a write to VERSION completes without PSLVERR (and stores nothing)'),
     'version_depth': ('REQ-FUNC-023', 'VERSION.DEPTH_LOG2 reads 4 (the default DEPTH 16) whatever DEPTH the build has'),
     'depth_any':    ('REQ-PAR-001', 'the parameter check accepts DEPTH 512 (the upper bound off by one power of two)'),
     'addrw_any':    ('REQ-PAR-002', 'the parameter check accepts ADDR_W 33 (the upper bound off by one)'),
@@ -245,7 +246,8 @@ class Slave:
                 err = True                                                   # D-048, D-057
             if p == 'thr_edge' and thr == DEPTH:
                 err = True
-        if (p == 'ro_write' and pwrite and off == STATUS) or (p == 'wo_read' and not pwrite and off == TXDATA):
+        if (p == 'ro_write' and pwrite and off == STATUS) or (p == 'wo_read' and not pwrite and off == TXDATA) \
+                or (p == 'version_write' and pwrite and off == VERSION):
             err = False
         access = psel and penable
         pready = not (p == 'stall' and access and pwrite and off == TXDATA and tx_full and not self.stalled)
@@ -396,6 +398,8 @@ class Slave:
                 push_tx = p == 'ctrl_push' and not tx_full
             elif off == BAUDDIV:
                 wreg = (BAUDDIV, pwdata if p == 'baud_kept' else pwdata & BAUD_MASK)
+            elif off == VERSION:
+                pass                                                         # a constant: nothing to store (D-104)
             else:
                 wreg = (INT_EN, pwdata & INTEN_MASK)
         if p == 'err_store' and pslverr and pwrite and off == CTRL and not (pwdata >> THR_SHIFT) & THR_MASK:
@@ -496,7 +500,8 @@ COV = {
           'timeout at 768 ticks', 'timeout restart by a dropped byte', 'timeout restart by a read',
           'STATUS read with the TX FIFO full', 'STATUS read with the RX FIFO full', 'INT_STATUS read with a live bit set',
           'STATUS read with the TX FIFO at DEPTH-1', 'STATUS read with the TX FIFO empty', 'STATUS read with the RX FIFO empty',
-          'read of a byte with both error bits', 'VERSION read', 'write to VERSION'),
+          'read of a byte with both error bits', 'VERSION read', 'write to VERSION',
+          'VERSION read after a write to VERSION'),
     'B': ('BAUDDIV load during a break', 'tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
           'rx frame with a parity error', 'false start rejected', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
@@ -524,6 +529,7 @@ class Checker:
         self.n = 0
         self.since = None                # cycles since the last tick; None: the next interval is not checked
         self.brk = False                 # the last frame on uart_rx was a break
+        self.v_written = False           # a write to VERSION has completed (its read-back is a REQ-FUNC-023 corner)
         self.lb_ck = False               # D-083: the loopback in use, as the checker holds it
         self.floor = 0                   # D-074: after a load, the next tick no earlier than this many cycles
         self.ticks, self.restart = 0, 'reset'   # ticks since the last RX timeout restart, and what restarted it
@@ -660,6 +666,7 @@ class Checker:
                 self.fail('REQ-ERR-004', f'no PSLVERR at unmapped offset 0x{paddr:X}')
             if ro_write and paddr == VERSION:
                 self.bump('write to VERSION', 1)
+                self.v_written = True
             if ro_write and not pslverr:
                 self.fail('REQ-ERR-005', f'no PSLVERR on a write to read-only 0x{paddr:X}')
             if wo_read and not pslverr:
@@ -754,6 +761,8 @@ class Checker:
                                   f'INT_STATUS read 0x{prdata:X}, expected 0x{exp_rd:X}')
                 elif paddr == VERSION:
                     self.bump('VERSION read', 1)
+                    if self.v_written:
+                        self.bump('VERSION read after a write to VERSION', 1)
                     if prdata != version_value(DEPTH):
                         self.fail('REQ-FUNC-023', f'VERSION read 0x{prdata:08X}, DEPTH {DEPTH} gives 0x{version_value(DEPTH):08X}')
                 elif paddr == BAUDDIV:

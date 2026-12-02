@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
-# Toolchain capability probes (p01 to p27; tb/probes/README.md).
+# Toolchain capability probes (p01 to p28; tb/probes/README.md).
 #
 # Runs every (probe, check) pair, writes one line per check to
 # build/probe/results.txt, and compares against tb/probes/expected.txt.
@@ -381,6 +381,17 @@ iv_fst() {
   sim_verdict $? && is_fst p27.fst
 }
 
+# ------------------------------------------------- p28 hierarchical reference --
+# The twin must stop elaboration (nonzero exit, no binary run) and the log must name the missing signal.
+elab_rejects_path() {  # elab_rejects_path vl|iv <top> <files/flags...>
+  local tool=$1
+  shift
+  if [ "$tool" = vl ]; then vl_build "$@" >elab.log 2>&1; else iv_build "$@" >elab.log 2>&1; fi
+  local rc=$?
+  cat elab.log
+  [ "$rc" -ne 0 ] && grep -q strobe_nope elab.log
+}
+
 # ----------------------------------------------------------------- probes ---
 check p01_sv_basics          verilator      verilator vl_sim p01_tb dut.sv tb.sv
 check p01_sv_basics          iverilog       iverilog  iv_sim p01_tb dut.sv tb.sv
@@ -476,6 +487,11 @@ check p26_covergroup         iverilog       iverilog  iv_sim p26_tb tb.sv
 
 check p27_fst_dump           verilator      verilator vl_fst
 check p27_fst_dump           iverilog       iverilog  iv_fst
+
+check p28_hier_ref           verilator      verilator vl_sim p28_tb dut.sv chk.sv tb.sv
+check p28_hier_ref           iverilog       iverilog  iv_sim p28_tb dut.sv chk.sv tb.sv
+check p28_hier_ref           verilator-twin verilator elab_rejects_path vl p28_tb -DTWIN dut.sv chk.sv tb.sv
+check p28_hier_ref           iverilog-twin  iverilog  elab_rejects_path iv p28_tb -DTWIN dut.sv chk.sv tb.sv
 
 # ---------------------------------------------------------------- summary ---
 echo
