@@ -1789,10 +1789,11 @@ Impact:        rdl/uart_regs.rdl and its generated files (`make rdl`); docs/spec
                added, REQ-ERR-005 (VERSION is read-only), REQ-IF-009 (12 legal offset and direction pairs, was 11),
                REQ-IF-013 (VERSION[23:20] unnamed) and REQ-ERR-007 (a write to VERSION among the error kinds) widened;
                scripts/apb_slave_model.py (offset, read value per DEPTH, read-only, plant version_depth);
-               scripts/rdl_gen.py (VERSION in R2); scripts/cut_check.py (the version check, two plants); uart_regs at
-               M1.5 (DEPTH_LOG2 from the parameter).
+               scripts/rdl_gen.py (VERSION in R2); scripts/cut_check.py (the version check, six plants); uart_regs at
+               M1.5 (DEPTH_LOG2 from the parameter); docs/architecture.md (uart_regs row); the private verify record
+               and plan (the cells, plants version_depth and version_write).
 Decided by:    me (2026-12-02, "I accept all those decisions (V1-4)", decision set V1-V4)
-Supersedes:    D-071 in part (the map gains VERSION)
+Supersedes:    D-071 in part (the map gains VERSION); adds to D-101 (a cut also checks the release fields)
 
 ### D-105 — The simulation testbench reads internal strobes by hierarchical reference into the checker's ports
 Date:          2026-12-02
@@ -1804,10 +1805,15 @@ Decision:      The simulation testbench top reads the internal signals the cells
                with a must-fail twin: a reference to a path that does not exist stops elaboration.
 Alternatives:  A bind of a checker module into the DUT's instances.
 Reason:        bind is rejected by Icarus and silently dropped by Yosys (p12), and rule 10 never instantiates a checker
-               through it; a hierarchical reference elaborates on both simulators of rule 6, and a checker that sees
-               only ports is the same module the formal wrapper of D-034 instantiates, so only the wiring differs.
-Impact:        the strobe-access probe in tb/probes/ (before the RX tests of M1.4); every checker instance of D-053 in
-               the simulation testbench top; docs/project_status.md open item closed.
+               through it; a hierarchical reference into a sub-instance's internal signal elaborates and runs on
+               Verilator and Icarus, and a wrong path stops elaboration on both (p28; Icarus matters for the plain
+               directed tests only, rules 6 and 9); a checker that sees only ports is the same module the formal
+               wrapper of D-053 instantiates, so only the wiring differs. Recommended in chat 2026-12-02 (the batch
+               question with the D-104 cells).
+Impact:        probe p28 (baseline 52 / 20 / 0 over 72 checks); conventions section 2 (rule 10) and section 5 (no
+               bind for assertions/); every checker instance of D-053 in the simulation testbench top; the cells of
+               REQ-FUNC-018, REQ-TIM-001 and REQ-RST-001 (they named the open item; now D-105); docs/project_status.md:
+               the open item closed and the formal-checker item narrowed to formal.
 Decided by:    me (2026-12-02, "I accept all proposals for 5 cells, strobe access and usage waste")
 Supersedes:    none
 
@@ -1859,3 +1865,4 @@ changes (see the note at the top).
 | D-101 | Impact | scripts/cut_check.py (self-test of 8 planted errors, run by make check-docs) | scripts/cut_check.py (self-test of 22 planted errors on a fixture tree, each refused for its own reason, run by make check-docs) | 2026-12-01 re-read of the cuts batch fixes, CF-01 to CF-03 |
 | D-102 | Reason | the rule of D-036 (a receiver push kept when a read pops a full RX FIFO) and of D-039 (dropped otherwise) sits in one place | the storage rule of D-036 and D-039 sits in the FIFO; the FIFO has no drop output (D-092), so the RX_OVR set of D-039 repeats the full-and-no-read term in uart_regs at M1.5 | 2026-12-02 M1.2 second read, M12-01 |
 | D-079 | Reason | the smallest width that holds the map (0x00 to 0x18, D-071) | the smallest width that holds the map (0x00 to 0x1C since D-104 added VERSION; 0x00 to 0x18 when decided) | 2026-12-02 decision sweep of D-104 |
+| D-101 | Impact | scripts/cut_check.py (self-test of 22 planted errors on a fixture tree, ...) | 28 planted errors since D-104 added the release check (six plants: a stale release, no release fields, a comment, a desc or another register naming the fields ahead of a stale release, an unreadable reset value) | 2026-12-02 second read of D-104, V-07 |

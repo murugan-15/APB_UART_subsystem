@@ -44,7 +44,8 @@ The Python tools are pinned in `requirements-tools.txt`; lcov, sigrok-cli, shell
 is checked by its version output or a VERSION file the script writes; the Python tools are reinstalled
 from `requirements-tools.txt`, which pip skips when the pins match) and exits nonzero if any step fails.
 
-Probe baseline: **48 PASS / 20 FAIL / 0 UNAVAIL** (68 checks, 27 probes, after the second reader's
+Probe baseline: **52 PASS / 20 FAIL / 0 UNAVAIL** (72 checks, 28 probes, after p28 added the strobe-access
+probe of D-105 on 2026-12-02; 48 / 20 / 0 over 68 checks and 27 probes after the second reader's
 review of 2026-11-15 added a Verilator check to p22 and made p15, p19, p21, p22, p23 and p26 assert
 what this file quotes; 47 / 20 / 0 over 67 checks after milestone M0b added p25 to p27 the same
 day; before M0b 43 / 17 / 0 over 60 checks; re-accepted 2026-11-15
@@ -97,6 +98,7 @@ Mac host table (§1.2), the original-line findings (§2.3) and its gotchas (§2.
 | `covergroup` / `coverpoint` / `cross`, queried with `get_inst_coverage()` | ✅ counts bins, then 100 after every bin is hit; but the number departs from the standard: after one sample it returns 37.5 (3 of the 8 bins), while IEEE 1800-2023 §19.11 defines a covergroup's coverage as the weighted average over its coverpoints and crosses, default weight 1 (§19.7), which gives 41.67 (50, 50 and 25 over the three items; computed 2026-11-26). A coverage target is therefore stated on numbers computed to the standard, not on this value (Gate 4) | ❌ syntax error | — | p26 |
 | Type-level `get_coverage()` | ❌ returns 0 with every bin hit | — | — | p26 |
 | FST waveform dump | ✅ `--trace-fst` (needs `liblz4-dev`) | ✅ `vvp -fst` | — | p27 |
+| Hierarchical reference from the testbench top into a sub-instance's internal signal, wired to a checker's ports; a wrong path stops elaboration | ✅ | ✅ | — | p28 |
 
 Other tools (D-013):
 
@@ -158,7 +160,9 @@ Other tools (D-013):
     properties live only in `formal/`, never in an `rtl/` file (D-034); the
     simulation testbench top instantiates the same checkers under a
     simulation define (D-053). Whether an instance may sit in an `rtl/` file
-    is the open item on where the formal checker is instantiated. (p12)
+    is the open item on where the formal checker is instantiated. The simulation testbench top reaches
+    internal signals by hierarchical references into the checker's ports; the checker never names a DUT
+    path (D-105). (p12, p28)
 11. **Input requirements use `` `ASSUME``**: assume in formal, assert in sim.
     The simulation half runs because the testbench instantiates the checker
     (rule 10, D-053; shown by a probe before Gate 5). Every assumption must be
@@ -195,7 +199,7 @@ Other tools (D-013):
     p17 (its evidence is a branch that must show count 0). p25 to p27 are
     ports of the original suite and keep no planted failure: a feature
     works or does not. A tool that reports nothing may simply not be
-    looking. (p15 to p24)
+    looking. p28 keeps a wrong-path twin that must stop elaboration. (p15 to p24, p28)
 19. **PROCASSINIT stays on for `rtl/`** (D-016). `-Wall` on Verilator 5.050
     enables it (a declaration initializer on a variable that a process also
     assigns); in RTL, reset sets state, not an initializer (D-001). It is
@@ -294,8 +298,8 @@ Goal: a small set of high-quality properties that never clash between simulation
   flows cannot contradict each other.
 - **Lint of the checkers:** Verilator `--lint-only -Wall` and slang also read the `formal/` checker modules;
   svlint's rule file is for `rtl/` (rule 16).
-- **Simulation-only temporal checks** (richer SVA) live in `assertions/`, attached via `bind`
-  or a checker instance, and only if the probe in §2 passes.
+- **Simulation-only temporal checks** (richer SVA) live in `assertions/`, in a checker instance at the testbench top
+  whose internal inputs come by hierarchical reference into its ports (D-105, p28); never via `bind`.
 - Each property has an ID tying it to a requirement (`// REQ-IF-001`; the ID form is D-023's).
 - Every formal run records: depth, mode (`bmc` / `prove`), engine, solver, result, and the
   counterexample trace path if it fails.

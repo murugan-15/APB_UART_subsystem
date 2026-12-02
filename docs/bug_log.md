@@ -166,6 +166,28 @@ Prevention:      the watchdog is in the shared include, so every test has it; ti
                  planted case.
 Lesson:          A test must end on its own: bound every wait, and bound the run.
 
+### BUG-008 — The toolchain installer broke the sigrok line monitor (p20)
+Date:            2026-12-02
+Found by:        `make probe` after adding p28 (p20_line_monitor sigrok went from PASS to FAIL)
+Reproduce:       a fresh container: `scripts/install_toolchain.sh /opt/eda`, then `make probe`
+Symptom:         p20 FAIL: the decoded bytes were not found in sigrok-cli's output.
+Evidence:        sigrok-cli printed "Error processing line 1 of /usr/lib/python3/dist-packages/distutils-precedence.pth
+                 ... ModuleNotFoundError: No module named '_distutils_hack'" before "uart-1: 41 / 55 / A5", so the
+                 probe's parse failed; `dpkg --verify python3-setuptools` listed _distutils_hack and setuptools missing.
+Hypothesis:      the installer's `pip3 install setuptools==75.8.0` (b91516c, for wavedrom) replaced the distro's
+                 python3-setuptools in /usr/lib/python3/dist-packages, removing its modules but not its .pth file, and the
+                 system Python that sigrok-cli embeds runs that .pth at every start.
+Root cause:      script: a pip upgrade over a distro-owned package; p20 was not rerun after the installer change.
+Classification:  harness
+Fix:             install_pytools installs the pin with --ignore-installed (the distro copy stays) and fails when
+                 `dpkg --verify python3-setuptools` reports a missing file under /usr/lib/python3/; this container was
+                 repaired with `apt-get install --reinstall python3-setuptools`.
+Regression:      from a state with only the distro's setuptools 68, the installer exits 0, python3 sees 75.8.0, dpkg
+                 --verify reports nothing under /usr/lib/python3/, wavedrom 2.0.3.post3 installs; `make probe` 52 / 20 / 0
+                 matches the baseline (p20 PASS). The guard was seen failing with _distutils_hack moved away.
+Prevention:      the installer's guard; `make probe` after any installer change (repack the cache only when a pin changes).
+Lesson:          Never let pip replace a distro package; and rerun the probes after changing the toolchain script.
+
 ## Notes on the rebuilt line (2026-10-13)
 
 BUG-001 and BUG-002 above are the original entries, with their evidence, from the original

@@ -59,6 +59,29 @@ def report_ok(path, head):
     return None
 
 
+def rdl_release(text):
+    """(MAJOR, MINOR) from the VERSION register's reset values (D-104), or the problem as a string.
+
+    Comments and strings are removed first, and only the body of the `reg { ... } VERSION @` block is searched, at the
+    fixed bit ranges, so a comment or a desc that names the fields cannot stand in for them (second read V-01)."""
+    code = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:[^"\\]|\\.)*"', ' ', text, flags=re.S)
+    end = re.search(r'\}\s*VERSION\s*@', code)
+    start = code.rfind('reg', 0, end.start()) if end else -1
+    if start < 0:
+        return 'no VERSION register'
+    body, got = code[start:end.start()], []
+    for name, rng in (('MAJOR', '15:8'), ('MINOR', '7:0')):
+        m = re.search(rf'\b{name}\s*\[\s*{rng}\s*\]\s*=\s*([^;\s]+)\s*;', body)
+        if not m:
+            return f'no reset value for VERSION.{name}[{rng}]'
+        v = re.fullmatch(r"(\d+)|0[xX]([0-9a-fA-F]+)|\d*'([hdb])([0-9a-fA-F_]+)", m.group(1))
+        if not v:
+            return f'unreadable reset value "{m.group(1)}" of VERSION.{name}'
+        got.append(int(v[1], 10) if v[1] else int(v[2], 16) if v[2] else
+                   int(v[4].replace('_', ''), {'h': 16, 'd': 10, 'b': 2}[v[3]]))
+    return tuple(got)
+
+
 def check(cut, root, head, clean):
     probs = []
     p = (lambda *a: os.path.join(root, *a))
@@ -123,12 +146,11 @@ def check(cut, root, head, clean):
             probs.append(f'cut_gaps.md: {rid} {c[1]}: gate must be a number or "limitation D-NNN"')
         else:
             gap[(rid, c[1])] = c[2]
-    ver = [re.search(rf'\b{f}\[\d+:\d+\]\s*=\s*(\w+)\s*;', rd(p('rdl', 'uart_regs.rdl'))) for f in ('MAJOR', 'MINOR')]
-    if not all(ver):
-        probs.append('rdl/uart_regs.rdl: no reset value for VERSION.MAJOR and VERSION.MINOR (D-104)')
-    elif f'v{int(ver[0].group(1), 0)}.{int(ver[1].group(1), 0)}' != cut:
-        probs.append(f'rdl/uart_regs.rdl: VERSION reads {int(ver[0].group(1), 0)}.{int(ver[1].group(1), 0)}, '
-                     f'not the cut {cut} (D-104)')
+    ver = rdl_release(rd(p('rdl', 'uart_regs.rdl')))
+    if isinstance(ver, str):
+        probs.append(f'rdl/uart_regs.rdl: {ver} (D-104)')
+    elif f'v{ver[0]}.{ver[1]}' != cut:
+        probs.append(f'rdl/uart_regs.rdl: VERSION reads {ver[0]}.{ver[1]}, not the cut {cut} (D-104)')
     sec = re.search(rf'^## {re.escape(cut)}\b(.*?)(?=^## |\Z)', rd(p('CHANGELOG.md')), re.M | re.S)
     if not sec:
         probs.append(f'CHANGELOG.md: no "## {cut}" section')
@@ -167,7 +189,9 @@ FIXTURE = {
     'docs/spec.md': '| REQ-A-001 | x | b | v0.1 | sim, assertion | c |\n| REQ-A-002 | x | b | v0.1 | script | c |\n'
                     '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n',
     'docs/decisions.md': '### D-003 — release cuts\n',
-    'rdl/uart_regs.rdl': 'reg { field {} MINOR[7:0] = 1; field {} MAJOR[15:8] = 0; } VERSION @ 0x1C;\n',
+    'rdl/uart_regs.rdl': ('// release fields below\nreg { field {} X[7:0] = 3; } OTHER @ 0x18;\n'
+                          'reg { field { desc = "the minor number"; } MINOR[7:0] = 1; field {} MAJOR[15:8] = 0; } '
+                          'VERSION @ 0x1C;\n'),
     'docs/cut_gaps.md': '| REQ-A-001 | assertion | 8 | owner | checkers at Gate 5, cut at v0.5 |\n',
     'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n',
     'tb/tests/tb_t.sv': '// Rows: REQ-A-001\nmodule tb_t; endmodule\n',
@@ -208,7 +232,21 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a VERSION that names another release', 'rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 5',
      'VERSION reads 0.5, not the cut v0.1'),
     ('a VERSION with no release fields', 'rdl/uart_regs.rdl', 'MAJOR[15:8] = 0;', '',
-     'no reset value for VERSION.MAJOR and VERSION.MINOR'),
+     'no reset value for VERSION.MAJOR'),
+    ('a comment naming the fields ahead of a stale release',
+     [('rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 2'),
+      ('rdl/uart_regs.rdl', '// release fields below', '// MAJOR[15:8] = 0; MINOR[7:0] = 1;')],
+     None, None, 'VERSION reads 0.2, not the cut v0.1'),
+    ('a desc naming the fields ahead of a stale release',
+     [('rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 2'),
+      ('rdl/uart_regs.rdl', 'the minor number', 'MAJOR[15:8] = 0; MINOR[7:0] = 1;')],
+     None, None, 'VERSION reads 0.2, not the cut v0.1'),
+    ('the fields in another register ahead of a stale release',
+     [('rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 2'),
+      ('rdl/uart_regs.rdl', 'X[7:0] = 3;', 'MAJOR[15:8] = 0; field {} MINOR[7:0] = 1;')],
+     None, None, 'VERSION reads 0.2, not the cut v0.1'),
+    ('a reset value the check cannot read', 'rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 1e0',
+     'unreadable reset value "1e0" of VERSION.MINOR'),
     ('no CHANGELOG section for the cut', 'CHANGELOG.md', '## v0.1', '## v0.5', 'no "## v0.1" section'),
     ('a CHANGELOG section that omits a gap', 'CHANGELOG.md', 'REQ-A-001', 'the checkers', 'does not list the gap REQ-A-001'),
 ]

@@ -90,7 +90,7 @@ def model_constants():
                  ('INT_EN', 'TX_DONE'): m.TX_DONE << m.EN_SHIFT,
                  ('VERSION', 'MINOR'): 0xFF, ('VERSION', 'MAJOR'): 0xFF << m.V_MAJOR_SHIFT,
                  ('VERSION', 'DEPTH_LOG2'): 0xF << m.V_DEPTH_SHIFT, ('VERSION', 'ID'): 0xFF << m.V_ID_SHIFT},
-        'regmask': {'CTRL': m.CTRL_MASK, 'INT_EN': m.INTEN_MASK},
+        'regmask': {'CTRL': m.CTRL_MASK, 'INT_EN': m.INTEN_MASK, 'VERSION': m.READ_MASK[m.VERSION]},
         'sticky': m.STICKY,
         'reset': {'CTRL': m.CTRL_RST, 'BAUDDIV': m.BAUD_RST, 'INT_EN': 0, 'INT_STATUS': 0,
                   'VERSION': m.version_value(16)},                # the map's reset is the default DEPTH 16 (D-104)

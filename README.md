@@ -16,7 +16,7 @@ commands below reproduce.
 | Piece | Where | What it gives |
 |---|---|---|
 | Pinned open-source toolchain | [`scripts/install_toolchain.sh`](scripts/install_toolchain.sh), [`requirements-tools.txt`](requirements-tools.txt) | The same tool versions on every machine: Verilator, Icarus Verilog, Yosys, SymbiYosys, Yices, Z3, and the tools for coverage reports, mutation coverage, equivalence, UVM, register generation and lint (versions in [`docs/conventions.md`](docs/conventions.md) §1.1) |
-| Capability probes | [`tb/probes/`](tb/probes/README.md) | 27 small tests of what each tool can and cannot do. Most keep a run that must fail, so a tool that silently ignores a feature shows up |
+| Capability probes | [`tb/probes/`](tb/probes/README.md) | 28 small tests of what each tool can and cannot do. Most keep a run that must fail, so a tool that silently ignores a feature shows up |
 | Context note | [`docs/context_note.md`](docs/context_note.md) | The Gate 1 deliverable: the facts about the block, each cited to a primary reference, the design choices and the open questions |
 | Requirement checks and models | [`scripts/check_docs.py`](scripts/check_docs.py) (check 8), [`scripts/apb_slave_model.py`](scripts/apb_slave_model.py) | Every requirement must name its basis and a way to verify it (D-021, D-023); a cycle model of the decided APB behaviour, with planted bugs it must catch (D-024). Models are claims until the RTL tests pass |
 | Conventions | [`docs/conventions.md`](docs/conventions.md) | Coding, testbench, assertion and formal rules, each backed by a probe or a bug-log entry |
@@ -36,7 +36,7 @@ make check-docs       # the documents agree with each other and with the reposit
 ```
 
 `make probe` must end with `Probe results match baseline.` The baseline is
-**48 PASS / 20 FAIL / 0 UNAVAIL** over 68 checks. Each FAIL is a known limitation of a tool, pinned
+**52 PASS / 20 FAIL / 0 UNAVAIL** over 72 checks. Each FAIL is a known limitation of a tool, pinned
 on purpose so that a tool update that changes it is noticed; the conventions say how the design
 works around each one.
 
