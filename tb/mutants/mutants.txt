@@ -12,6 +12,10 @@
 # tb_race_twin, tb_build_twin and hang_twin are the planted errors of BUG-004, BUG-003 and BUG-007 (AGENTS.md
 # section 5); stale_patch and stale_context those of D-099 (a removed and a changed context line); sync2_width0
 # is uart_sync2's WIDTH check (rule 3): its build must stop on the $error (Verilator; Icarus prints it, then crashes).
+# The fifo_* mutants are the FIFO's own rules (D-036, D-039, D-102, D-103, D-001) at its ports; the rows that
+# carry them (REQ-ERR-001, REQ-ERR-003, REQ-ERR-008, REQ-FUNC-002, REQ-IF-003, REQ-RST-001) are checked on the
+# whole block at M1.6, so until then the directed test catching them is a rule-18 result. fifo_depth12 is
+# uart_fifo's DEPTH check (rule 3, D-040): its build must stop on the $error.
 # name          plant                test           row      expect
 sync_1flop      patch                uart_sync2     rule-18  caught
 rst_1flop       patch                uart_rst_sync  rule-18  caught
@@ -25,3 +29,10 @@ sync2_width0    TB_WIDTH0            uart_sync2     rule-3   not-run
 stale_patch     patch                uart_baud      D-099    not-run
 stale_context   patch                uart_baud      D-099    not-run
 hang_twin       TB_HANG_TWIN         uart_sync2     BUG-007  caught
+fifo_push_full  patch                uart_fifo      rule-18  caught
+fifo_full_pop_drop patch                uart_fifo      rule-18  caught
+fifo_pop_empty  patch                uart_fifo      rule-18  caught
+fifo_rdata_raw  patch                uart_fifo      rule-18  caught
+fifo_empty_nolap patch                uart_fifo      rule-18  caught
+fifo_ptr_sync_rst patch                uart_fifo      rule-18  caught
+fifo_depth12    TB_DEPTH12           uart_fifo      rule-3   not-run

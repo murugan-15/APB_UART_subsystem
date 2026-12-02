@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant fifo_rdata_raw (tb/mutants/mutants.txt): applied by make sim MUT=fifo_rdata_raw to a copy of rtl/ in build/mut/.
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -58,7 +58,7 @@
+   assign push_act = push && (!full || pop_act);
+ 
+   // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
+-  assign rdata    = empty ? '0 : mem_q[rd_q[AW-1:0]];
++  assign rdata    = mem_q[rd_q[AW-1:0]];          // mutant fifo_rdata_raw: stale storage while empty
+ 
+   always_ff @(posedge clk) begin
+     if (push_act) mem_q[wr_q[AW-1:0]] <= wdata;

@@ -1741,6 +1741,34 @@ Impact:        scripts/cut_check.py (self-test of 8 planted errors, run by make 
 Decided by:    me (2026-12-01, "If those are not meeting the standard then make it happen")
 Supersedes:    D-054 in part (what the second pass re-verifies)
 
+### D-102 — uart_fifo qualifies its own push and pop (M1.2)
+Date:          2026-12-02
+Phase:         5
+Decision:      uart_fifo stores a push when it is not full or when a pop acts in the same cycle (read before write), and
+               a pop acts only when it is not empty; both flags are the levels at the start of the cycle. uart_regs
+               still blocks a TXDATA write on the TX FIFO full flag, so that write is dropped even in the cycle of a
+               shifter pop (D-029).
+Alternatives:  The callers (uart_regs, the receiver) qualify push and pop with the flags, and the FIFO trusts them.
+Reason:        No caller can move a pointer past the other or change the level outside 0 to DEPTH, and the rule of
+               D-036 (a receiver push kept when a read pops a full RX FIFO) and of D-039 (dropped otherwise) sits in
+               one place; the cost is two gates on the pointer enables.
+Impact:        rtl/uart_fifo.sv; tb/tests/tb_uart_fifo.sv; uart_regs at M1.5 (the TXDATA push gated on full).
+Decided by:    me (2026-12-02, "FIFO guards (Recommended)")
+Supersedes:    none
+
+### D-103 — uart_fifo returns 0 on rdata while it is empty (M1.2)
+Date:          2026-12-02
+Phase:         5
+Decision:      rdata is the head entry when the FIFO is not empty and 0 when it is empty; this is the read path of
+               D-072 that gives the 0 of an empty RXDATA read (D-026).
+Alternatives:  The raw head on rdata, with uart_regs' RXDATA read mux forcing 0 when the FIFO is empty.
+Reason:        The storage array is not reset (D-093), so unwritten or stale content never leaves the FIFO (no X at
+               the port on Icarus); one AND gate per bit; the transmitter reads rdata only when the TX FIFO is not
+               empty, so it loses nothing.
+Impact:        rtl/uart_fifo.sv; tb/tests/tb_uart_fifo.sv; uart_regs at M1.5 (RXDATA reads rdata unmasked).
+Decided by:    me (2026-12-02, "In uart_fifo (Recommended)")
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

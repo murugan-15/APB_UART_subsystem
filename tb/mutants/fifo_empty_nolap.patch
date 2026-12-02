@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant fifo_empty_nolap (tb/mutants/mutants.txt): applied by make sim MUT=fifo_empty_nolap to a copy of rtl/ in build/mut/.
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -47,7 +47,7 @@
+   logic             pop_act;         // the pop removes the head this cycle
+ 
+   assign level    = wr_q - rd_q;
+-  assign empty    = (wr_q == rd_q);
++  assign empty    = (wr_q[AW-1:0] == rd_q[AW-1:0]); // mutant fifo_empty_nolap: the lap bit ignored
+   assign full     = (level == LVL_W'(DEPTH));
+   assign wlevel   = level;
+   assign rlevel   = level;
