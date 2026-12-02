@@ -33,6 +33,7 @@ module tb_uart_sync2;
   // Planted: WIDTH 0 must stop elaboration ($error of rule 3); make mutants expects this build not to run.
   logic [1:0] q0;
   uart_sync2 #(.WIDTH(0)) u_s0 (.clk(clk), .rst_n(rst_n), .d(2'b00), .q(q0));
+  initial #1 $display("q0 %b", q0);   // reads q0, so the $error is the build's only fault (M12-08)
 `endif
 
   always #5 clk = ~clk;
