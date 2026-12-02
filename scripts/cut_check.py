@@ -74,11 +74,12 @@ def rdl_release(text):
         m = re.search(rf'\b{name}\s*\[\s*{rng}\s*\]\s*=\s*([^;\s]+)\s*;', body)
         if not m:
             return f'no reset value for VERSION.{name}[{rng}]'
-        v = re.fullmatch(r"(\d+)|0[xX]([0-9a-fA-F]+)|\d*'([hdb])([0-9a-fA-F_]+)", m.group(1))
+        v = re.fullmatch(r"(\d+)|0[xX]([0-9a-fA-F]+)|\d*'(?:(h)([0-9a-fA-F_]+)|(d)([0-9_]+)|(b)([01_]+))", m.group(1))
         if not v:
             return f'unreadable reset value "{m.group(1)}" of VERSION.{name}'
+        base, digits = next(((v[i], v[i + 1]) for i in (3, 5, 7) if v[i]), (None, None))
         got.append(int(v[1], 10) if v[1] else int(v[2], 16) if v[2] else
-                   int(v[4].replace('_', ''), {'h': 16, 'd': 10, 'b': 2}[v[3]]))
+                   int(digits.replace('_', ''), {'h': 16, 'd': 10, 'b': 2}[base]))
     return tuple(got)
 
 
@@ -245,6 +246,11 @@ PLANTS = [  # name, file, old, new, the problem it must give
      [('rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 2'),
       ('rdl/uart_regs.rdl', 'X[7:0] = 3;', 'MAJOR[15:8] = 0; field {} MINOR[7:0] = 1;')],
      None, None, 'VERSION reads 0.2, not the cut v0.1'),
+    ('a decimal reset value with a hex digit', 'rdl/uart_regs.rdl', 'MINOR[7:0] = 1', "MINOR[7:0] = 8'd1F",
+     'unreadable reset value "8\'d1F" of VERSION.MINOR'),
+    ('legal literal forms that must still parse (a stale release in each)', 'rdl/uart_regs.rdl',
+     'MINOR[7:0] = 1; field {} MAJOR[15:8] = 0;', "MINOR [ 7:0 ] = 8'h0_2 ; field {} MAJOR[15:8] = 00;",
+     'VERSION reads 0.2, not the cut v0.1'),
     ('a reset value the check cannot read', 'rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 1e0',
      'unreadable reset value "1e0" of VERSION.MINOR'),
     ('no CHANGELOG section for the cut', 'CHANGELOG.md', '## v0.1', '## v0.5', 'no "## v0.1" section'),
