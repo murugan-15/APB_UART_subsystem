@@ -86,5 +86,5 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 M1.1 done 2026-12-01; M1.2 (uart_fifo, D-102, D-103) done 2026-12-02, read chain closed. M1.3 (uart_transmitter, bb351ea) built 2026-12-02:
 directed test PASS on both simulators, 10 tx_* mutants caught; its second read is taken with M1.4 as one batch (owner,
-2026-12-02). The version/ID register is D-104 (VERSION at 0x1C, cells agreed 2026-12-02; its second read follows); strobe access is D-105. Next M1.4
+2026-12-02). The version/ID register is D-104 (VERSION at 0x1C, cells agreed 2026-12-02) and strobe access is D-105 (probe p28); their second read chain closed at 0 ERROR (private v_read.md, v_fix_read.md). Next M1.4
 uart_receiver, then M1.5 and M1.6 (docs/gate4 milestone card M1, private). Finished history: `docs/project_history.md`.
