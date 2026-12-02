@@ -145,7 +145,7 @@ mutants:
 	    case "$$name" in ''|'#'*) continue;; esac; \
 	    if [ -n "$(M)" ] && [ "$$name" != "$(M)" ]; then continue; fi; \
 	    if [ "$$def" = patch ]; then a="MUT=$$name"; tag=$$name; else a="DEFS=$$def"; tag=$$def; fi; \
-	    rpt=build/reports/sim_$${test}_$$tag.txt; rm -f $$rpt; \
+	    rpt=build/reports/sim_$${test}_$$tag.txt; rm -f $$rpt build/sim/$${test}_$$tag/build.log; \
 	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) $$a > /dev/null 2>&1; then r=MISSED; \
 	    elif grep -q 'verdict FAIL' $$rpt 2>/dev/null && [ $$(grep '^FAIL' $$rpt | grep -c -v -E 'scenario not reached|checks failed') -gt 0 ]; \
 	    then r=caught; elif grep -q 'verdict FAIL' $$rpt 2>/dev/null; then r=cover-only; else r=not-run; fi; \
