@@ -9,19 +9,20 @@ Don't override. Generated from: uart_regs
 
 - Absolute Address: 0x0
 - Base Offset: 0x0
-- Size: 0x1C
+- Size: 0x20
 
 <p>Registers of the APB UART. 32-bit registers on a 4-byte stride; offsets as in the seed map (A-02).</p>
 
-|Offset|Identifier|      Name      |
-|------|----------|----------------|
-| 0x00 |  TXDATA  |  Transmit data |
-| 0x04 |  RXDATA  |  Receive data  |
-| 0x08 |  STATUS  |     Status     |
-| 0x0C |   CTRL   |     Control    |
-| 0x10 |  BAUDDIV |  Baud divisor  |
-| 0x14 |  INT_EN  |Interrupt enable|
-| 0x18 |INT_STATUS|Interrupt status|
+|Offset|Identifier|       Name      |
+|------|----------|-----------------|
+| 0x00 |  TXDATA  |  Transmit data  |
+| 0x04 |  RXDATA  |   Receive data  |
+| 0x08 |  STATUS  |      Status     |
+| 0x0C |   CTRL   |     Control     |
+| 0x10 |  BAUDDIV |   Baud divisor  |
+| 0x14 |  INT_EN  | Interrupt enable|
+| 0x18 |INT_STATUS| Interrupt status|
+| 0x1C |  VERSION |Version and build|
 
 ### TXDATA register
 
@@ -269,3 +270,34 @@ Don't override. Generated from: uart_regs
 #### TX_DONE field
 
 <p>The last stop bit was sent with the TX FIFO empty (D-020).</p>
+
+### VERSION register
+
+- Absolute Address: 0x1C
+- Base Offset: 0x1C
+- Size: 0x4
+
+<p>Identifies the block, its release and its FIFO depth; constant, read-only, a read has no side effect, a write gets PSLVERR and changes nothing (D-104, D-030, D-033).</p>
+
+| Bits|Identifier|Access|Reset|Name|
+|-----|----------|------|-----|----|
+| 7:0 |   MINOR  |   r  | 0x1 |  — |
+| 15:8|   MAJOR  |   r  | 0x0 |  — |
+|19:16|DEPTH_LOG2|   r  | 0x4 |  — |
+|31:24|    ID    |   r  | 0x55|  — |
+
+#### MINOR field
+
+<p>Release minor number; the cut's name gives MAJOR.MINOR (D-104, D-101).</p>
+
+#### MAJOR field
+
+<p>Release major number (D-104).</p>
+
+#### DEPTH_LOG2 field
+
+<p>log2 of DEPTH, the depth of both FIFOs: 2 to 8 for DEPTH 4 to 256 (REQ-PAR-001); reset value for the default DEPTH 16 (D-104).</p>
+
+#### ID field
+
+<p>Block identifier, 0x55 (D-104).</p>

@@ -6,8 +6,8 @@
 Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs/register_map.md
         python3 scripts/rdl_gen.py --check    self-test, then refuse (exit 1) when
           R1  a generated file differs from what the pinned PeakRDL makes of the map now (stale or edited by hand);
-          R2  a constant of the cycle model scripts/apb_slave_model.py (offsets, field masks, reset values)
-              differs from the map, so the model and the map cannot drift apart;
+          R2  a constant of the cycle model scripts/apb_slave_model.py (offsets, field masks, reset values; VERSION's
+              value at the default DEPTH 16, D-104) differs from the map, so the model and the map cannot drift apart;
           R3  a generated file names an absolute path (PeakRDL prints its input path, so the files must not depend
               on where the repository is checked out);
           R4  docs/spec.md's REQ-RST-001 does not print the reset read values the map gives (BAUDDIV, STATUS,
@@ -72,7 +72,8 @@ def model_constants():
     sys.path.insert(0, str(ROOT / 'scripts'))
     import apb_slave_model as m
     return {
-        'offset': {n: getattr(m, n) for n in ('TXDATA', 'RXDATA', 'STATUS', 'CTRL', 'BAUDDIV', 'INT_EN', 'INT_STATUS')},
+        'offset': {n: getattr(m, n) for n in ('TXDATA', 'RXDATA', 'STATUS', 'CTRL', 'BAUDDIV', 'INT_EN', 'INT_STATUS',
+                                                   'VERSION')},
         'mask': {('RXDATA', 'DATA'): 0xFF, ('RXDATA', 'FE'): m.FE_BIT, ('RXDATA', 'PE'): m.PE_BIT,
                  ('STATUS', 'TX_EMPTY'): m.S_TXE, ('STATUS', 'TX_FULL'): m.S_TXF, ('STATUS', 'RX_EMPTY'): m.S_RXE,
                  ('STATUS', 'RX_FULL'): m.S_RXF, ('STATUS', 'TX_IDLE'): m.TX_IDLE, ('STATUS', 'BAUD_PEND'): m.BAUD_PEND,
@@ -86,10 +87,13 @@ def model_constants():
                  ('INT_EN', 'TX_EMPTY'): m.EN_TXE, ('INT_EN', 'RX_THR'): m.EN_THR, ('INT_EN', 'RX_TIMEOUT'): m.EN_TMO,
                  ('INT_EN', 'TX_OVF'): m.TX_OVF << m.EN_SHIFT, ('INT_EN', 'RX_OVR'): m.RX_OVR << m.EN_SHIFT,
                  ('INT_EN', 'FE'): m.FE << m.EN_SHIFT, ('INT_EN', 'PE'): m.PE << m.EN_SHIFT,
-                 ('INT_EN', 'TX_DONE'): m.TX_DONE << m.EN_SHIFT},
+                 ('INT_EN', 'TX_DONE'): m.TX_DONE << m.EN_SHIFT,
+                 ('VERSION', 'MINOR'): 0xFF, ('VERSION', 'MAJOR'): 0xFF << m.V_MAJOR_SHIFT,
+                 ('VERSION', 'DEPTH_LOG2'): 0xF << m.V_DEPTH_SHIFT, ('VERSION', 'ID'): 0xFF << m.V_ID_SHIFT},
         'regmask': {'CTRL': m.CTRL_MASK, 'INT_EN': m.INTEN_MASK},
         'sticky': m.STICKY,
-        'reset': {'CTRL': m.CTRL_RST, 'BAUDDIV': m.BAUD_RST, 'INT_EN': 0, 'INT_STATUS': 0},
+        'reset': {'CTRL': m.CTRL_RST, 'BAUDDIV': m.BAUD_RST, 'INT_EN': 0, 'INT_STATUS': 0,
+                  'VERSION': m.version_value(16)},                # the map's reset is the default DEPTH 16 (D-104)
     }
 
 

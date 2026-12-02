@@ -3,6 +3,8 @@
 SHELL := /bin/bash
 EDA   ?= /opt/eda
 export PATH := $(EDA)/bin:$(PATH)
+# No bytecode cache: an edit and its undo within one second can leave a stale .pyc that a check then runs (2026-12-02)
+export PYTHONDONTWRITEBYTECODE := 1
 
 .PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim mutants cut clean
 

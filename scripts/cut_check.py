@@ -17,7 +17,8 @@ A cut's defining methods take evidence only, never a gap: v0.1 sim and script; v
 board and review. A report is current when its "# commit:" line is HEAD without -dirty, and passes by its type:
 lint.txt "LINT PASS", mutants.txt "MUTANTS PASS", any other "verdict PASS". Also: a clean working tree, current
 passing lint and mutants reports, every test of tb/tests/ current and passing on both simulators (each cut reruns
-every earlier check), and a "## <CUT>" section in CHANGELOG.md that names every gapped row of the cut.
+every earlier check), a "## <CUT>" section in CHANGELOG.md that names every gapped row of the cut, and the release the
+block reports (the reset values of VERSION.MAJOR and VERSION.MINOR in rdl/uart_regs.rdl, D-104) equal to the cut's name.
 
 Usage:  python3 scripts/cut_check.py --cut v0.1                 the check (exit 1 with every missing item listed)
         python3 scripts/cut_check.py --cut v0.1 --archive DIR   the check; on a pass copy the current reports to DIR
@@ -122,6 +123,12 @@ def check(cut, root, head, clean):
             probs.append(f'cut_gaps.md: {rid} {c[1]}: gate must be a number or "limitation D-NNN"')
         else:
             gap[(rid, c[1])] = c[2]
+    ver = [re.search(rf'\b{f}\[\d+:\d+\]\s*=\s*(\w+)\s*;', rd(p('rdl', 'uart_regs.rdl'))) for f in ('MAJOR', 'MINOR')]
+    if not all(ver):
+        probs.append('rdl/uart_regs.rdl: no reset value for VERSION.MAJOR and VERSION.MINOR (D-104)')
+    elif f'v{int(ver[0].group(1), 0)}.{int(ver[1].group(1), 0)}' != cut:
+        probs.append(f'rdl/uart_regs.rdl: VERSION reads {int(ver[0].group(1), 0)}.{int(ver[1].group(1), 0)}, '
+                     f'not the cut {cut} (D-104)')
     sec = re.search(rf'^## {re.escape(cut)}\b(.*?)(?=^## |\Z)', rd(p('CHANGELOG.md')), re.M | re.S)
     if not sec:
         probs.append(f'CHANGELOG.md: no "## {cut}" section')
@@ -160,6 +167,7 @@ FIXTURE = {
     'docs/spec.md': '| REQ-A-001 | x | b | v0.1 | sim, assertion | c |\n| REQ-A-002 | x | b | v0.1 | script | c |\n'
                     '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n',
     'docs/decisions.md': '### D-003 — release cuts\n',
+    'rdl/uart_regs.rdl': 'reg { field {} MINOR[7:0] = 1; field {} MAJOR[15:8] = 0; } VERSION @ 0x1C;\n',
     'docs/cut_gaps.md': '| REQ-A-001 | assertion | 8 | owner | checkers at Gate 5, cut at v0.5 |\n',
     'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n',
     'tb/tests/tb_t.sv': '// Rows: REQ-A-001\nmodule tb_t; endmodule\n',
@@ -197,6 +205,10 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('evidence in a stale report', 'build/reports/docs.txt', 'commit: abc', 'commit: old', 'REQ-A-002 script: no current'),
     ('an unknown verify method', 'docs/spec.md', 'v0.1 | script |', 'v0.1 | scrpt |', 'unknown method "scrpt"'),
     ('an unknown version', 'docs/spec.md', 'v1.0 | sim, formal', 'v0.3 | sim, formal', 'unknown version "v0.3"'),
+    ('a VERSION that names another release', 'rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 5',
+     'VERSION reads 0.5, not the cut v0.1'),
+    ('a VERSION with no release fields', 'rdl/uart_regs.rdl', 'MAJOR[15:8] = 0;', '',
+     'no reset value for VERSION.MAJOR and VERSION.MINOR'),
     ('no CHANGELOG section for the cut', 'CHANGELOG.md', '## v0.1', '## v0.5', 'no "## v0.1" section'),
     ('a CHANGELOG section that omits a gap', 'CHANGELOG.md', 'REQ-A-001', 'the checkers', 'does not list the gap REQ-A-001'),
 ]

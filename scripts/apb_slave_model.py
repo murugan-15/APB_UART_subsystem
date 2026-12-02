@@ -61,8 +61,11 @@ from baud_tolerance import PROMISED   # scripts/baud_tolerance.py: the promised 
 
 DEPTH = 4
 WINDOW = 0x1000
-TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS = 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18
-REGS = (TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS)
+TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS, VERSION = 0x00, 0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C
+REGS = (TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS, VERSION)
+READ_ONLY = (RXDATA, STATUS, VERSION)                     # a write gets PSLVERR (D-027, D-033, D-104)
+V_ID, V_MAJOR, V_MINOR = 0x55, 0, 1                       # VERSION fields (D-104); MAJOR.MINOR is the next cut
+V_ID_SHIFT, V_DEPTH_SHIFT, V_MAJOR_SHIFT = 24, 16, 8      # ID[31:24], DEPTH_LOG2[19:16], MAJOR[15:8], MINOR[7:0]
 TX_OVF, RX_OVR, FE, PE, TX_DONE = 8, 16, 32, 64, 128     # INT_STATUS sticky W1C bits [7:3] (D-071)
 STICKY = 0xF8
 EN_TXE, EN_THR, EN_TMO, EN_SHIFT = 1, 2, 4, 0             # INT_EN and INT_STATUS: live sources [2:0], events [7:3]
@@ -78,10 +81,16 @@ S_TXE, S_TXF, S_RXE, S_RXF = 1, 2, 4, 8                    # STATUS [3:0]: the F
 FE_BIT, PE_BIT = 1 << 8, 1 << 9                           # RX FIFO entry and RXDATA: error bits above the byte
 FIELD_MASK = {CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}   # named bits (D-071)
 NAMES = {TXDATA: 'TXDATA', RXDATA: 'RXDATA', STATUS: 'STATUS', CTRL: 'CTRL', BAUDDIV: 'BAUDDIV', INT_EN: 'INT_EN',
-         INT_STATUS: 'INT_STATUS'}
-READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF}
+         INT_STATUS: 'INT_STATUS', VERSION: 'VERSION'}
+READ_MASK = {RXDATA: 0x3FF, STATUS: 0x3F, CTRL: CTRL_MASK, BAUDDIV: BAUD_MASK, INT_EN: INTEN_MASK, INT_STATUS: 0xFF,
+             VERSION: 0xFF0FFFFF}
 
-ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 23))
+
+def version_value(depth):
+    """VERSION as a build of this DEPTH reads it (D-104): DEPTH_LOG2 is log2 of the parameter, not a constant."""
+    return V_ID << V_ID_SHIFT | (depth.bit_length() - 1) << V_DEPTH_SHIFT | V_MAJOR << V_MAJOR_SHIFT | V_MINOR
+
+ROWS = (tuple(f'REQ-IF-{i:03d}' for i in range(1, 14)) + tuple(f'REQ-FUNC-{i:03d}' for i in range(1, 24))
         + tuple(f'REQ-ERR-{i:03d}' for i in range(1, 17)) + ('REQ-TIM-001', 'REQ-TIM-002', 'REQ-TIM-003', 'REQ-TIM-004', 'REQ-RST-001', 'REQ-PAR-001', 'REQ-PAR-002'))
 #                                              every row the checker asserts; each must have a planted bug
 PLANTS = {                                   # name: (row it breaks, description)
@@ -161,6 +170,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'tmo_drop':     ('REQ-TIM-002', 'a byte dropped by an overrun does not restart the RX timeout (the rejected option of D-063)'),
     'tick_off':     ('REQ-TIM-003', 'the baud generator ticks every BAUDDIV + 1 cycles'),
     'rst_ctrl':     ('REQ-RST-001', 'CTRL resets with TX_EN 1'),
+    'version_depth': ('REQ-FUNC-023', 'VERSION.DEPTH_LOG2 reads 4 (the default DEPTH 16) whatever DEPTH the build has'),
     'depth_any':    ('REQ-PAR-001', 'the parameter check accepts DEPTH 512 (the upper bound off by one power of two)'),
     'addrw_any':    ('REQ-PAR-002', 'the parameter check accepts ADDR_W 33 (the upper bound off by one)'),
     'rst_inten':    ('REQ-RST-001', 'INT_EN resets with the TX-empty enable set, so irq is high out of reset'),
@@ -226,7 +236,7 @@ class Slave:
         ctrl = self.regs[CTRL]
         tx_full, rx_empty = len(self.tx) == DEPTH, self.rx_level() == 0
         off = paddr & 0x1C if p == 'partial_decode' else paddr
-        err = (off not in REGS) or (pwrite and off in (RXDATA, STATUS)) or (not pwrite and off == TXDATA)
+        err = (off not in REGS) or (pwrite and off in READ_ONLY) or (not pwrite and off == TXDATA)
         if pwrite and off == BAUDDIV and not pwdata & BAUD_MASK and p != 'baud0_ok':
             err = True                                                       # D-044
         if pwrite and off == CTRL:
@@ -348,6 +358,8 @@ class Slave:
                 pop_rx = p == 'status_pop' and not rx_empty
             elif off == BAUDDIV:
                 prdata = self.active if p == 'read_active' else self.regs[BAUDDIV]
+            elif off == VERSION:
+                prdata = version_value(16 if p == 'version_depth' else DEPTH)
             else:
                 prdata = self.regs.get(off, 0)
                 if off == INT_STATUS and p != 'live_missing':   # the live sources read at [2:0], read-only (D-071)
@@ -484,7 +496,7 @@ COV = {
           'timeout at 768 ticks', 'timeout restart by a dropped byte', 'timeout restart by a read',
           'STATUS read with the TX FIFO full', 'STATUS read with the RX FIFO full', 'INT_STATUS read with a live bit set',
           'STATUS read with the TX FIFO at DEPTH-1', 'STATUS read with the TX FIFO empty', 'STATUS read with the RX FIFO empty',
-          'read of a byte with both error bits'),
+          'read of a byte with both error bits', 'VERSION read', 'write to VERSION'),
     'B': ('BAUDDIV load during a break', 'tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
           'rx frame with a parity error', 'false start rejected', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
@@ -624,7 +636,7 @@ class Checker:
         txw_full = False
         if access and pready:
             unmapped = paddr not in REGS
-            ro_write = pwrite and paddr in (RXDATA, STATUS)
+            ro_write = pwrite and paddr in READ_ONLY
             wo_read = not pwrite and paddr == TXDATA
             baud0 = pwrite and paddr == BAUDDIV and not pwdata & BAUD_MASK
             t = pwdata >> THR_SHIFT & THR_MASK
@@ -646,6 +658,8 @@ class Checker:
                         self.bump(name, 1)
             if unmapped and not pslverr:
                 self.fail('REQ-ERR-004', f'no PSLVERR at unmapped offset 0x{paddr:X}')
+            if ro_write and paddr == VERSION:
+                self.bump('write to VERSION', 1)
             if ro_write and not pslverr:
                 self.fail('REQ-ERR-005', f'no PSLVERR on a write to read-only 0x{paddr:X}')
             if wo_read and not pslverr:
@@ -738,6 +752,10 @@ class Checker:
                     if prdata != exp_rd:                    # a live bit is the source's row, a sticky bit the W1C row
                         self.fail('REQ-FUNC-019' if (prdata ^ exp_rd) & 7 else 'REQ-FUNC-001',
                                   f'INT_STATUS read 0x{prdata:X}, expected 0x{exp_rd:X}')
+                elif paddr == VERSION:
+                    self.bump('VERSION read', 1)
+                    if prdata != version_value(DEPTH):
+                        self.fail('REQ-FUNC-023', f'VERSION read 0x{prdata:08X}, DEPTH {DEPTH} gives 0x{version_value(DEPTH):08X}')
                 elif paddr == BAUDDIV:
                     if before['pend'] and r0[BAUDDIV] != a0:
                         self.bump('BAUDDIV read while pending', line)
@@ -1060,7 +1078,7 @@ def run_a(e, seed):
     t(True, TXDATA, 0x78)                                # refill
     t(True, INT_STATUS, 0)                               # W1C: a write of 0 leaves TX_OVF set
     t(True, INT_STATUS, TX_OVF)                          # W1C: a write of 1 clears it
-    for off in (0x01, 0x02, 0x03, RXDATA, STATUS, 0x1C, 0xFFC):   # errored writes with the TX FIFO full
+    for off in (0x01, 0x02, 0x03, RXDATA, STATUS, VERSION, 0x20, 0xFFC):   # errored writes with the TX FIFO full
         t(True, off, 0xA5)
     t(True, BAUDDIV, 0)                                  # D-044
     t(True, CTRL, 0x3)                                   # RX_THR 0 (D-048)
@@ -1150,7 +1168,7 @@ def run_a(e, seed):
             t(True, off, 0xA5)
     # random cases, in blocks that alternate a slow and a busy shifter so both FIFOs reach full and empty
     rnd = random.Random(seed)
-    offs = [TXDATA, TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS, 0x1C, 0x02, 0x104, 0xFFC]
+    offs = [TXDATA, TXDATA, RXDATA, STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS, VERSION, 0x20, 0x02, 0x104, 0xFFC]
 
     def entry():
         return rnd.randrange(256) | (FE_BIT if rnd.random() < 0.1 else 0) | (PE_BIT if rnd.random() < 0.1 else 0)
@@ -1474,7 +1492,7 @@ def main():
         planted = never_run(dict(cs[0].cov, **{next(iter(cs[0].cov)): 0}))      # the coverage rule, seen failing
         print(f'{"PASS" if planted else "FAIL"}    a zero coverage count fails the run (planted: {planted})')
         reads = [r for r in REGS if r != TXDATA]                         # D-030: TXDATA is write-only
-        writes = [r for r in REGS if r not in (RXDATA, STATUS)]          # read-only RXDATA, STATUS (D-033)
+        writes = [r for r in REGS if r not in READ_ONLY]                 # read-only RXDATA, STATUS (D-033), VERSION (D-104)
         print(f'INFO    legal offset and direction pairs: {len(reads) + len(writes)} '
               f'({len(reads)} reads, {len(writes)} writes; REQ-IF-009 coverage)')
         bad = bad or not planted
