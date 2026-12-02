@@ -140,7 +140,7 @@ mutants:
 	@mkdir -p build/reports
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
-	  printf '%-16s %-14s %-14s %-12s %-8s %s\n' mutant plant test row expect result; \
+	  printf '%-19s %-14s %-14s %-12s %-8s %s\n' mutant plant test row expect result; \
 	  while read -r name def test row expect; do \
 	    case "$$name" in ''|'#'*) continue;; esac; \
 	    if [ -n "$(M)" ] && [ "$$name" != "$(M)" ]; then continue; fi; \
@@ -149,8 +149,10 @@ mutants:
 	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) $$a > /dev/null 2>&1; then r=MISSED; \
 	    elif grep -q 'verdict FAIL' $$rpt 2>/dev/null && [ $$(grep '^FAIL' $$rpt | grep -c -v -E 'scenario not reached|checks failed') -gt 0 ]; \
 	    then r=caught; elif grep -q 'verdict FAIL' $$rpt 2>/dev/null; then r=cover-only; else r=not-run; fi; \
+	    if [ "$$r" = not-run ] && [ "$$row" = rule-3 ]; then log=build/sim/$${test}_$$tag/build.log; \
+	      grep -q 'USERERROR' $$log || r=not-run-other; fi; \
 	    [ "$$r" = "$$expect" ] || rc=1; \
-	    printf '%-16s %-14s %-14s %-12s %-8s %s\n' $$name $$def $$test $$row $$expect $$r; \
+	    printf '%-19s %-14s %-14s %-12s %-8s %s\n' $$name $$def $$test $$row $$expect $$r; \
 	  done < tb/mutants/mutants.txt; \
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/mutants.txt
