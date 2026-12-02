@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tx_no_gap (tb/mutants/mutants.txt): applied by make sim MUT=tx_no_gap to a copy of rtl/ in build/mut/.
+# Planted: pops at the last stop tick: no IDLE tick between frames (D-088).
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -51,7 +51,7 @@
+   logic       data_bit;                   // the data bit the next cycle puts on tx: shift_d[0]
+ 
+   assign bit_end = tick && (tick_cnt_q == 4'd15);
+-  assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
++  assign pop     = (state_q == IDLE || (state_q == STOP && bit_end && stop_idx_q == stop2_q)) && tick && tx_en && !fifo_empty;
+   assign idle    = (state_q == IDLE);
+   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
+   assign tx      = tx_q;

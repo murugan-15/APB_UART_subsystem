@@ -17,6 +17,9 @@
 # not the FIFO's, M12-04) are checked on the whole block at M1.6, so until then the directed test catching them is
 # a rule-18 result. fifo_depth12 is uart_fifo's DEPTH check (rule 3, D-040). A rule-3 row counts not-run only
 # when its Verilator build log shows the check's USERERROR (else not-run-other, M12-08).
+# The tx_* mutants are uart_transmitter's own rules (D-020, D-050, D-065, D-082, D-088, D-001/D-093) at its ports;
+# the rows that carry them (REQ-FUNC-008, -009, -012, -013, -015, REQ-RST-001) are checked on the whole block at M1.6,
+# so until then the directed test catching them is a rule-18 result.
 # name              plant                test           row      expect
 sync_1flop          patch                uart_sync2     rule-18  caught
 rst_1flop           patch                uart_rst_sync  rule-18  caught
@@ -37,3 +40,13 @@ fifo_rdata_raw      patch                uart_fifo      rule-18  caught
 fifo_empty_nolap    patch                uart_fifo      rule-18  caught
 fifo_ptr_sync_rst   patch                uart_fifo      rule-18  caught
 fifo_depth12        TB_DEPTH12           uart_fifo      rule-3   not-run
+tx_pop_any_phase    patch                uart_transmitter rule-18  caught
+tx_txen_ignored     patch                uart_transmitter rule-18  caught
+tx_txen_abort       patch                uart_transmitter rule-18  caught
+tx_fmt_live         patch                uart_transmitter rule-18  caught
+tx_msb_first        patch                uart_transmitter rule-18  caught
+tx_par_sense        patch                uart_transmitter rule-18  caught
+tx_done_busy        patch                uart_transmitter rule-18  caught
+tx_no_gap           patch                uart_transmitter rule-18  caught
+tx_bit15            patch                uart_transmitter rule-18  caught
+tx_sync_rst         patch                uart_transmitter rule-18  caught

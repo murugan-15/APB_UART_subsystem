@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tx_sync_rst (tb/mutants/mutants.txt): applied by make sim MUT=tx_sync_rst to a copy of rtl/ in build/mut/.
+# Planted: synchronous reset: a reset mid-frame waits for an edge (D-001, D-093).
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -123,7 +123,7 @@
+     endcase
+   end
+ 
+-  always_ff @(posedge clk or negedge rst_n) begin
++  always_ff @(posedge clk) begin
+     if (!rst_n) begin
+       state_q    <= IDLE;
+       tick_cnt_q <= 4'd0;

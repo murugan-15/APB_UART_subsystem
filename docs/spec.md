@@ -5,12 +5,12 @@ requirement has an ID, one "shall", a basis (a reference `[Rn §x]`, a decision 
 verify method (D-023, D-067) and the check that will back it. The references `[Rn]` are those of
 `docs/context_note.md`.
 
-Status (2026-11-30): 54 requirements. Every behaviour row is run by the cycle model
+Status (2026-12-02): 62 requirements. Every behaviour row is run by the cycle model
 `python3 scripts/apb_slave_model.py`, which predicts the whole next state of every cycle from the pins and the
 internal strobes the cells name, and plants one or more bugs per row, each caught first under its own row; REQ-NF-001
 to REQ-NF-004 are structure and tool reports the model cannot run. A model is a claim, not evidence (D-021, D-024): a row becomes
 evidence when its Gate 5 to 8 checks pass on the pinned tools. Field and bit positions, reset values and the stored value of a write are D-071 (rdl/uart_regs.rdl); the receiver's
-exact timing is a model choice that Gate 3 fixes (the open items below).
+exact timing is D-073 and D-078 (Gate 3).
 
 ## Conditions
 
