@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_prev_every_clk (tb/mutants/mutants.txt): applied by make sim MUT=rx_prev_every_clk to a copy of rtl/ in build/mut/.
+# Planted: the previous sample updated every cycle, not on ticks only (D-017).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -86,7 +86,7 @@
+     pe_d       = pe_q;
+     par_en_d   = par_en_q;
+     par_odd_d  = par_odd_q;
+-    prev_d     = tick ? rx_s : prev_q;                         // on ticks only, in every state (D-017)
++    prev_d     = rx_s;                         // on ticks only, in every state (D-017)
+     if (in_frame && tick) tick_cnt_d = tick_nxt;
+     if (keep_pt) vote_d = vote_in;
+     case (state_q)

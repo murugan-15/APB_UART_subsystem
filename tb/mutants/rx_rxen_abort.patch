@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_rxen_abort (tb/mutants/mutants.txt): applied by make sim MUT=rx_rxen_abort to a copy of rtl/ in build/mut/.
+# Planted: RX_EN 0 sends the receiver to IDLE mid-frame (D-050: a frame in flight finishes).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -127,6 +127,7 @@
+         state_d = IDLE;                                        // an unused code (D-090)
+       end
+     endcase
++    if (!rx_en) state_d = IDLE;
+     if (start_det) begin                                       // IDLE's edge or STOP's re-arm (D-017, D-078)
+       state_d    = START;
+       tick_cnt_d = 4'd0;

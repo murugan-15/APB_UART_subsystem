@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_no_vote (tb/mutants/mutants.txt): applied by make sim MUT=rx_no_vote to a copy of rtl/ in build/mut/.
+# Planted: each bit from the tick-8 sample alone (no majority; REQ-FUNC-016's twin no_vote).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -65,7 +65,7 @@
+   assign tick_nxt   = tick_cnt_q + 4'd1;   // wraps 15 to 0 at each bit end
+   assign keep_pt    = tick && in_frame && ((tick_nxt == 4'd7) || (tick_nxt == 4'd8));
+   assign decide     = tick && in_frame && (tick_nxt == 4'd9);
+-  assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
++  assign maj        = vote_q[0] | (vote_q[1] & rx_s & 1'b0);
+   assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
+   assign stop_dec   = (state_q == STOP) && decide;
+   assign rearm      = stop_dec && maj && !rx_s && rx_en;

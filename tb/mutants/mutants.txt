@@ -20,6 +20,10 @@
 # The tx_* mutants are uart_transmitter's own rules (D-020, D-050, D-065, D-082, D-088, D-001/D-093) at its ports;
 # the rows that carry them (REQ-FUNC-008, -009, -012, -013, -015, REQ-RST-001) are checked on the whole block at M1.6,
 # so until then the directed test catching them is a rule-18 result.
+# The rx_* mutants are uart_receiver's own rules (D-017, D-050, D-065, D-073, D-078, D-001/D-093) at its ports; the
+# rows that carry them (REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004, REQ-RST-001) are checked on the
+# whole block at M1.6, so until then the directed test catching them is a rule-18 result (rx_no_vote, rx_msb and
+# rx_late are the named twins of REQ-FUNC-016 and REQ-TIM-004 in the cycle model; their row checks come at M1.6).
 # name              plant                test           row      expect
 sync_1flop          patch                uart_sync2     rule-18  caught
 rst_1flop           patch                uart_rst_sync  rule-18  caught
@@ -50,3 +54,14 @@ tx_done_busy        patch                uart_transmitter rule-18  caught
 tx_no_gap           patch                uart_transmitter rule-18  caught
 tx_bit15            patch                uart_transmitter rule-18  caught
 tx_sync_rst         patch                uart_transmitter rule-18  caught
+rx_no_vote          patch                uart_receiver rule-18  caught
+rx_msb              patch                uart_receiver rule-18  caught
+rx_late             patch                uart_receiver rule-18  caught
+rx_no_false_start   patch                uart_receiver rule-18  caught
+rx_no_rearm         patch                uart_receiver rule-18  caught
+rx_rearm_fe         patch                uart_receiver rule-18  caught
+rx_pe_sense         patch                uart_receiver rule-18  caught
+rx_prev_every_clk   patch                uart_receiver rule-18  caught
+rx_rxen_abort       patch                uart_receiver rule-18  caught
+rx_fmt_live         patch                uart_receiver rule-18  caught
+rx_sync_rst         patch                uart_receiver rule-18  caught
