@@ -148,6 +148,8 @@ def check(t):
 STUDY = re.compile(r'\b(guide|cards?|doubts?|MCQ|cheat sheet|learning[_ ]log|checkpoint|Set (?:0|L\d|M0|G1|CP))\b|uart_(?:guide|cards|doubts)|docs/practice|mcq_', re.I)
 FIXTURE = """# Fixture (check_docs self-test only)
 
+Status (fixture): 4 requirements.
+
 ## Requirements
 
 | ID | Requirement | Basis | Stage | Verify method | How would you verify it? |
@@ -280,6 +282,11 @@ def check_spec(t, ids):
         probs.append(f'8 spec.md: {rid} appears outside a requirement table and is defined in none (a requirement lives in a table row)')
     if not seen:
         probs.append('8 spec.md: no requirement row (an ID cell REQ-<AREA>-NNN in a table with the D-023 columns)')
+    st = re.search(r'^Status \([^)]*\): (\d+) requirements', t['spec'], re.M)   # VL-16: the count went stale once
+    if not st:
+        probs.append('8 spec.md: no "Status (<date>): <n> requirements" line')
+    elif int(st.group(1)) != len(seen):
+        probs.append(f'8 spec.md: the status says {st.group(1)} requirements, the tables hold {len(seen)}')
     for name, form, cols in SECTIONS:
         sec = section(t['spec'], name)
         if sec is None:
@@ -317,6 +324,7 @@ def mutations(t):
     base = re.search(r'\d+ PASS / \d+ FAIL', t['conv']).group()
     return [
         ('a decision without its Reason', 'dec', 'Reason:', 'Because:', '1'),
+        ('a stale requirement count in the spec status', 'spec', '4 requirements', '3 requirements', '8'),
         ('an open item that names no decider', 'st', '- [ ] Soft CPU running the C driver on the board — owner,', '- [ ] Soft CPU running the C driver on the board —', '9'),
         ('an open item that names no gate', 'st', 'owner, Gate 5 (a probe in', 'owner (a probe in', '9'),
         ('a decision that does not exist', 'st', last, 'D-999', '2'),

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tx_bit15 (tb/mutants/mutants.txt): applied by make sim MUT=tx_bit15 to a copy of rtl/ in build/mut/.
+# Planted: bits of 15 ticks, not 16.
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -50,7 +50,7 @@
+   logic       bit_end;                    // the 16th tick of the bit on tx
+   logic       data_bit;                   // the data bit the next cycle puts on tx: shift_d[0]
+ 
+-  assign bit_end = tick && (tick_cnt_q == 4'd15);
++  assign bit_end = tick && (tick_cnt_q == 4'd14);
+   assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
+   assign idle    = (state_q == IDLE);
+   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
