@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_late (tb/mutants/mutants.txt): applied by make sim MUT=rx_late to a copy of rtl/ in build/mut/.
+# Planted: each bit after the start bit voted at ticks 11 to 13 instead of 7 to 9 (REQ-TIM-004's twin rx_late).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -63,8 +63,9 @@
+ 
+   assign in_frame   = (state_q != IDLE);
+   assign tick_nxt   = tick_cnt_q + 4'd1;   // wraps 15 to 0 at each bit end
+-  assign keep_pt    = tick && in_frame && ((tick_nxt == 4'd7) || (tick_nxt == 4'd8));
+-  assign decide     = tick && in_frame && (tick_nxt == 4'd9);
++  assign keep_pt    = tick && in_frame && ((state_q == START) ? ((tick_nxt == 4'd7) || (tick_nxt == 4'd8))
++                                                               : ((tick_nxt == 4'd11) || (tick_nxt == 4'd12)));
++  assign decide     = tick && in_frame && (tick_nxt == ((state_q == START) ? 4'd9 : 4'd13));
+   assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
+   assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
+   assign stop_dec   = (state_q == STOP) && decide;

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_pe_sense (tb/mutants/mutants.txt): applied by make sim MUT=rx_pe_sense to a copy of rtl/ in build/mut/.
+# Planted: parity error sense inverted (odd for even).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -70,7 +70,7 @@
+   assign stop_dec   = (state_q == STOP) && decide;
+   assign rearm      = stop_dec && maj && !rx_s && rx_en;
+   assign start_det  = start_edge || rearm;
+-  assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
++  assign par_calc   = (^shift_q) ^ maj ^ !par_odd_q;   // even: odd count of ones is an error; odd: the inverse
+   assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one
+   assign shift_in   = {maj, shift_q[7:1]};
+   assign push       = stop_dec;
