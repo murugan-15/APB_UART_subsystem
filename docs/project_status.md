@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 5 — Stage 1 RTL, M1.1 done (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
+Current phase/gate: 5 — Stage 1 RTL, M1.1 and M1.2 done (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
-Last updated:       2026-12-01
+Last updated:       2026-12-02
 ```
 
 ## Gate checklist
@@ -19,7 +19,7 @@ Last updated:       2026-12-01
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | done (2026-12-01, approved by the owner) | `docs/architecture.md`, `docs/register_map.md` (from `rdl/uart_regs.rdl`, D-071), D-071 to D-093 in four decision sets; every second-read chain closed at 0 ERROR (private set2_read, d078_read, set3_read, set3_fix_read, set4_read, set4_fix_read); model 88 of 88 planted bugs over 57 rows; verify record 61 rows agreed; checkpoint graded (private learning_log) |
 | 4 Verification plan | done (2026-12-01, approved by the owner) | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
-| 5 Stage 1 RTL | in progress (M1.1 done 2026-12-01) | M1.1: `rtl/uart_sync2.sv`, `rtl/uart_rst_sync.sv`, `rtl/uart_baud.sv`, each with its directed test in `tb/tests/` (`make sim SIM=both SEED=1` passes on Verilator and Icarus; Verilator seeds 1 to 200 pass for uart_sync2 and uart_rst_sync, 1 to 50 for uart_baud), `make lint` 0 warnings and 0 waivers in rtl/ with its twin rejected by all three readers for their planted codes, `make mutants` 9 of 9 as expected; second read 1 ERROR fixed (private m1_1_read.md); next M1.2 (uart_fifo) |
+| 5 Stage 1 RTL | in progress (M1.1 done 2026-12-01, M1.2 2026-12-02) | M1.2: `rtl/uart_fifo.sv` (D-102 guards, D-103 rdata 0 when empty) with `tb/tests/tb_uart_fifo.sv` (DEPTH 4 x 8 and 16 x 10 side by side; `make sim SIM=both SEED=1` passes, cover counts identical on both simulators; Verilator seeds 1 to 100 pass), 6 named mutants caught and its DEPTH check (DEPTH 12) stops the build on both simulators; second read owed. M1.1: `rtl/uart_sync2.sv`, `rtl/uart_rst_sync.sv`, `rtl/uart_baud.sv`, each with its directed test in `tb/tests/` (`make sim SIM=both SEED=1` passes on Verilator and Icarus; Verilator seeds 1 to 200 pass for uart_sync2 and uart_rst_sync, 1 to 50 for uart_baud), `make lint` 0 warnings and 0 waivers in rtl/ with its twin rejected by all three readers for their planted codes, `make mutants` 9 of 9 as expected; second read 1 ERROR fixed (private m1_1_read.md); next M1.2 (uart_fifo) |
 | 6 Stage 2 RTL | not started | |
 | 7 Stage 3 verification | not started | |
 | 8 Assertions & formal | not started | |
@@ -57,8 +57,8 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Probes, original Mac suite | pass — matches its baseline (26 PASS / 8 FAIL / 1 UNAVAILABLE), 2026-11-15, cloud host | `make probe-mac` | `build/reports/probes_mac.txt`; `tb/probes/mac_suite/README.md` |
 | License headers | pass — every file, 2026-11-15 | `make license` | `reuse lint` output; `REUSE.toml` (D-014) |
 | Documents agree with each other and the repository | pass, self-test 49 of 49 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors; the script method of D-067 added 2026-11-30 with 1), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
-| Lint | pass — 3 files, 0 warnings, 0 waivers in rtl/ (6 testbench waivers in tb/, each with its reason); twin rejected by 3 of 3 readers for their planted codes, 2026-12-01, cloud host, pinned tools | `make lint` | `build/reports/lint.txt` |
-| Directed tests (M1) | pass — uart_sync2, uart_rst_sync, uart_baud at seed 1 on Verilator 5.050 and Icarus 13.0; Verilator seed sweeps 1 to 200 (sync2, rst_sync) and 1 to 50 (baud) all pass; `make mutants` 9 of 9 rows as expected (6 mutants caught by a behaviour check, 3 planted twins), 2026-12-01 | `make sim TEST=<t> SEED=<n> SIM=both`; `make mutants` | `build/reports/sim_<tag>.txt`, `build/reports/mutants.txt` |
+| Lint | pass — 4 files (uart_fifo added 2026-12-02), 0 warnings, 0 waivers in rtl/ (6 testbench waivers in tb/, each with its reason); twin rejected by 3 of 3 readers for their planted codes, 2026-12-01, cloud host, pinned tools | `make lint` | `build/reports/lint.txt` |
+| Directed tests (M1) | pass — uart_sync2, uart_rst_sync, uart_baud at seed 1 on Verilator 5.050 and Icarus 13.0; Verilator seed sweeps 1 to 200 (sync2, rst_sync) and 1 to 50 (baud) all pass; `make mutants` 19 of 19 rows as expected (12 mutants caught by a behaviour check, 7 planted twins), 2026-12-02; uart_fifo added 2026-12-02 (seed 1 both simulators, Verilator seeds 1 to 100) | `make sim TEST=<t> SEED=<n> SIM=both`; `make mutants` | `build/reports/sim_<tag>.txt`, `build/reports/mutants.txt` |
 | Regression | not run | `make regression` (not implemented) | |
 | Formal | not run | `make formal` (not implemented) | |
 | Synthesis | not run | `make synth` (not implemented) | |
@@ -67,7 +67,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-101).
+See `docs/decisions.md` (D-001 to D-103).
 
 ## Open decisions (mine to make)
 
@@ -89,6 +89,5 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-M1.1 done 2026-12-01: uart_sync2, uart_rst_sync, uart_baud with their directed tests, `make lint`, `make sim`,
-`make mutants`. Next M1.2: uart_fifo (DEPTH 4 and 16, D-040, D-072, D-092) with its directed test and named mutants,
-then M1.3 to M1.6 (docs/gate4 milestone card M1, private). Finished history: `docs/project_history.md`.
+M1.1 done 2026-12-01; M1.2 (uart_fifo, D-102, D-103) built 2026-12-02 with its directed test and 7 mutant rows;
+its second read is owed (private m1_2_read.md). Next M1.3 uart_transmitter, then M1.4 to M1.6 (docs/gate4 milestone card M1, private). Finished history: `docs/project_history.md`.
