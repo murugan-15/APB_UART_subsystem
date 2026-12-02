@@ -156,6 +156,24 @@ extern "C" {
 #define UART_REGS__INT_STATUS__TX_DONE_bw 1
 #define UART_REGS__INT_STATUS__TX_DONE_reset 0x0
 
+// reg - uart_regs::VERSION
+#define UART_REGS__VERSION__MINOR_bm 0xff
+#define UART_REGS__VERSION__MINOR_bp 0
+#define UART_REGS__VERSION__MINOR_bw 8
+#define UART_REGS__VERSION__MINOR_reset 0x1
+#define UART_REGS__VERSION__MAJOR_bm 0xff00
+#define UART_REGS__VERSION__MAJOR_bp 8
+#define UART_REGS__VERSION__MAJOR_bw 8
+#define UART_REGS__VERSION__MAJOR_reset 0x0
+#define UART_REGS__VERSION__DEPTH_LOG2_bm 0xf0000
+#define UART_REGS__VERSION__DEPTH_LOG2_bp 16
+#define UART_REGS__VERSION__DEPTH_LOG2_bw 4
+#define UART_REGS__VERSION__DEPTH_LOG2_reset 0x4
+#define UART_REGS__VERSION__ID_bm 0xff000000
+#define UART_REGS__VERSION__ID_bp 24
+#define UART_REGS__VERSION__ID_bw 8
+#define UART_REGS__VERSION__ID_reset 0x55
+
 // addrmap - uart_regs
 typedef struct __attribute__ ((__packed__)) {
     uint32_t TXDATA;
@@ -165,10 +183,11 @@ typedef struct __attribute__ ((__packed__)) {
     uint32_t BAUDDIV;
     uint32_t INT_EN;
     uint32_t INT_STATUS;
+    uint32_t VERSION;
 } uart_regs_t;
 
 
-static_assert(sizeof(uart_regs_t) == 0x1c, "Packing error");
+static_assert(sizeof(uart_regs_t) == 0x20, "Packing error");
 
 #ifdef __cplusplus
 }

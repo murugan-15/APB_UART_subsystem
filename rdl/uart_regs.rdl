@@ -2,16 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 //
 // APB UART register map: the one source of every software-visible fact (D-007). The layout and reset values
-// are D-071 (decision set M-1, closes OI-06 and OI-08); the behaviour rules each desc names are the decisions
+// are D-071 (decision set M-1, closes OI-06 and OI-08), with VERSION added by D-104; the behaviour rules each desc names are the decisions
 // cited there. Generated from this file by `make rdl` (scripts/rdl_gen.py): rdl/gen/uart_regs.h and
 // docs/register_map.md; `make check-docs` refuses a stale generated file or a cycle-model constant
 // (scripts/apb_slave_model.py) that differs from this map. The register RTL is written by hand (D-007).
 //
 // Rules SystemRDL cannot state, which the checkers carry: an access to an offset with no register, a
-// write to STATUS, RXDATA or a read of TXDATA gets PSLVERR with no side effect and PRDATA 0 (D-027, D-030); a
+// write to STATUS, RXDATA or VERSION or a read of TXDATA gets PSLVERR with no side effect and PRDATA 0 (D-027, D-030); a
 // BAUDDIV write whose DIV is 0 (D-044), a CTRL write whose RX_THR is 0 or above DEPTH (D-048), and before v1.0 a
 // CTRL write with LOOPBACK 1 (D-057) get PSLVERR and store nothing. Bits no field names read 0 and ignore
-// writes (D-071).
+// writes (D-071). VERSION.DEPTH_LOG2 is log2 of the DEPTH parameter of the build; its reset value here is the
+// default DEPTH 16 (D-104); MAJOR and MINOR name the release, checked against the cut by scripts/cut_check.py.
 
 addrmap uart_regs {
     name = "APB UART";
@@ -87,4 +88,13 @@ addrmap uart_regs {
         field { sw = rw; hw = w; woclr; hwset; desc = "A byte with a parity error was stored (D-041)."; } PE[6:6] = 0;
         field { sw = rw; hw = w; woclr; hwset; desc = "The last stop bit was sent with the TX FIFO empty (D-020)."; } TX_DONE[7:7] = 0;
     } INT_STATUS @ 0x18;
+
+    reg {
+        name = "Version and build";
+        desc = "Identifies the block, its release and its FIFO depth; constant, read-only, a read has no side effect, a write gets PSLVERR and changes nothing (D-104, D-030, D-033).";
+        field { sw = r; hw = na; desc = "Release minor number; the cut's name gives MAJOR.MINOR (D-104, D-101)."; } MINOR[7:0] = 1;
+        field { sw = r; hw = na; desc = "Release major number (D-104)."; } MAJOR[15:8] = 0;
+        field { sw = r; hw = w; desc = "log2 of DEPTH, the depth of both FIFOs: 2 to 8 for DEPTH 4 to 256 (REQ-PAR-001); reset value for the default DEPTH 16 (D-104)."; } DEPTH_LOG2[19:16] = 4;
+        field { sw = r; hw = na; desc = "Block identifier, 0x55 (D-104)."; } ID[31:24] = 0x55;
+    } VERSION @ 0x1C;
 };

@@ -67,7 +67,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-103).
+See `docs/decisions.md` (D-001 to D-105).
 
 ## Open decisions (mine to make)
 
@@ -78,10 +78,6 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
       transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL,
       the INT_STATUS sets, the timeout restart) gets its v1.0 rule; owner, Gate 5 at the start of the v1.0 pass (D-087;
       structures D-084) (Gate 2 exit check, records R-02)
-- [ ] How the simulation testbench reads the receiver's push strobe and byte (D-037) and the shifter's pop strobe
-      (D-038) on Verilator: a hierarchical
-      reference or a bind into a checker module; owner, Gate 5 (a probe in `tb/probes/` before the RX tests) (found by
-      the re-read of the verify rows 1-5 fix, finding 4)
 - [ ] Where the formal checker of D-034 is instantiated (a wrapper under formal/ reading the DUT's ports, or a bind-free
       instance in the RTL under `ifdef FORMAL`; the simulation instance of D-053 too) and how it reaches internal state;
       owner, Gate 5 for the simulation instance (D-053's probe), Gate 8 for formal (found by the
@@ -91,5 +87,5 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 M1.1 done 2026-12-01; M1.2 (uart_fifo, D-102, D-103) done 2026-12-02, read chain closed. M1.3 (uart_transmitter, bb351ea) built 2026-12-02:
 directed test PASS on both simulators, 10 tx_* mutants caught; its second read is taken with M1.4 as one batch (owner,
-2026-12-02). The version/ID register (owner's addition to D-071) waits on the owner's layout decision. Next M1.4
+2026-12-02). The version/ID register is D-104 (VERSION at 0x1C, cells agreed 2026-12-02; its second read follows); strobe access is D-105. Next M1.4
 uart_receiver, then M1.5 and M1.6 (docs/gate4 milestone card M1, private). Finished history: `docs/project_history.md`.

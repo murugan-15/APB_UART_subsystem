@@ -47,7 +47,7 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 | Module | Role | Decisions |
 |---|---|---|
 | `apb_uart` | top: wiring, the loopback mux after the uart_rx synchronizer | D-052, D-083 |
-| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, the held LOOPBACK (v1.0), INT_EN, INT_STATUS, irq; at v1.0 the load and the LOOPBACK apply are decided on the UART side of the handshake (D-076) | D-027, D-044 to D-049, D-071, D-076, D-081, D-083 |
+| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, the held LOOPBACK (v1.0), INT_EN, INT_STATUS, the constant VERSION (DEPTH_LOG2 from the DEPTH parameter, D-104), irq; at v1.0 the load and the LOOPBACK apply are decided on the UART side of the handshake (D-076) | D-027, D-044 to D-049, D-071, D-076, D-081, D-083 |
 | `uart_fifo` | synchronous FIFO, inferred array, synchronous write and asynchronous read | D-040, D-072 |
 | `uart_async_fifo` | v1.0: Gray-pointer asynchronous FIFO | D-051, D-084 |
 | `uart_baud` | tick every BAUDDIV cycles; a load keeps the counter | D-045, D-074 |
