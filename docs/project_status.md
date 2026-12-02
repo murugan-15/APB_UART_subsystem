@@ -4,7 +4,7 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 5 — Stage 1 RTL, M1.1 and M1.2 done (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
+Current phase/gate: 5 — Stage 1 RTL, M1.1 and M1.2 done, M1.3 built (its read with M1.4) (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
 Last updated:       2026-12-02
@@ -19,7 +19,7 @@ Last updated:       2026-12-02
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | done (2026-12-01, approved by the owner) | `docs/architecture.md`, `docs/register_map.md` (from `rdl/uart_regs.rdl`, D-071), D-071 to D-093 in four decision sets; every second-read chain closed at 0 ERROR (private set2_read, d078_read, set3_read, set3_fix_read, set4_read, set4_fix_read); model 88 of 88 planted bugs over 57 rows; verify record 61 rows agreed; checkpoint graded (private learning_log) |
 | 4 Verification plan | done (2026-12-01, approved by the owner) | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
-| 5 Stage 1 RTL | in progress (M1.1 done 2026-12-01, M1.2 done 2026-12-02) | M1.2: `rtl/uart_fifo.sv` (D-102 guards, D-103 rdata 0 when empty) with `tb/tests/tb_uart_fifo.sv` (DEPTH 4 x 8, 16 x 10 and 256 x 10 side by side; `make sim SIM=both SEED=1` passes with identical check and cover counts on both simulators; Verilator seed sweep in the Directed tests row), 6 named mutants caught and its DEPTH check (DEPTH 12) stops the Verilator build with its USERERROR (the row turns MISSED with the check removed); second read 1 ERROR (M12-08) fixed, re-read 0 ERROR, chain closed (private m1_2_read.md, m1_2_fix_read.md). M1.1: `rtl/uart_sync2.sv`, `rtl/uart_rst_sync.sv`, `rtl/uart_baud.sv`, each with its directed test in `tb/tests/` (`make sim SIM=both SEED=1` passes on Verilator and Icarus; Verilator seeds 1 to 200 pass for uart_sync2 and uart_rst_sync, 1 to 50 for uart_baud), `make lint` 0 warnings and 0 waivers in rtl/ with its twin rejected by all three readers for their planted codes, `make mutants` 9 of 9 as expected; second read 1 ERROR fixed (private m1_1_read.md); next M1.2 (uart_fifo) |
+| 5 Stage 1 RTL | in progress (M1.1 done 2026-12-01, M1.2 done 2026-12-02, M1.3 built 2026-12-02, read with M1.4) | M1.2: `rtl/uart_fifo.sv` (D-102 guards, D-103 rdata 0 when empty) with `tb/tests/tb_uart_fifo.sv` (DEPTH 4 x 8, 16 x 10 and 256 x 10 side by side; `make sim SIM=both SEED=1` passes with identical check and cover counts on both simulators; Verilator seed sweep in the Directed tests row), 6 named mutants caught and its DEPTH check (DEPTH 12) stops the Verilator build with its USERERROR (the row turns MISSED with the check removed); second read 1 ERROR (M12-08) fixed, re-read 0 ERROR, chain closed (private m1_2_read.md, m1_2_fix_read.md). M1.1: `rtl/uart_sync2.sv`, `rtl/uart_rst_sync.sv`, `rtl/uart_baud.sv`, each with its directed test in `tb/tests/` (`make sim SIM=both SEED=1` passes on Verilator and Icarus; Verilator seeds 1 to 200 pass for uart_sync2 and uart_rst_sync, 1 to 50 for uart_baud), `make lint` 0 warnings and 0 waivers in rtl/ with its twin rejected by all three readers for their planted codes, `make mutants` 9 of 9 as expected; second read 1 ERROR fixed (private m1_1_read.md); next M1.2 (uart_fifo) |
 | 6 Stage 2 RTL | not started | |
 | 7 Stage 3 verification | not started | |
 | 8 Assertions & formal | not started | |
@@ -89,5 +89,7 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-M1.1 done 2026-12-01; M1.2 (uart_fifo, D-102, D-103) done 2026-12-02, read chain closed. Next M1.3
+M1.1 done 2026-12-01; M1.2 (uart_fifo, D-102, D-103) done 2026-12-02, read chain closed. M1.3 (uart_transmitter, bb351ea) built 2026-12-02:
+directed test PASS on both simulators, 10 tx_* mutants caught; its second read is taken with M1.4 as one batch (owner,
+2026-12-02). The version/ID register (owner's addition to D-071) waits on the owner's layout decision. Next M1.4
 uart_transmitter, then M1.4 to M1.6 (docs/gate4 milestone card M1, private). Finished history: `docs/project_history.md`.
