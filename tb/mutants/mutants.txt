@@ -39,8 +39,8 @@
 # (M134-04), so it is the planted error of make lint's registered-output check (scripts/reg_out_check.py).
 # The REQ-FUNC rows (v0.1 cut, FUNC-a, 2026-12-07): each row's named twin of its verify cell, caught by tb_apb_uart's
 # row checker for that row. fifo_full_pop_drop is REQ-FUNC-002's full_pop_drop (its replay row above now names the
-# row); regs_baud_now is REQ-FUNC-004's baud_now (applies at once), not regs_load_now (either engine idle), which stays
-# a rule-18 row of uart_regs' own test.
+# row); regs_baud_now is REQ-FUNC-004's baud_now (in use from the cycle after the write); regs_load_now (either engine
+# idle) is a second REQ-FUNC-004 twin on the whole block since run D writes a new value during an RX frame alone (FA-04).
 # Own-row rule (2026-12-07, proposal 2): a row naming a spec row (REQ-*) is caught only when a FAIL line names that
 # row, or one of the rows of its optional sixth column (via: the rows whose checks the cell names for that twin,
 # as REQ-IF-012's cell does), else caught-other; twin_wrong_row is its planted error. make mutants runs the rows in parallel (JOBS, default
@@ -150,3 +150,4 @@ regs_live_missing   patch                apb_uart      REQ-FUNC-019 caught
 regs_live_stuck     patch                apb_uart      REQ-FUNC-019 caught
 regs_version_depth  patch                apb_uart      REQ-FUNC-023 caught
 twin_wrong_row      patch                apb_uart      REQ-FUNC-001 caught-other
+regs_load_now       patch                apb_uart      REQ-FUNC-004 caught

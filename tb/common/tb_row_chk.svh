@@ -30,13 +30,13 @@
 //       if the model TX level is 0 as that cycle starts (D-020). With no frame in flight uart_tx is 1. Off in run A,
 //       whose pops are the cycle model's stimulus.
 // Every read-back bit is compared under REQ-IF-011 and again under the row that owns it (STATUS [3:0] REQ-FUNC-017,
-// [4] -018, [5] -006; INT_STATUS [2:0] REQ-FUNC-019, [6:3] -001, [7] -013; BAUDDIV -005; VERSION -023).
+// [4] -018, [5] -006; INT_STATUS [2:0] REQ-FUNC-019, [7:3] -001, [7] also -013; BAUDDIV -005; VERSION -023).
 // Line monitors (lc_on, run C only): the bench fixes the bit time and the frame format while frames are in flight;
 // each monitor decodes a frame from its pin alone. In runs A and B the line is the model's (run B's uart_tx is
 // compared cycle by cycle with the model by the bench).
 // Covers count DUT-observed events (AGENTS.md section 8); report() prints them and fails a cover at 0 hits.
 // Rows with their whole sim cell here: REQ-IF-001 to -009, -011 to -013 (REQ-IF-010 has no sim method); REQ-FUNC-001
-// to -009, -013, -017 to -019, -023 (the FUNC-a part of docs/gate6/v01_rows_progress.md, notes repository).
+// to -009, -013, -017 to -019 (the FUNC-a part of docs/gate6/v01_rows_progress.md, notes repository).
 
 module tb_row_chk #(
   parameter int unsigned DEPTH  = 16,
@@ -75,13 +75,19 @@ module tb_row_chk #(
   input  logic              lc_stop2
 );
   int unsigned n_chk = 0, n_err = 0;
-  int unsigned row_err[string];   // failures per row, printed whole by report()
+  string       err_row[$];        // each row with a failure, and its count, printed whole by report() (queues:
+  int unsigned err_n[$];          // Icarus 13.0 has no string-keyed associative array)
+  function automatic void row_fail(input string row);
+    foreach (err_row[i]) if (err_row[i] == row) begin err_n[i] = err_n[i] + 1; return; end
+    err_row.push_back(row);
+    err_n.push_back(1);
+  endfunction
 `define R_CHECK(ROW, COND, MSG) \
   begin \
     n_chk = n_chk + 1; \
     if (!(COND)) begin \
       n_err = n_err + 1; \
-      row_err[ROW] = row_err.exists(ROW) ? row_err[ROW] + 1 : 1; \
+      row_fail(ROW); \
       if (n_err <= 30) $display("FAIL %0t %s: [D%0d] %s", $time, ROW, DEPTH, MSG); \
     end \
   end
@@ -189,6 +195,7 @@ module tb_row_chk #(
   int unsigned f7_alone[8], f7_off[8], f7_thr[2], f7_two = 0;
   int unsigned f8_fill = 0, f8_clr = 0;
   int unsigned f9_clr[4];                                    // pop cycle, data bit with a 0 to come, parity, last stop
+  int unsigned f13_irq = 0;
   int unsigned f13[5];                                       // empty, bytes left, write in the end cycle, last pop, TX_EN 0
   int unsigned f17_rd[5];                                    // TX full, TX D-1, TX empty, RX full, RX empty
   int unsigned f18_rd[3];                                    // empty mid-frame, empty idle, bytes waiting TX_EN 0
@@ -207,6 +214,8 @@ module tb_row_chk #(
   int unsigned fp_left = 0;     // REQ-FUNC-002: reads left until the byte pushed beside a full read
   bit          fp_push = 0;     // a push came during that drain
   bit          rd_err = 0;      // the previous RXDATA read returned an entry with an error bit
+  bit          f8_arm = 0, baud_any = 0;
+  bit          meet_pend[8];   // a set met its W1C clear: counted at the next INT_STATUS read (REQ-FUNC-001)
   bit          baud_wr = 0, baud_zero = 0, ver_wr = 0, live_w1 = 0;
   int unsigned m_prev2 = 0;     // masked irq sources in the previous cycle (REQ-FUNC-007)
 
@@ -241,8 +250,8 @@ module tb_row_chk #(
       tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
       m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; unn_reg = -1;
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0;
-      ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
-      foreach (w1c_pend[i]) w1c_pend[i] = -1;
+      ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
+      foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
     end else begin
       acc   = psel && penable;
       done  = acc && pready;
@@ -306,7 +315,7 @@ module tb_row_chk #(
           if (r == R_INT) begin
             `R_CHECK("REQ-FUNC-019", prdata[2:0] === int_exp[2:0], $sformatf("INT_STATUS[2:0] %b, model %b (timeout count %0d)",
                      prdata[2:0], int_exp[2:0], m_tmo))
-            `R_CHECK("REQ-FUNC-001", prdata[6:3] === int_exp[6:3], $sformatf("INT_STATUS[6:3] %b, model %b", prdata[6:3], int_exp[6:3]))
+            `R_CHECK("REQ-FUNC-001", prdata[7:3] === int_exp[7:3], $sformatf("INT_STATUS[7:3] %b, model %b", prdata[7:3], int_exp[7:3]))
             `R_CHECK("REQ-FUNC-013", prdata[7] === int_exp[7], $sformatf("INT_STATUS.TX_DONE %b, model %b", prdata[7], int_exp[7]))
           end
           if (r == R_BAUD)
@@ -378,7 +387,7 @@ module tb_row_chk #(
           tq.push_back(pwdata[7:0]);
           c7_lvl[tlvl]++;
           if (tlvl == DEPTH - 1 && tx_pop) c7_pop++;
-          if (tlvl == DEPTH - 1 && !tx_en0) f8_fill++;
+          if (tlvl == DEPTH - 1 && !tx_en0 && !strobe_run) f8_arm = 1;   // the TX FIFO filled with TX_EN 0
         end
       end
 
@@ -415,6 +424,7 @@ module tb_row_chk #(
           if (tlvl == 0) f13[0]++; else f13[1]++;
           if (tlvl == 0 && wr_tx) f13[2]++;
           if (tlvl == 0 && tf_en) f13[4]++;
+          if (tlvl == 0 && m_en[7:0] == 8'h80) f13_irq++;
           tf_on = 0;
         end
         if (tx_pop) begin
@@ -422,6 +432,7 @@ module tb_row_chk #(
           `R_CHECK("REQ-FUNC-015", tick === 1'b1, "shifter pop in a cycle with no baud tick")
           `R_CHECK("REQ-FUNC-008", tx_en0 === 1'b1, "shifter pop with TX_EN 0")
           if (tlvl == 1) f13[3]++;
+          if (tlvl == 1 && f8_arm && !wr_tx) begin f8_fill++; f8_arm = 0; end   // the last filled byte leaves (in order: the tracker)
           if (en_clr) f9_clr[0]++;
           tf_on  = 1; tf_nt = 0; tf_en = en_clr; tf_fmt = fmt_chg;
           tf_nb  = 10 + int'(m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB]) + int'(m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]);
@@ -454,13 +465,14 @@ module tb_row_chk #(
       if (done && legal && pwrite && r == R_INT)
         for (int i = 3; i < 8; i++) begin
           w1c_pend[i] = pwdata[i] ? (m_sticky[i] ? 0 : 2) : (m_sticky[i] ? 1 : -1);
-          if (pwdata[i] && sets[i]) f1_meet[i]++;
+          meet_pend[i] = pwdata[i] && sets[i];
         end
       m_sticky = (m_sticky & ~clr) | sets;
       // BAUDDIV: the load cycle moves the held value into use; a write in it stays held (the last write wins)
       if (ld) m_div = m_baud[15:0];
       if (done && legal && pwrite && r == R_BAUD) m_pend = 1;
       else if (ld) m_pend = 0;
+      if (wr_tx && tx_en0) f8_arm = 0;                     // a write with TX_EN 1: not the cell's fill-then-enable
       if (done && legal && pwrite) begin
         if (r == R_CTRL) m_ctrl = pwdata & uart_regs_pkg::CTRL_MASK;
         if (r == R_BAUD) m_baud = {16'h0, pwdata[15:0]};
@@ -473,6 +485,7 @@ module tb_row_chk #(
       // covers of the FUNC rows (DUT-observed: completed reads, the pins and the strobes)
       if (done && !pwrite && legal && r == R_INT) begin
         for (int i = 3; i < 8; i++) if (w1c_pend[i] >= 0) begin f1_w1c[i][w1c_pend[i]]++; w1c_pend[i] = -1; end
+        for (int i = 3; i < 8; i++) if (meet_pend[i]) begin f1_meet[i]++; meet_pend[i] = 0; end   // the read that follows
         for (int i = 0; i < 3; i++) if (int_exp[i]) f19_rd[i]++;
         if (live_w1 && int_exp[2:0] == 3'b000) f19_rd[3]++;
         live_w1 = 0;
@@ -491,10 +504,10 @@ module tb_row_chk #(
         if (ld) f6_rd[1]++;
         if (!m_pend && baud_wr && !baud_zero) f6_rd[2]++;
         if (!m_pend && baud_zero) f6_rd[3]++;
-        if (!baud_wr) f6_rd[4]++;
+        if (!baud_any) f6_rd[4]++;
       end
       if (done && !pwrite && legal && r == R_BAUD) begin
-        if (!baud_wr) f5_rd[0]++;
+        if (!baud_any) f5_rd[0]++;
         if (m_pend && m_baud[15:0] != div_use) f5_rd[1]++;
         if (!m_pend && baud_wr && !baud_zero) f5_rd[2]++;
         if (baud_zero) f5_rd[3]++;
@@ -509,11 +522,12 @@ module tb_row_chk #(
           baud_wr = 1;
         end
         baud_zero = !legal;
+        baud_any = 1;
       end
       if (ld && uart_rx === 1'b0 && rx_idle) f4_brk++;
       if (done && pwrite && r == R_VER) ver_wr = 1;
       if (done && !pwrite && legal && r == R_VER && ver_wr) f23_ver++;
-      if (en_clr && tlvl > 0) f8_clr++;
+      if (en_clr && tlvl > 0 && !strobe_run) f8_clr++;
       for (int i = 0; i < 8; i++) begin
         if (irq && msk == (8'h1 << i)) f7_alone[i]++;
         if (int_exp[i] && !m_en[i]) f7_off[i]++;
@@ -654,7 +668,7 @@ module tb_row_chk #(
   endtask
 
   task automatic report();
-    foreach (row_err[k]) $display("FAIL %0t %s: [D%0d] %0d failed checks of this row in all", $time, k, DEPTH, row_err[k]);
+    foreach (err_row[k]) $display("FAIL %0t %s: [D%0d] %0d failed checks of this row in all", $time, err_row[k], DEPTH, err_n[k]);
     cov("REQ-IF-001", "TXDATA write, TX FIFO full", c1_txfull);
     cov("REQ-IF-001", "transfer, RX FIFO empty", c1_rxempty);
     cov("REQ-IF-001", "transfer, RX FIFO full", c1_rxfull);
@@ -700,7 +714,7 @@ module tb_row_chk #(
       for (int i = 0; i < 3; i++) sb[i] = f1_w1c[b][i];
       cov_bins("REQ-FUNC-001", $sformatf("INT_STATUS[%0d]: write 1 set, 0 set, 1 clear; read", b), 0, 2);
     end
-    for (int b = 4; b < 8; b++) cov("REQ-FUNC-001", $sformatf("INT_STATUS[%0d] set in the cycle of its W1C clear", b), f1_meet[b]);
+    for (int b = 4; b < 8; b++) cov("REQ-FUNC-001", $sformatf("INT_STATUS[%0d] set in its W1C clear cycle, then read", b), f1_meet[b]);
     cov("REQ-FUNC-002", "read at full beside a push, then DEPTH reads to it", f2_drain);
     for (int i = 0; i < 4; i++) sb[i] = f3_err[i];
     cov_bins("REQ-FUNC-003", "read with entries behind: FE, PE, both, clean after", 0, 3);
@@ -720,12 +734,13 @@ module tb_row_chk #(
     for (int i = 0; i < 2; i++) sb[i] = f7_thr[i];
     cov_bins("REQ-FUNC-007", "RX level at RX_THR, at RX_THR - 1", 0, 1);
     cov("REQ-FUNC-007", "two sources, one cleared, irq stays high", f7_two);
-    cov("REQ-FUNC-008", "TXDATA writes with TX_EN 0 until full", f8_fill);
+    cov("REQ-FUNC-008", "filled with TX_EN 0, enabled, all sent", f8_fill);
     cov("REQ-FUNC-008", "TX_EN cleared with bytes in the TX FIFO", f8_clr);
     for (int i = 0; i < 4; i++) sb[i] = f9_clr[i];
     cov_bins("REQ-FUNC-009", "TX_EN cleared: pop cycle, data, parity, last stop", 0, 3);
     for (int i = 0; i < 5; i++) sb[i] = f13[i];
     cov_bins("REQ-FUNC-013", "end empty, end bytes left, write at end, last pop, TX_EN 0", 0, 4);
+    cov("REQ-FUNC-013", "TX_DONE set with INT_EN 0x80 (irq marks the cycle)", f13_irq);
     for (int i = 0; i < 5; i++) sb[i] = f17_rd[i];
     cov_bins("REQ-FUNC-017", "STATUS read: TX full, TX D-1, TX empty, RX full, RX empty", 0, 4);
     for (int i = 0; i < 3; i++) sb[i] = f18_rd[i];
