@@ -144,7 +144,8 @@ Other tools (D-013):
    and concurrent-SVA testbenches are Verilator-only. Icarus runs only plain
    directed tests as a second opinion. A queue that an automatic task uses
    is declared at module level: Icarus 13.0 aborts on `size()` of a queue
-   declared in the task. (p05, p06, p09, p29)
+   declared in the task. A string-keyed associative array does not elaborate on Icarus 13.0 (seen in tb_row_chk,
+   2026-12-07, project 299d104): use module-level queues and a search. (p05, p06, p09, p29)
 7. **TBs must be Verilator lint-clean:** explicit width casts, and no
    initializers on variables declared in procedural blocks (`IMPLICITSTATIC`):
    such a variable is static, so its initializer runs once, not on every
