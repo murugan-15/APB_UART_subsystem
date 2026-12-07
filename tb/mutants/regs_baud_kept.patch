@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_baud_kept (tb/mutants/mutants.txt): applied by make sim MUT=regs_baud_kept to a copy of rtl/ in build/mut/.
+# Planted: a BAUDDIV write stores all 32 bits of PWDATA and reads them back (REQ-IF-013).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -82,7 +82,7 @@
+ 
+   // CTRL [16:0]: its named fields at their map positions; the unnamed bits [7:6] and, before v1.0, LOOPBACK stay 0.
+   logic [uart_regs_pkg::CTRL_RX_THR_LSB+THR_W-1:0] ctrl_q;
+-  logic [15:0] baud_q;       // BAUDDIV: the last legal value written (read back, REQ-FUNC-005)
++  logic [31:0] baud_q;
+   logic        pend_q;       // a written BAUDDIV value waits for the load (STATUS.BAUD_PEND, D-081)
+   logic [15:0] div_q;        // the divisor in use (D-045)
+   logic [7:0]  inten_q;      // INT_EN
+@@ -149,7 +149,7 @@
+         sel_rx:   prdata = 32'(rx_rdata);
+         sel_st:   prdata = status;
+         sel_ctrl: prdata = 32'(ctrl_q);
+-        sel_baud: prdata = 32'(baud_q);
++        sel_baud: prdata = baud_q;
+         sel_en:   prdata = 32'(inten_q);
+         sel_int:  prdata = int_status;
+         sel_ver:  prdata = VERSION_VAL;
+@@ -163,7 +163,7 @@
+   always_ff @(posedge clk or negedge rst_n) begin
+     if (!rst_n) begin
+       ctrl_q   <= uart_regs_pkg::CTRL_RST[$bits(ctrl_q)-1:0];
+-      baud_q   <= uart_regs_pkg::BAUDDIV_RST[15:0];
++      baud_q   <= uart_regs_pkg::BAUDDIV_RST;
+       pend_q   <= 1'b0;
+       div_q    <= uart_regs_pkg::BAUDDIV_RST[15:0];
+       inten_q  <= uart_regs_pkg::INT_EN_RST[7:0];
+@@ -171,9 +171,9 @@
+     end else begin
+       if (wr_ok && sel_ctrl) ctrl_q <= pwdata[$bits(ctrl_q)-1:0] & uart_regs_pkg::CTRL_MASK[$bits(ctrl_q)-1:0];
+       if (wr_ok && sel_en)   inten_q <= pwdata[7:0];
+-      if (ld)                div_q <= baud_q;                                             // the value held before
++      if (ld)                div_q <= baud_q[15:0];
+       if (wr_ok && sel_baud) begin                                                        // this cycle's write
+-        baud_q <= pwdata[15:0];
++        baud_q <= pwdata;
+         pend_q <= 1'b1;
+       end else if (ld) begin
+         pend_q <= 1'b0;

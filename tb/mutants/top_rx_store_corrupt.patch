@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant top_rx_store_corrupt (tb/mutants/mutants.txt): applied by make sim MUT=top_rx_store_corrupt to a copy of rtl/ in build/mut/.
+# Planted: the RX FIFO stores each pushed entry with bit 0 inverted (REQ-IF-005).
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -70,7 +70,7 @@
+   );
+ 
+   uart_fifo #(.DEPTH(DEPTH), .WIDTH(10)) u_rx_fifo (
+-    .clk(pclk), .rst_n(rst_n), .push(rx_push), .wdata(rx_wdata), .full(rx_full), .wlevel(),
++    .clk(pclk), .rst_n(rst_n), .push(rx_push), .wdata(rx_wdata ^ 10'h1), .full(rx_full), .wlevel(),
+     .pop(rx_rd), .rdata(rx_rdata), .empty(rx_empty), .rlevel(rx_level)
+   );
+   /* verilator lint_on PINCONNECTEMPTY */

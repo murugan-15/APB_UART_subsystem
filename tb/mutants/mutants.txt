@@ -102,3 +102,25 @@ fifo_full_pop_drop  patch                apb_uart      replay   caught
 fifo_pop_empty      patch                apb_uart      replay   caught
 fifo_rdata_raw      patch                apb_uart      replay   caught
 fifo_empty_nolap    patch                apb_uart      replay   caught
+# Row twins of the whole-block row checkers (tb/common/tb_row_chk.svh, D-094): each must fail its row's check in
+# tb_apb_uart. REQ-IF-012's fourth twin, setup_ctrl, changes nothing a read or the line shows (its cell: formal only).
+regs_stall          patch                apb_uart      REQ-IF-001   caught
+regs_err_full       patch                apb_uart      REQ-IF-002   caught
+fifo_stale_read     patch                apb_uart      REQ-IF-003   caught
+regs_err_rxread     patch                apb_uart      REQ-IF-004   caught
+regs_head_wrong     patch                apb_uart      REQ-IF-005   caught
+fifo_write_first    patch                apb_uart      REQ-IF-005   caught
+top_rx_store_corrupt patch               apb_uart      REQ-IF-005   caught
+fifo_pop_two        patch                apb_uart      REQ-IF-006   caught
+regs_push_corrupt   patch                apb_uart      REQ-IF-007   caught
+regs_err_data       patch                apb_uart      REQ-IF-008   caught
+regs_err_ctrl       patch                apb_uart      REQ-IF-009   caught
+regs_thr_edge       patch                apb_uart      REQ-IF-009   caught
+regs_ovf_always     patch                apb_uart      REQ-IF-011   caught
+regs_status_pop     patch                apb_uart      REQ-IF-011   caught
+regs_ctrl_push      patch                apb_uart      REQ-IF-011   caught
+regs_double_pop     patch                apb_uart      REQ-IF-012   caught
+regs_setup_push     patch                apb_uart      REQ-IF-012   caught
+regs_idle_ovf       patch                apb_uart      REQ-IF-012   caught
+regs_unnamed_kept   patch                apb_uart      REQ-IF-013   caught
+regs_baud_kept      patch                apb_uart      REQ-IF-013   caught

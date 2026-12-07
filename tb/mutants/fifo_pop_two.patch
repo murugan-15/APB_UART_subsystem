@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant fifo_pop_two (tb/mutants/mutants.txt): applied by make sim MUT=fifo_pop_two to a copy of rtl/ in build/mut/.
+# Planted: a pop of the RX FIFO (WIDTH 10) at a level of 2 or more removes two entries (REQ-IF-006).
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -70,7 +70,7 @@
+       rd_q <= '0;
+     end else begin
+       if (push_act) wr_q <= wr_q + LVL_W'(1);
+-      if (pop_act)  rd_q <= rd_q + LVL_W'(1);
++      if (pop_act)  rd_q <= rd_q + ((WIDTH == 10 && level >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1));
+     end
+   end
+ 

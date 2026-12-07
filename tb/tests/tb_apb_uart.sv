@@ -16,9 +16,14 @@
 // compare of the whole block with the model. One module per bench (tb_apb_uart_bench), so the hierarchical references
 // start from a module that holds the DUT (Verilator 5.050 does not resolve them from inside a generate scope); the
 // top sums the benches' check and failure counts into its verdict.
+// Row checkers (D-094): each bench also holds tb_row_chk (tb/common/tb_row_chk.svh), the checks written from the
+// verify cells, and runs run C (tb/common/tb_apb_uart_run_c.svh), line mode with the stimulus their covers need.
+// Rows: REQ-IF-001, REQ-IF-002, REQ-IF-003, REQ-IF-004, REQ-IF-005, REQ-IF-006, REQ-IF-007, REQ-IF-008, REQ-IF-009,
+// Rows: REQ-IF-011, REQ-IF-012, REQ-IF-013
 `timescale 1ns / 1ps
 `default_nettype none
 
+`include "tb_row_chk.svh"
 `include "tb_apb_uart_bench.svh"
 
 module tb_apb_uart;

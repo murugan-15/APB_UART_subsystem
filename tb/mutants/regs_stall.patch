@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_stall (tb/mutants/mutants.txt): applied by make sim MUT=regs_stall to a copy of rtl/ in build/mut/.
+# Planted: PREADY low for one cycle on a write to a full TX FIFO (REQ-IF-001).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -102,7 +102,9 @@
+   logic [31:0] status;       // STATUS as read
+ 
+   assign done     = psel && penable;
+-  assign pready   = 1'b1;
++  logic stall_q;
++  always_ff @(posedge clk) stall_q <= done && pwrite && sel_tx && tx_full && !stall_q;
++  assign pready   = !(done && pwrite && sel_tx && tx_full) || stall_q;
+   assign sel_tx   = (paddr == ADDR_W'(uart_regs_pkg::TXDATA_OFF));
+   assign sel_rx   = (paddr == ADDR_W'(uart_regs_pkg::RXDATA_OFF));
+   assign sel_st   = (paddr == ADDR_W'(uart_regs_pkg::STATUS_OFF));

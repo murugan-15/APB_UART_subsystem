@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_err_data (tb/mutants/mutants.txt): applied by make sim MUT=regs_err_data to a copy of rtl/ in build/mut/.
+# Planted: an errored read returns 0xEE on PRDATA (REQ-IF-008).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -143,7 +143,7 @@
+   assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
+ 
+   always_comb begin
+-    prdata = '0;
++    prdata = (done && !pwrite && err) ? 32'hEE : '0;
+     if (done && !pwrite && !err) begin
+       unique case (1'b1)
+         sel_rx:   prdata = 32'(rx_rdata);

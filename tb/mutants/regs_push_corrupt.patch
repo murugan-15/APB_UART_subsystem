@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_push_corrupt (tb/mutants/mutants.txt): applied by make sim MUT=regs_push_corrupt to a copy of rtl/ in build/mut/.
+# Planted: a TXDATA write pushes PWDATA[7:0] with bit 0 inverted (REQ-IF-007).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -125,7 +125,7 @@
+   assign wr_ok    = done && pwrite && !err;
+   assign rx_rd    = done && !pwrite && !err && sel_rx;
+   assign tx_push  = wr_ok && sel_tx && !tx_full;                                          // D-029
+-  assign tx_wdata = pwdata[7:0];
++  assign tx_wdata = pwdata[7:0] ^ 8'h1;
+ 
+   // Live sources and the sticky sets (D-042, D-046 to D-049, D-063).
+   assign live[0]  = tx_empty;

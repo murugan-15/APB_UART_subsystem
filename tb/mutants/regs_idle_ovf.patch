@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_idle_ovf (tb/mutants/mutants.txt): applied by make sim MUT=regs_idle_ovf to a copy of rtl/ in build/mut/.
+# Planted: TX_OVF set in an idle cycle with the TX FIFO full (REQ-IF-012).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -132,7 +132,7 @@
+   assign live[1]  = (THR_W'(rx_level) >= ctrl_q[uart_regs_pkg::CTRL_RX_THR_LSB +: THR_W]);
+   assign live[2]  = rx_tmo_hit && !rx_empty;
+   assign rx_keep  = rx_push && (!rx_full || rx_rd);                                       // D-036
+-  assign sets[3]  = wr_ok && sel_tx && tx_full;                                           // TX_OVF
++  assign sets[3]  = (wr_ok && sel_tx && tx_full) || (!psel && tx_full);
+   assign sets[4]  = rx_push && !rx_keep;                                                  // RX_OVR
+   assign sets[5]  = rx_keep && rx_push_err[0];                                            // FE
+   assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
