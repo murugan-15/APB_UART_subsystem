@@ -22,9 +22,21 @@ case "$def" in
   *)     set -- "DEFS=$def"; tag=$def;;
 esac
 rpt=build/reports/sim_${test}_$tag.txt
-rm -f "$rpt" "build/sim/${test}_$tag/build.log"
+# REUSE=1 (the commit chain, owner 2026-12-07): a row whose last outcome was the expected one is not rerun when the
+# hash of its inputs (scripts/inputs_hash.sh, the row's patch, this script, the row itself) is unchanged; the line
+# then ends in "reused". make cut runs with REUSE=0 and cut_check refuses a report with a reused row (D-101).
+patch=tb/mutants/$name.patch; [ -f "$patch" ] || patch=
+h=$(scripts/inputs_hash.sh "$test" verilator $patch scripts/mutant_row.sh \
+    <(echo "row: $name $def $test $row $expect $via; seed: $seed"))
+hf=build/reports/mutrow_${test}_$tag.inputs
+if [ "${REUSE:-0}" = 1 ] && [ -f "$hf" ] && [ "$(cat "$hf")" = "$h" ]; then
+  printf '%-19s %-14s %-14s %-12s %-12s %s reused\n' "$name" "$def" "$test" "$row" "$expect" "$expect"
+  exit 0
+fi
+rm -f "$hf" "$rpt" "build/sim/${test}_$tag/build.log"
 fails() { grep '^FAIL' "$rpt" | grep -v -E 'scenario not reached|checks failed' | grep -E "$b"; }
-if make --no-print-directory sim TEST="$test" SEED="$seed" "$@" > /dev/null 2>&1; then r=MISSED
+# no waveform (WAVE=0, owner 2026-12-07): a row that needs one is rerun by hand with WAVE=1
+if make --no-print-directory sim TEST="$test" SEED="$seed" WAVE=0 "$@" > /dev/null 2>&1; then r=MISSED
 elif grep -q 'verdict FAIL' "$rpt" 2>/dev/null && [ "$(fails | grep -c .)" -gt 0 ]; then
   r=caught
   case "$row" in
@@ -38,4 +50,4 @@ if [ "$r" = not-run ] && [ "$row" = rule-3 ]; then
   grep -q 'USERERROR' "build/sim/${test}_$tag/build.log" || r=not-run-other
 fi
 printf '%-19s %-14s %-14s %-12s %-12s %s\n' "$name" "$def" "$test" "$row" "$expect" "$r"
-[ "$r" = "$expect" ]
+[ "$r" = "$expect" ] && echo "$h" > "$hf"

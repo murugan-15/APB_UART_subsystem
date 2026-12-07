@@ -81,7 +81,7 @@ SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(SIM_TAG)/rtl/%,$(RTL_SRCS))
 SIM_DIR   = build/sim/$(SIM_TAG)
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
-VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert --trace-fst -Wall -Itb/common -Iassertions tb/common/tb.vlt
+VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert $(if $(filter 1,$(WAVE)),--trace-fst) -Wall -Itb/common -Iassertions tb/common/tb.vlt
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
@@ -124,7 +124,8 @@ lint:
 	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
 
-# WAVE=0: no waveform; the default for apb_uart_rx (12 M cycles, owner 2026-12-07), WAVE=1 to debug a failure there.
+# WAVE=0: no waveform and no trace code in the Verilator build; the default for apb_uart_rx (12 M cycles, owner
+# 2026-12-07) and what make sim-sweep and make mutants pass (owner, 2026-12-07); WAVE=1 to debug a failure.
 WAVE     ?= $(if $(filter apb_uart_rx,$(TEST)),0,1)
 WAVE_ARG  = $(if $(filter 1,$(WAVE)),+wave=$(SIM_DIR)/wave.fst)
 # REQ-FUNC-015's independent decoder (test apb_uart): tb_row_chk writes uart_tx and the frames to $(SIM_DIR) (+txdec),
@@ -173,14 +174,16 @@ sim-sweep:
 # tb/mutants/<name>.patch to a copy of rtl/ (D-099); plant "sva" applies it too and defines SVA_ONLY, so the row's
 # concurrent SVA (assertions/) must fire with the procedural checks silenced; plant "sigrok" applies it and defines
 # SIGROK_ONLY, so REQ-FUNC-015's decoder (scripts/tx_decode.py) must fail with the checks and the SVA silenced; any
-# other plant is a testbench define.
+# other plant is a testbench define. REUSE=1 (the commit chain): a row whose inputs are unchanged since it last gave
+# its expected outcome is not rerun (scripts/mutant_row.sh); make cut runs every row (REUSE=0, D-101).
+REUSE ?= 0
 mutants:
 	@mkdir -p build/reports build/mutrows && rm -f build/mutrows/*.txt
-	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS)"; echo "# commit: $(COMMIT)"; \
+	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS) REUSE=$(REUSE)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
 	  printf '%-19s %-14s %-14s %-12s %-12s %s\n' mutant plant test row expect result; \
 	  grep -v -E '^[[:space:]]*(#|$$)' tb/mutants/mutants.txt | awk -v m='$(M)' 'm == "" || $$1 == m { print NR, $$0 }' | \
-	    SEED=$(SEED) xargs -P $(JOBS) -L 1 sh -c 'n=$$0; scripts/mutant_row.sh "$$@" > build/mutrows/$$(printf %05d $$n).txt' \
+	    SEED=$(SEED) REUSE=$(REUSE) xargs -P $(JOBS) -L 1 sh -c 'n=$$0; scripts/mutant_row.sh "$$@" > build/mutrows/$$(printf %05d $$n).txt' \
 	    || rc=1; \
 	  cat build/mutrows/*.txt; \
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
