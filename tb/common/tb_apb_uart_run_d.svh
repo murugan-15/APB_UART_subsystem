@@ -154,5 +154,32 @@
     k0 = u_chk.f2_drain;
     repeat (DEPTH) apb(1'b0, A_RX, 32'h0);
     landed("read at full beside a push, then the drain", k0, u_chk.f2_drain);
+
+    // REQ-FUNC-015's coverage (its cell): whole frames in 8N1, 8E1, 8O1, 8N2 and 8E2, each carrying 0x00, 0xFF, 0x55,
+    // 0xAA and each one-hot byte, back to back at BAUDDIV 1 (the TX FIFO kept from running empty); then two frames at
+    // BAUDDIV 109 (57600 baud at 100 MHz), the large divisor. The format changes only with the transmitter idle.
+    for (int f = 0; f < 5; f++) begin
+      wait_tx_done();
+      lc_par_en = (f == 1 || f == 2 || f == 4); lc_par_odd = (f == 2); lc_stop2 = (f >= 3);
+      ctrl_val(1, 1'b0, v);
+      apb(1'b1, A_CTRL, v);
+      for (int i = 0; i < 12; i++) begin
+        case (i)
+          0: u = 8'h00;
+          1: u = 8'hFF;
+          2: u = 8'h55;
+          3: u = 8'hAA;
+          default: u = 8'(1 << (i - 4));
+        endcase
+        while (u_chk.tx_m >= DEPTH) cycles(1);
+        apb(1'b1, A_TX, {24'h0, u});
+      end
+    end
+    wait_tx_done();
+    apb(1'b1, A_BAUD, 32'd109);
+    do apb(1'b0, A_ST, 32'h0); while (rd_q[uart_regs_pkg::STATUS_BAUD_PEND_LSB]);
+    apb(1'b1, A_TX, 32'h55);
+    apb(1'b1, A_TX, 32'hAA);
+    wait_tx_done();
     n_cyc[3] = cyc;
   endtask

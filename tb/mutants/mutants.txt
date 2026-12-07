@@ -33,8 +33,8 @@
 # on the whole block at M1.6, so until then the directed test catching them is a rule-18 result. RTL forms of the
 # rows' named twins: rx_no_vote and rx_msb (no_vote, rx_msb: REQ-FUNC-016), rx_late (REQ-TIM-004), rx_no_false_start
 # and rx_fs_late (no_false_start, fs_late: REQ-FUNC-020; rx_fs_late added at M1.6, M156-04), rx_no_rearm, rx_rearm_fe and
-# rx_no_rearm_start (no_rearm, rearm_fe, no_rearm_start: REQ-FUNC-021), tx_pop_any_phase (pop_any_phase:
-# REQ-FUNC-015; its msb_first is not tx_rotate, M134-13);
+# rx_no_rearm_start (no_rearm, rearm_fe, no_rearm_start: REQ-FUNC-021), tx_pop_any_phase and tx_msb_first
+# (pop_any_phase, msb_first: REQ-FUNC-015; msb_first is not tx_rotate, M134-13);
 # their row checks come at M1.6. tb/mutants/tx_comb.patch is not a row: no simulation sees a combinational tx
 # (M134-04), so it is the planted error of make lint's registered-output check (scripts/reg_out_check.py).
 # The REQ-FUNC rows (v0.1 cut, FUNC-a, 2026-12-07): each row's named twin of its verify cell, caught by tb_apb_uart's
@@ -208,3 +208,15 @@ rx_rearm_fe         sva                  apb_uart      REQ-FUNC-021 caught
 rx_no_rearm_start   sva                  apb_uart      REQ-FUNC-021 caught
 rx_fe_stop2         sva                  apb_uart      REQ-ERR-011  caught
 rx_pe_sense         sva                  apb_uart      REQ-ERR-012  caught
+# REQ-FUNC-015 (TX frame, FUNC-b): msb_first (tx_msb_first) and pop_any_phase (tx_pop_any_phase) on the whole block,
+# each caught by the frame tracker and again by the SVA alone. Plant "sigrok": the patch with SIGROK_ONLY defined, the
+# procedural checks and the SVA silenced, so only a FAIL line marked [sigrok] (scripts/tx_decode.py, sigrok-cli's
+# decoder on uart_tx) counts: tx_msb_first is caught by the decoder alone; tx_pop_any_phase is the plant's planted
+# error (a pop off a tick moves a frame by less than one tick, which no decoder sees; the bench's run B compare still
+# fails, without the mark), so it must give cover-only.
+tx_msb_first        patch                apb_uart      REQ-FUNC-015 caught
+tx_pop_any_phase    patch                apb_uart      REQ-FUNC-015 caught
+tx_msb_first        sva                  apb_uart      REQ-FUNC-015 caught
+tx_pop_any_phase    sva                  apb_uart      REQ-FUNC-015 caught
+tx_msb_first        sigrok               apb_uart      REQ-FUNC-015 caught
+tx_pop_any_phase    sigrok               apb_uart      REQ-FUNC-015 cover-only

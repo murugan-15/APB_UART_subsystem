@@ -12,10 +12,13 @@
 set -u
 name=$1 def=$2 test=$3 row=$4 expect=$5 via=${6:-} seed=${SEED:-}
 # plant "sva": the patch with SVA_ONLY defined (the procedural checks silenced); only a FAIL line marked [sva] counts.
+# plant "sigrok": the patch with SIGROK_ONLY defined (the procedural checks and the SVA silenced); only a FAIL line
+# marked [sigrok] counts (REQ-FUNC-015's decoder, scripts/tx_decode.py).
 b=""
 case "$def" in
-  patch) set -- "MUT=$name"; tag=$name;;
-  sva)   set -- "MUT=$name" DEFS=SVA_ONLY; tag=${name}_SVA_ONLY; b='\[sva\]';;
+  patch)  set -- "MUT=$name"; tag=$name;;
+  sva)    set -- "MUT=$name" DEFS=SVA_ONLY; tag=${name}_SVA_ONLY; b='\[sva\]';;
+  sigrok) set -- "MUT=$name" DEFS=SIGROK_ONLY; tag=${name}_SIGROK_ONLY; b='\[sigrok\]';;
   *)     set -- "DEFS=$def"; tag=$def;;
 esac
 rpt=build/reports/sim_${test}_$tag.txt

@@ -49,8 +49,8 @@
 // The concurrent SVA the FUNC cells name (Verilator only, rule 9) is assertions/row_sva_func_a.svh and
 // row_sva_func_b.svh, included at the end of this module; they read the x_* expectations the model sets each cycle.
 // Rows with their whole sim cell here: REQ-IF-001 to -009, -011 to -013 (REQ-IF-010 has no sim method); REQ-FUNC-001
-// to -013, -016 to -021 (FUNC-a and FUNC-b of docs/gate6/v01_rows_progress.md, notes repository; REQ-FUNC-015 waits
-// for its sigrok decode), REQ-ERR-011, -012, REQ-TIM-004.
+// to -013, -016 to -021 (FUNC-a and FUNC-b of docs/gate6/v01_rows_progress.md, notes repository; REQ-FUNC-015 with its
+// sigrok decode, scripts/tx_decode.py), REQ-ERR-011, -012, REQ-TIM-004.
 
 module tb_row_chk #(
   parameter int unsigned DEPTH  = 16,
@@ -91,11 +91,14 @@ module tb_row_chk #(
 );
   int unsigned n_chk = 0, n_err = 0;
   // SVA_ONLY (make mutants, plant "sva"): the procedural checks count but report no failure, so a twin is seen to fire
-  // the concurrent SVA of assertions/ alone (conventions rule 18)
+  // the concurrent SVA of assertions/ alone (conventions rule 18). SIGROK_ONLY (plant "sigrok"): the procedural checks
+  // and the SVA report no failure, so a twin is seen by REQ-FUNC-015's decoder alone (scripts/tx_decode.py).
 `ifdef SVA_ONLY
-  localparam bit PROC_ON = 1'b0;
+  localparam bit PROC_ON = 1'b0, SVA_ON = 1'b1;
+`elsif SIGROK_ONLY
+  localparam bit PROC_ON = 1'b0, SVA_ON = 1'b0;
 `else
-  localparam bit PROC_ON = 1'b1;
+  localparam bit PROC_ON = 1'b1, SVA_ON = 1'b1;
 `endif
   string       err_row[$];        // each row with a failure, and its count, printed whole by report() (queues:
   int unsigned err_n[$];          // Icarus 13.0 has no string-keyed associative array)
@@ -189,6 +192,18 @@ module tb_row_chk #(
   bit          tf_par = 0;      // the frame has a parity bit
   bit          tf_en = 0;       // TX_EN cleared since the pop (the frame still finishes, REQ-FUNC-009)
   bit          tf_fmt = 0;      // a format field written since the pop (applies from the next frame, REQ-FUNC-012)
+  // REQ-FUNC-015's independent decode (+txdec=<dir>, set by make sim TEST=apb_uart): uart_tx from the pin, as each
+  // falling edge samples it, as a one-signal VCD, and one line per frame the tracker saw whole under REQ-FUNC-015
+  // (neither TX_EN cleared nor a format field written since its pop); scripts/tx_decode.py decodes them with
+  // sigrok-cli (p20), one run per format and divisor
+  integer      dec_vcd = 0, dec_frm = 0;
+  longint unsigned tf_t0 = 0;   // the pop cycle's falling edge (ns)
+  logic [7:0]  tf_byte = '0;    // the popped byte
+  logic [2:0]  tf_cfg = '0;     // {PARITY_EN, PARITY_ODD, STOP2} as the pop cycle starts
+  logic [15:0] tf_div = '0;     // the divisor the model gives the frame: the held value when popped in the load cycle
+  bit          tf_b2b = 0;      // the frame was popped at the first tick after the previous frame's end
+  bit          f15_arm = 0;     // a frame ended and no tick has passed without a pop since
+  int unsigned f15_fmt[5], f15_byte[12], f15_div[2], f15_b2b = 0;   // covers of REQ-FUNC-015's whole frames
   // REQ-FUNC-004: a frame of 0x55 at 8N1 that starts in a load cycle, timed by the checker's own cycle count
   int unsigned ccyc = 0;        // cycles since reset
   bit          lt_on = 0;
@@ -363,7 +378,7 @@ module tb_row_chk #(
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
       tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
       m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; unn_reg = -1;
-      prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0;
+      prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
       x_ok = 0;
@@ -539,12 +554,37 @@ module tb_row_chk #(
           `R_CHECK((!tx_en_m && !tx_pop) ? "REQ-FUNC-008" : "REQ-FUNC-015", uart_tx === 1'b1,
                    $sformatf("uart_tx %b with no frame in flight (TX_EN %b)", uart_tx, tx_en_m))
         end
+        if (tick && !tx_pop && !tf_on) f15_arm = 0;
         if (tf_end) begin                                   // the frame's last cycle (D-020)
           done_ev = (tlvl == 0);
           if (tlvl == 0) f13[0]++; else f13[1]++;
           if (tlvl == 0 && wr_tx) f13[2]++;
           if (tlvl == 0 && tf_en) f13[4]++;
           if (tlvl == 0 && m_en[7:0] == 8'h80) f13_irq++;
+          if (!tf_en && !tf_fmt) begin                      // a whole REQ-FUNC-015 frame: covers, decoder log
+            case (tf_cfg)                                   // {PARITY_EN, PARITY_ODD, STOP2}; 8O2 is not a bin
+              3'b000: f15_fmt[0]++;
+              3'b100: f15_fmt[1]++;
+              3'b110: f15_fmt[2]++;
+              3'b001: f15_fmt[3]++;
+              3'b101: f15_fmt[4]++;
+              default: ;
+            endcase
+            case (tf_byte)
+              8'h00: f15_byte[0]++;
+              8'hFF: f15_byte[1]++;
+              8'h55: f15_byte[2]++;
+              8'hAA: f15_byte[3]++;
+              default: for (int i = 0; i < 8; i++) if (tf_byte == 8'(1 << i)) f15_byte[4 + i]++;
+            endcase
+            if (tf_div == 16'd1) f15_div[0]++;
+            if (tf_div == 16'd109) f15_div[1]++;
+            if (tf_b2b) f15_b2b++;
+            if (dec_frm != 0)
+              $fwrite(dec_frm, "%0d %0d %02h %0d %0d %0d %0d\n", tf_t0, $time, tf_byte, tf_cfg[2], tf_cfg[1], tf_cfg[0],
+                      tf_div);
+          end
+          f15_arm = 1;
           tf_on = 0;
         end
         if (tx_pop) begin
@@ -558,6 +598,9 @@ module tb_row_chk #(
           tf_nb  = 10 + int'(m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB]) + int'(m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]);
           nxt    = (tq.size() > 0) ? tq[0] : 8'h0;
           tf_par = m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB];
+          tf_t0  = $time; tf_byte = nxt; tf_div = ld ? m_baud[15:0] : m_div; tf_b2b = f15_arm;
+          tf_cfg = {m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB], m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB],
+                    m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]};
           if (tf_par) tf_bits = {2'b11, (^nxt) ^ m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB], nxt, 1'b0};
           else        tf_bits = {3'b111, nxt, 1'b0};             // stop bits above the data (a second one unused at 8N1)
           // REQ-FUNC-004: a frame of 0x55 at 8N1 that starts in a load cycle
@@ -921,9 +964,16 @@ module tb_row_chk #(
   endtask
 
   task automatic report();
+    if (dec_vcd != 0) begin                               // closed here, not in a final block: $fatal skips final
+      $fwrite(dec_vcd, "#%0d\n", $time);                 // the end time (Verilator), so a failing run's files are whole
+      $fclose(dec_vcd);
+      $fclose(dec_frm);
+      dec_vcd = 0;
+      dec_frm = 0;
+    end
     // under SVA_ONLY every counted failure is a concurrent SVA's, so the summary carries its [sva] mark (make mutants)
     foreach (err_row[k]) $display("FAIL %0t %s: [D%0d]%s %0d failed checks of this row in all", $time, err_row[k], DEPTH,
-                                  PROC_ON ? "" : " [sva]", err_n[k]);
+                                  PROC_ON ? "" : SVA_ON ? " [sva]" : "", err_n[k]);
    if (!rx_only) begin                                    // runs A to D's covers (test apb_uart_rx runs run E alone)
     cov("REQ-IF-001", "TXDATA write, TX FIFO full", c1_txfull);
     cov("REQ-IF-001", "transfer, RX FIFO empty", c1_rxempty);
@@ -997,6 +1047,13 @@ module tb_row_chk #(
     for (int i = 0; i < 5; i++) sb[i] = f13[i];
     cov_bins("REQ-FUNC-013", "end empty, end bytes left, write at end, last pop, TX_EN 0", 0, 4);
     cov("REQ-FUNC-013", "TX_DONE set with INT_EN 0x80 (irq marks the cycle)", f13_irq);
+    for (int i = 0; i < 5; i++) sb[i] = f15_fmt[i];
+    cov_bins("REQ-FUNC-015", "whole frames: 8N1, 8E1, 8O1, 8N2, 8E2", 0, 4);
+    for (int i = 0; i < 12; i++) sb[i] = f15_byte[i];
+    cov_bins("REQ-FUNC-015", "bytes 00, FF, 55, AA, one-hot bit 0 to 7", 0, 11);
+    for (int i = 0; i < 2; i++) sb[i] = f15_div[i];
+    cov_bins("REQ-FUNC-015", "BAUDDIV 1, BAUDDIV 109", 0, 1);
+    cov("REQ-FUNC-015", "popped at the first tick after a frame's end", f15_b2b);
     for (int i = 0; i < 5; i++) sb[i] = f17_rd[i];
     cov_bins("REQ-FUNC-017", "STATUS read: TX full, TX D-1, TX empty, RX full, RX empty", 0, 4);
     for (int i = 0; i < 3; i++) sb[i] = f18_rd[i];
@@ -1033,6 +1090,20 @@ module tb_row_chk #(
       cov_bins("REQ-TIM-004", "230400 8N1/8E1: first edge, every third position", 0, 8);
     end
   endtask
+  initial begin : dec_open
+    string d;
+    if ($value$plusargs("txdec=%s", d)) begin
+      dec_vcd = $fopen($sformatf("%s/tx_D%0d.vcd", d, DEPTH), "w");
+      dec_frm = $fopen($sformatf("%s/tx_D%0d.frames", d, DEPTH), "w");
+      $fwrite(dec_vcd, "$timescale 1ns $end\n$scope module top $end\n$var wire 1 ! tx $end\n$upscope $end\n");
+      $fwrite(dec_vcd, "$enddefinitions $end\n#0\n1!\n");
+    end
+  end
+  logic dec_prev = 1'b1;
+  always @(negedge pclk) if (dec_vcd != 0 && uart_tx !== dec_prev) begin   // uart_tx as each falling edge samples it
+    $fwrite(dec_vcd, "#%0d\n%b!\n", $time, uart_tx);
+    dec_prev = uart_tx;
+  end
 `undef R_CHECK
 `ifdef VERILATOR
 `include "row_sva_func_a.svh"
