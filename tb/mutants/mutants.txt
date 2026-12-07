@@ -20,12 +20,13 @@
 # The tx_* mutants are uart_transmitter's own rules (D-020, D-050, D-065, D-082, D-088, D-001/D-093) at its ports;
 # the rows that carry them (REQ-FUNC-008, -009, -012, -013, -015, REQ-RST-001) are checked on the whole block at M1.6,
 # so until then the directed test catching them is a rule-18 result.
-# The rx_* mutants are uart_receiver's own rules (D-017, D-050, D-065, D-073, D-078, D-001/D-093) at its ports; the
-# rows that carry them (REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004, REQ-RST-001) are checked on the
-# whole block at M1.6, so until then the directed test catching them is a rule-18 result. RTL forms of the rows'
-# named twins: rx_no_vote and rx_msb (no_vote, rx_msb: REQ-FUNC-016), rx_late (REQ-TIM-004), rx_no_false_start
-# (no_false_start: REQ-FUNC-020; its fs_late has no patch yet: an M1.6 item), rx_no_rearm and rx_rearm_fe (no_rearm,
-# rearm_fe: REQ-FUNC-021), tx_pop_any_phase (pop_any_phase: REQ-FUNC-015; its msb_first is not tx_rotate, M134-13);
+# The rx_* mutants are uart_receiver's own rules (D-017, D-050, D-065, D-073, D-078, D-106, D-001/D-093) at its
+# ports; the rows that carry them (REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004, REQ-RST-001) are checked
+# on the whole block at M1.6, so until then the directed test catching them is a rule-18 result. RTL forms of the
+# rows' named twins: rx_no_vote and rx_msb (no_vote, rx_msb: REQ-FUNC-016), rx_late (REQ-TIM-004), rx_no_false_start
+# (no_false_start: REQ-FUNC-020; its fs_late has no patch yet: an M1.6 item), rx_no_rearm, rx_rearm_fe and
+# rx_no_rearm_start (no_rearm, rearm_fe, no_rearm_start: REQ-FUNC-021), tx_pop_any_phase (pop_any_phase:
+# REQ-FUNC-015; its msb_first is not tx_rotate, M134-13);
 # their row checks come at M1.6. tb/mutants/tx_comb.patch is not a row: no simulation sees a combinational tx
 # (M134-04), so it is the planted error of make lint's registered-output check (scripts/reg_out_check.py).
 # name              plant                test           row      expect
@@ -64,6 +65,7 @@ rx_late             patch                uart_receiver rule-18  caught
 rx_no_false_start   patch                uart_receiver rule-18  caught
 rx_no_rearm         patch                uart_receiver rule-18  caught
 rx_rearm_fe         patch                uart_receiver rule-18  caught
+rx_no_rearm_start   patch                uart_receiver rule-18  caught
 rx_pe_sense         patch                uart_receiver rule-18  caught
 rx_prev_every_clk   patch                uart_receiver rule-18  caught
 rx_rxen_abort       patch                uart_receiver rule-18  caught

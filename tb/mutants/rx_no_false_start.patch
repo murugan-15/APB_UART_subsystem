@@ -4,12 +4,12 @@
 # Planted: a start bit with a majority of 1 is received as a frame (no false-start rejection, D-073).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -100,7 +100,7 @@
+@@ -104,7 +104,7 @@
        end
        START: begin
          if (decide) begin
 -          if (maj) begin
 +          if (maj && 1'b0) begin
-             state_d = IDLE;                                    // a false start: no push (D-073)
+             state_d = IDLE;                                    // a false start: no push (D-073); the re-arm overrides
            end else begin
              state_d   = DATA;

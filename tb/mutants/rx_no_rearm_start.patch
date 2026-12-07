@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_no_rearm_start (tb/mutants/mutants.txt): applied by make sim MUT=rx_no_rearm_start to a copy of rtl/ in build/mut/.
+# Planted: the re-arm in STOP only: a false start whose tick-9 sample is 0 returns to IDLE (D-106).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -77,7 +77,7 @@
+   assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
+   assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
+   assign stop_dec   = (state_q == STOP) && decide;
+-  assign rearm      = ((state_q == START) || (state_q == STOP)) && decide && maj && !rx_s && rx_en;
++  assign rearm      = (state_q == STOP) && decide && maj && !rx_s && rx_en;
+   assign start_det  = start_edge || rearm;
+   assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
+   assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 //
-// tb_uart_receiver: directed test of uart_receiver (D-017, D-062, D-065, D-073, D-078, D-089, D-093;
+// tb_uart_receiver: directed test of uart_receiver (D-017, D-062, D-065, D-073, D-078, D-089, D-093, D-106;
 // REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004 at block level).
 // The testbench drives tick (one pulse every div cycles, div changed only while the line is idle), the CTRL fields
 // (rx_en, parity_en, parity_odd, changed at a rising edge) and rx_s, the synchronized line, which changes 1 ns after
@@ -12,7 +12,8 @@
 //               and rx_en 1 (D-017); each bit is the majority of rx_s at ticks 7, 8, 9 counted from that tick,
 //               decided at tick 9 (D-078); a start majority of 1 ends the frame with no push (D-073); the push is
 //               at the first stop bit's tick 9 with {parity error, framing error, byte} (D-062, REQ-ERR-011, -012);
-//               in that tick a stop majority 1 with rx_s 0 and rx_en 1 starts the next frame (D-078); push,
+//               in that tick a stop majority 1 with rx_s 0 and rx_en 1 starts the next frame (D-078), and so does
+//               a start majority 1 with rx_s 0 and rx_en 1 (D-106); push,
 //               push_data (when push) and idle are compared every cycle;
 //   scoreboard  the driver queues what each frame it sends must give (byte and error bits, or nothing for a false
 //               start or a frame sent with rx_en 0); every push is compared with the head (REQ-FUNC-016);
@@ -20,7 +21,9 @@
 // Scenarios (tb_cover): each parity format, two stop bits, every byte class of REQ-FUNC-016, div 1 and larger, a
 // one-tick spike at ticks 7, 8, 9 of a data bit, the start bit, the parity bit and the first stop bit (outvoted),
 // false starts of 1 to 7 ticks, a low pulse between two ticks (not seen, D-017), framing and parity errors, a break
-// (one byte, then nothing until the line is high), the re-arm and its two refusals (framing error; rx_en 0), rx_en 0
+// (one byte, then nothing until the line is high), the re-arm and its two refusals (framing error; rx_en 0), the
+// re-arm at a false start (a low pulse of 1 to 7 ticks, then a frame whose start edge falls in ticks 6 to 10 after
+// the pulse's detecting tick: rx_model.py part 6) and its refusal with rx_en 0, rx_en 0
 // at an edge and during a frame (the frame finishes), a format change during a frame, a start edge at each cycle
 // position between two ticks, far-end bursts at +-3 % (first edge 0, 1, 3, 4, 5 or 7 cycles after a tick cycle) at
 // BAUDDIV 27 and 54 in each format, a reset mid-frame, then random noise on the line (reference only). Must fail
@@ -73,7 +76,7 @@ module tb_uart_receiver;
   int unsigned n_div1 = 0, n_divbig = 0, n_false = 0, n_rearm = 0, n_rearm_fe = 0, n_rearm_off = 0;
   int unsigned n_fe = 0, n_pe_even = 0, n_pe_odd = 0, n_en0_edge = 0, n_en0_mid = 0, n_fmt_mid = 0;
   int unsigned n_rst_mid = 0, n_phase[5], n_far = 0, n_spike[12], n_stop2 = 0, n_brk_quiet = 0;
-  int unsigned n_between = 0;
+  int unsigned n_between = 0, n_rearm_fs = 0, n_rearm_fs_off = 0;
   bit          idle_dropped = 1'b0;           // the DUT left IDLE since the flag was cleared
   bit          en0_seen = 1'b0, fmt_seen = 1'b0;   // this frame saw rx_en 0 / a format change
   int unsigned since_fall = 0;                // cycles since rx_s last fell (for the edge's cycle position)
@@ -105,6 +108,10 @@ module tb_uart_receiver;
             if (dec.size() == 1 && b) begin
               busy = 1'b0;                                              // a false start (D-073)
               n_false = n_false + 1;
+              if (!rx_s) begin                                          // the line already low at tick 9
+                if (rx_en) begin start = 1'b1; n_rearm_fs = n_rearm_fs + 1; end   // the re-arm (D-106)
+                else       n_rearm_fs_off = n_rearm_fs_off + 1;
+              end
             end else if (dec.size() == 10 + 32'(r_pen)) begin
               byt = 8'h00;
               for (int i = 0; i < 8; i++) byt[i] = dec[1 + i];
@@ -347,6 +354,27 @@ module tb_uart_receiver;
     send_ticks(8'h44, 1'b0, 1'b0, 1'b0, 9, 0, 0, 1'b1);
     send_ticks(8'h55, 1'b0, 1'b0, 1'b0, 16, 0, 0, 1'b1);
     set_fmt(1'b0, 1'b0);
+    // The re-arm at a false start (D-106, rx_model.py part 6): a low pulse of w ticks, the line high, then a frame
+    // whose start edge is seen at tick e after the pulse's detecting tick (e = 9: only the re-arm receives it).
+    for (int unsigned w = 1; w <= 7; w++)
+      for (int unsigned e = (w < 6 ? 6 : w + 1); e <= 10; e++) begin
+        hold_ticks(1'b0, w);
+        hold_ticks(1'b1, e - w);
+        send_ticks(8'hA3 ^ 8'(16 * w + e), 1'b0, 1'b0, 1'b0, 16, 0, 0, 1'b1);
+        quiet(3);
+      end
+    // ... and its refusal: rx_en cleared after the pulse's detecting tick, so the false start goes to IDLE and the
+    // frame, whose edge falls on that tick 9, is not received (its start edge is never seen).
+    fork
+      begin
+        hold_ticks(1'b0, 3);
+        hold_ticks(1'b1, 6);
+        send_ticks(8'h5C, 1'b0, 1'b0, 1'b0, 16, 0, 0, 1'b0);
+      end
+      begin repeat (5 * div) @(negedge clk); set_en(1'b0); end   // after the detecting tick, before tick 9
+    join
+    quiet(20);
+    set_en(1'b1);
     // A stop bit of 10 ticks: IDLE at its tick 9, the start seen by the edge on the next tick.
     send_ticks(8'h66, 1'b0, 1'b0, 1'b0, 10, 0, 0, 1'b1);
     send_ticks(8'h77, 1'b0, 1'b0, 1'b0, 16, 0, 0, 1'b1);
@@ -483,6 +511,8 @@ module tb_uart_receiver;
     tb_cover("re-arm at the stop bit's tick 9", n_rearm);
     tb_cover("no re-arm: framing error with the line low", n_rearm_fe);
     tb_cover("no re-arm: rx_en 0", n_rearm_off);
+    tb_cover("re-arm at a false start's tick 9", n_rearm_fs);
+    tb_cover("no re-arm at a false start: rx_en 0", n_rearm_fs_off);
     tb_cover("rx_en 0 at a falling edge (no start)", n_en0_edge);
     tb_cover("frames pushed that saw rx_en 0 (each finishes)", n_en0_mid);
     tb_cover("frames pushed that saw a format change", n_fmt_mid);

@@ -4,7 +4,7 @@
 # Planted: each bit after the start bit voted at ticks 11 to 13 instead of 7 to 9 (REQ-TIM-004's twin rx_late).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -68,8 +68,9 @@
+@@ -72,8 +72,9 @@
  
    assign in_frame   = (state_q != IDLE);
    assign tick_nxt   = tick_cnt_q + TCNT_W'(1);   // wraps 15 to 0 at each bit end

@@ -1817,6 +1817,31 @@ Impact:        probe p28 (baseline 52 / 20 / 0 over 72 checks); conventions sect
 Decided by:    me (2026-12-02, "I accept all proposals for 5 cells, strobe access and usage waste")
 Supersedes:    none
 
+### D-106 — The re-arm extends to START: a false start whose tick-9 sample is 0 starts the next frame (M134-03; adds to D-078)
+Date:          2026-12-07
+Phase:         5
+Decision:      When the start bit's majority is 1 (a false start, D-073) and its tick-9 sample is 0, with RX_EN 1, the
+               receiver starts the next frame at that tick, as if a start edge had been detected there (the format
+               taken then, D-065), exactly as the re-arm in STOP of D-078 does; otherwise a false start returns to IDLE
+               as D-073 decides. In both cases ticks 7 and 8 sampled 1 and tick 9 samples 0, so the re-arm takes the
+               falling edge that IDLE, entered one tick later with the previous sample 0, would miss.
+Alternatives:  Keep D-078 as it stands and state the case as a limitation (a UB row: a start edge that falls between
+               a false start's tick-8 and tick-9 samples is not seen, and the frame is taken from a later 1-to-0
+               transition or lost).
+Reason:        scripts/rx_model.py part 6 (a low pulse of 1 to 7 ticks, then a burst 0x55, 0xA3 whose start edge falls
+               at every cycle from tick 6 to tick 10 after the pulse's detecting tick): without the START re-arm 378 of
+               1463 positions at D = 54 (21 of 86 at D = 3) receive the burst wrongly, all with the edge in ticks 8 to 9;
+               with it 0 of 1463 (0 of 86), and the far-end limits of part 1 at D = 54 do not move (8N1 and 8E1, fast
+               and slow). Cost: one more state compared in the re-arm term (START or STOP), no new flop.
+Impact:        rtl/uart_receiver.sv (the re-arm term); tb/tests/tb_uart_receiver.sv (reference, the part-6 positions
+               as directed cases, its refusal with RX_EN 0, two covers); tb/mutants/rx_no_rearm_start.patch, and
+               rx_no_rearm narrowed to STOP; scripts/apb_slave_model.py (the re-arm, plant no_rearm_start, a pulse
+               whose next start edge falls at its tick 9); scripts/rx_model.py part 6 (labels); docs/spec.md
+               REQ-FUNC-020 and REQ-FUNC-021 and their cells (the owner agrees the cells); docs/architecture.md
+               (receiver rows).
+Decided by:    me (2026-12-07, M134-03: "the START re-arm accepted", after rx_model.py part 6 on both options)
+Supersedes:    D-078 in part (its re-arm covered STOP only); D-073 in part (a false start's return to IDLE)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

@@ -4,7 +4,7 @@
 # Planted: the parity state taken from the live PARITY_EN, not the value taken at the detecting tick (D-065).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -114,7 +114,7 @@
+@@ -118,7 +118,7 @@
            shift_d   = shift_in;                                  // LSB first: after 8 bits the first is in [0]
            bit_idx_d = bit_idx_q + BIDX_W'(1);
            if (bit_idx_q == BIDX_W'(BITS - 1)) begin

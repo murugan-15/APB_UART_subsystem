@@ -52,7 +52,7 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 | `uart_async_fifo` | v1.0: Gray-pointer asynchronous FIFO | D-051, D-084 |
 | `uart_baud` | tick every BAUDDIV cycles; a load keeps the counter | D-045, D-074 |
 | `uart_transmitter` | pops only in a tick cycle; frame format taken at the pop | D-050, D-065, D-082 |
-| `uart_receiver` | shared tick, majority of ticks 7, 8, 9, false-start rejection, re-arm in STOP | D-017, D-073, D-078 |
+| `uart_receiver` | shared tick, majority of ticks 7, 8, 9, false-start rejection, re-arm in STOP and START | D-017, D-073, D-078, D-106 |
 | `uart_sync2` | 2-flop synchronizer | D-084 |
 | `uart_rst_sync` | reset synchronizer, one per clock domain | D-001, D-080 |
 
@@ -67,7 +67,7 @@ encoding is synthesis's: recovery from an upset in the netlist is not claimed (U
 | Transmitter (D-088) | IDLE | no frame in flight; the serial output high (uart_tx, except in loopback, D-052) | a tick cycle with TX_EN 1 and the TX FIFO not empty: the pop, the format taken (D-082, D-065) |
 | | START, DATA, PARITY, STOP | that bit on the serial output, 16 ticks each | the bit's 16th tick (DATA after the eighth data bit); PARITY skipped when PARITY_EN is 0; STOP sends one or two stop bits, then IDLE; the next pop waits for a later tick, so back-to-back frames are one tick apart, the IDLE tick in which a load can apply (D-060, D-088) |
 | Receiver (D-089) | IDLE | waiting for a falling edge on ticks (D-017); RX_EN 1 to leave | a tick with the previous sample 1 and the synchronized line 0 |
-| | START | the start bit | tick 9: a majority of 1 is a false start, back to IDLE (D-073, D-078) |
+| | START | the start bit | tick 9: a majority of 1 is a false start, back to IDLE (D-073, D-078), or, with the tick-9 sample 0 and RX_EN 1, the re-arm into START (D-106) |
 | | DATA, PARITY, STOP | that bit, the majority of ticks 7, 8, 9 (D-078) | tick 9 of the bit (DATA after the eighth data bit); at the first stop bit the push, then IDLE or the re-arm into START (D-078) |
 
 Reset state: IDLE for both. After a break frame's push the receiver sits in IDLE with the previous sample 0 and starts no frame until
