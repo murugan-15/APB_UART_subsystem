@@ -75,11 +75,13 @@ module tb_row_chk #(
   input  logic              lc_stop2
 );
   int unsigned n_chk = 0, n_err = 0;
+  int unsigned row_err[string];   // failures per row, printed whole by report()
 `define R_CHECK(ROW, COND, MSG) \
   begin \
     n_chk = n_chk + 1; \
     if (!(COND)) begin \
       n_err = n_err + 1; \
+      row_err[ROW] = row_err.exists(ROW) ? row_err[ROW] + 1 : 1; \
       if (n_err <= 30) $display("FAIL %0t %s: [D%0d] %s", $time, ROW, DEPTH, MSG); \
     end \
   end
@@ -652,6 +654,7 @@ module tb_row_chk #(
   endtask
 
   task automatic report();
+    foreach (row_err[k]) $display("FAIL %0t %s: [D%0d] %0d failed checks of this row in all", $time, k, DEPTH, row_err[k]);
     cov("REQ-IF-001", "TXDATA write, TX FIFO full", c1_txfull);
     cov("REQ-IF-001", "transfer, RX FIFO empty", c1_rxempty);
     cov("REQ-IF-001", "transfer, RX FIFO full", c1_rxfull);

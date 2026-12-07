@@ -57,6 +57,7 @@ Exit 0 only when the correct model passes, every directed corner case ran, and e
 caught first under the row it names.
 """
 import argparse
+import os
 import random
 import sys
 
@@ -1119,8 +1120,10 @@ def export(outdir):
             if e.c.fails:
                 raise SystemExit(f'export: run {name} at DEPTH {depth} fails its checker: {e.c.fails[0]}')
             f = out / f'run_{name.lower()}_d{depth}.vec'
-            f.write_text(f'# {VEC_FORMAT}\n# run {name} ({mode} mode), DEPTH {depth}, seed 1, {len(e.rec)} cycles\n'
-                         + ''.join(e.rec))
+            tmp = f.with_name(f'{f.name}.{os.getpid()}.tmp')   # written whole, then renamed: parallel runs read it
+            tmp.write_text(f'# {VEC_FORMAT}\n# run {name} ({mode} mode), DEPTH {depth}, seed 1, {len(e.rec)} cycles\n'
+                           + ''.join(e.rec))
+            os.replace(tmp, f)
             written.append(f)
     return written
 

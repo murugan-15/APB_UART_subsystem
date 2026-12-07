@@ -41,6 +41,10 @@
 # row checker for that row. fifo_full_pop_drop is REQ-FUNC-002's full_pop_drop (its replay row above now names the
 # row); regs_baud_now is REQ-FUNC-004's baud_now (applies at once), not regs_load_now (either engine idle), which stays
 # a rule-18 row of uart_regs' own test.
+# Own-row rule (2026-12-07, proposal 2): a row naming a spec row (REQ-*) is caught only when a FAIL line names that
+# row, or one of the rows of its optional sixth column (via: the rows whose checks the cell names for that twin,
+# as REQ-IF-012's cell does), else caught-other; twin_wrong_row is its planted error. make mutants runs the rows in parallel (JOBS, default
+# the core count) through scripts/mutant_row.sh; the report keeps the table order.
 # name              plant                test           row      expect
 sync_1flop          patch                uart_sync2     rule-18  caught
 rst_1flop           patch                uart_rst_sync  rule-18  caught
@@ -123,9 +127,9 @@ regs_thr_edge       patch                apb_uart      REQ-IF-009   caught
 regs_ovf_always     patch                apb_uart      REQ-IF-011   caught
 regs_status_pop     patch                apb_uart      REQ-IF-011   caught
 regs_ctrl_push      patch                apb_uart      REQ-IF-011   caught
-regs_double_pop     patch                apb_uart      REQ-IF-012   caught
-regs_setup_push     patch                apb_uart      REQ-IF-012   caught
-regs_idle_ovf       patch                apb_uart      REQ-IF-012   caught
+regs_double_pop     patch                apb_uart      REQ-IF-012   caught REQ-IF-005,REQ-IF-006,REQ-IF-011
+regs_setup_push     patch                apb_uart      REQ-IF-012   caught REQ-IF-005,REQ-IF-006,REQ-IF-011
+regs_idle_ovf       patch                apb_uart      REQ-IF-012   caught REQ-IF-005,REQ-IF-006,REQ-IF-011
 regs_unnamed_kept   patch                apb_uart      REQ-IF-013   caught
 regs_baud_kept      patch                apb_uart      REQ-IF-013   caught
 regs_w1c_dead       patch                apb_uart      REQ-FUNC-001 caught
@@ -145,3 +149,4 @@ regs_idle_fsm       patch                apb_uart      REQ-FUNC-018 caught
 regs_live_missing   patch                apb_uart      REQ-FUNC-019 caught
 regs_live_stuck     patch                apb_uart      REQ-FUNC-019 caught
 regs_version_depth  patch                apb_uart      REQ-FUNC-023 caught
+twin_wrong_row      patch                apb_uart      REQ-FUNC-001 caught-other
