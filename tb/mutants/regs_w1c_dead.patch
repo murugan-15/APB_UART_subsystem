@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_w1c_dead (tb/mutants/mutants.txt): applied by make sim MUT=regs_w1c_dead to a copy of rtl/ in build/mut/.
+# Planted: an INT_STATUS write clears nothing (REQ-FUNC-001, w1c_dead).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -178,7 +178,7 @@
+       end else if (ld) begin
+         pend_q <= 1'b0;
+       end
+-      sticky_q <= (sticky_q & ~((wr_ok && sel_int) ? pwdata[7:3] : 5'b0)) | sets;          // a set wins (D-042)
++      sticky_q <= sticky_q | sets;
+     end
+   end
+ 

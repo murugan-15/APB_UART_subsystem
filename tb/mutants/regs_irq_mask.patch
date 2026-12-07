@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_irq_mask (tb/mutants/mutants.txt): applied by make sim MUT=regs_irq_mask to a copy of rtl/ in build/mut/.
+# Planted: the TX-empty source raises irq with its INT_EN bit 0 (REQ-FUNC-007, irq_mask).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -138,7 +138,7 @@
+   assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
+   assign sets[7]  = tx_done;                                                              // TX_DONE
+   assign int_status = 32'({sticky_q, live});
+-  assign irq      = |(int_status[7:0] & inten_q);
++  assign irq      = |(int_status[7:0] & inten_q) | int_status[0];
+ 
+   assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
+ 

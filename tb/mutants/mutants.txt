@@ -37,6 +37,10 @@
 # REQ-FUNC-015; its msb_first is not tx_rotate, M134-13);
 # their row checks come at M1.6. tb/mutants/tx_comb.patch is not a row: no simulation sees a combinational tx
 # (M134-04), so it is the planted error of make lint's registered-output check (scripts/reg_out_check.py).
+# The REQ-FUNC rows (v0.1 cut, FUNC-a, 2026-12-07): each row's named twin of its verify cell, caught by tb_apb_uart's
+# row checker for that row. fifo_full_pop_drop is REQ-FUNC-002's full_pop_drop (its replay row above now names the
+# row); regs_baud_now is REQ-FUNC-004's baud_now (applies at once), not regs_load_now (either engine idle), which stays
+# a rule-18 row of uart_regs' own test.
 # name              plant                test           row      expect
 sync_1flop          patch                uart_sync2     rule-18  caught
 rst_1flop           patch                uart_rst_sync  rule-18  caught
@@ -98,7 +102,7 @@ regs_loop_ok        patch                uart_regs     rule-18  caught
 regs_sync_rst       patch                uart_regs     rule-18  caught
 regs_no_psel        patch                uart_regs     rule-18  caught
 fifo_push_full      patch                apb_uart      replay   caught
-fifo_full_pop_drop  patch                apb_uart      replay   caught
+fifo_full_pop_drop  patch                apb_uart      REQ-FUNC-002 caught
 fifo_pop_empty      patch                apb_uart      replay   caught
 fifo_rdata_raw      patch                apb_uart      replay   caught
 fifo_empty_nolap    patch                apb_uart      replay   caught
@@ -124,3 +128,20 @@ regs_setup_push     patch                apb_uart      REQ-IF-012   caught
 regs_idle_ovf       patch                apb_uart      REQ-IF-012   caught
 regs_unnamed_kept   patch                apb_uart      REQ-IF-013   caught
 regs_baud_kept      patch                apb_uart      REQ-IF-013   caught
+regs_w1c_dead       patch                apb_uart      REQ-FUNC-001 caught
+regs_w1c_zero       patch                apb_uart      REQ-FUNC-001 caught
+top_errbits_lost    patch                apb_uart      REQ-FUNC-003 caught
+regs_baud_now       patch                apb_uart      REQ-FUNC-004 caught
+regs_read_active    patch                apb_uart      REQ-FUNC-005 caught
+regs_pend_dead      patch                apb_uart      REQ-FUNC-006 caught
+regs_irq_mask       patch                apb_uart      REQ-FUNC-007 caught
+regs_thr_gt         patch                apb_uart      REQ-FUNC-007 caught
+tx_txen_ignored     patch                apb_uart      REQ-FUNC-008 caught
+tx_txen_abort       patch                apb_uart      REQ-FUNC-009 caught
+top_done_early      patch                apb_uart      REQ-FUNC-013 caught
+top_full_early      patch                apb_uart      REQ-FUNC-017 caught
+regs_idle_fifo      patch                apb_uart      REQ-FUNC-018 caught
+regs_idle_fsm       patch                apb_uart      REQ-FUNC-018 caught
+regs_live_missing   patch                apb_uart      REQ-FUNC-019 caught
+regs_live_stuck     patch                apb_uart      REQ-FUNC-019 caught
+regs_version_depth  patch                apb_uart      REQ-FUNC-023 caught

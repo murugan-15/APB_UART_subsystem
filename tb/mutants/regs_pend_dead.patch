@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_pend_dead (tb/mutants/mutants.txt): applied by make sim MUT=regs_pend_dead to a copy of rtl/ in build/mut/.
+# Planted: STATUS.BAUD_PEND reads 0 while a value is held (REQ-FUNC-006, pend_dead).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -140,7 +140,7 @@
+   assign int_status = 32'({sticky_q, live});
+   assign irq      = |(int_status[7:0] & inten_q);
+ 
+-  assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
++  assign status   = 32'({1'b0, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
+ 
+   always_comb begin
+     prdata = '0;

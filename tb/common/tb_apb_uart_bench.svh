@@ -35,7 +35,7 @@ module tb_apb_uart_bench #(
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_rx(uart_rx), .uart_tx(uart_tx), .irq(irq)
   );
 
-  int unsigned n_cyc[3];
+  int unsigned n_cyc[4];
 
   // Row checkers (D-094), on the pins and the strobes their cells name (D-105); line monitors in run C only.
   logic        strobe_run = 1'b0;   // run A: the pop and push strobes are the model's stimulus, not the engines'
@@ -43,7 +43,8 @@ module tb_apb_uart_bench #(
   int unsigned lc_bit = 16;
   tb_row_chk #(.DEPTH(DEPTH), .ADDR_W(12)) u_chk (
     .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
-    .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .uart_rx(uart_rx),
+    .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .uart_rx(uart_rx), .irq(irq),
+    .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
     .tx_pop(u_dut.tx_pop), .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata),
     .tx_lvl(u_dut.u_tx_fifo.wlevel), .rx_lvl(u_dut.u_rx_fifo.rlevel),
     .strobe_run(strobe_run), .lc_on(lc_on), .lc_bit(lc_bit), .lc_par_en(lc_par_en), .lc_par_odd(lc_par_odd), .lc_stop2(lc_stop2)
@@ -123,10 +124,12 @@ module tb_apb_uart_bench #(
     release u_dut.tx_done;  release u_dut.u_tx.done;
     replay(1);
     run_c();
+    run_d();
     u_chk.report();
     n_chk = n_chk + u_chk.n_chk;
     n_err = n_err + u_chk.n_err;
     done = 1'b1;
   end
 `include "tb_apb_uart_run_c.svh"
+`include "tb_apb_uart_run_d.svh"
 endmodule
