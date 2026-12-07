@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_no_psel (tb/mutants/mutants.txt): applied by make sim MUT=regs_no_psel to a copy of rtl/ in build/mut/.
+# Planted: an access completes on PENABLE alone, also in another slave's Access cycle with PSEL low (D-032; M156-05).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -101,7 +101,7 @@
+   logic [31:0] int_status;   // INT_STATUS as read
+   logic [31:0] status;       // STATUS as read
+ 
+-  assign done     = psel && penable;
++  assign done     = penable && (psel || !psel);
+   assign pready   = 1'b1;
+   assign sel_tx   = (paddr == ADDR_W'(uart_regs_pkg::TXDATA_OFF));
+   assign sel_rx   = (paddr == ADDR_W'(uart_regs_pkg::RXDATA_OFF));

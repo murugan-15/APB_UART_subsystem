@@ -153,7 +153,7 @@ module uart_regs #(
         sel_en:   prdata = 32'(inten_q);
         sel_int:  prdata = int_status;
         sel_ver:  prdata = VERSION_VAL;
-        default:  prdata = '0;
+        default:  ;                     // unreachable: no error means one select is 1; prdata stays 0 (M156-02)
       endcase
     end
   end

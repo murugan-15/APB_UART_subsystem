@@ -1098,7 +1098,8 @@ class Env:
         self.wait(40)
 
 
-VEC_FORMAT = ('psel penable pwrite paddr pwdata uart_rx sp rpv rp | pready pslverr prdata irq uart_tx: hex fields; sp the '
+VEC_FORMAT = ('fields 1-9 the stimulus (psel penable pwrite paddr pwdata uart_rx sp rpv rp), fields 10-14 the expected '
+              'pins (pready pslverr prdata irq uart_tx), hex, space-separated; sp the '
               'shifter pop and rpv/rp the receiver push and its 10-bit entry of strobe mode (run A, 0 in run B); the '
               'expected pins are those of the cycle, from the state as it starts')
 

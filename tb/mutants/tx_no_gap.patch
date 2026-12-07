@@ -14,12 +14,13 @@
    assign idle    = (state_q == IDLE);
    assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
    assign tx      = tx_q;
-@@ -108,7 +108,17 @@
-       end
+@@ -105,8 +105,16 @@
        STOP: begin
          if (bit_end) begin
--          if (stop_idx_q == stop2_q) state_d = IDLE;   // the last stop bit: the first, or the second with STOP2
-+          if (stop_idx_q == stop2_q) begin              // the last stop bit: the first, or the second with STOP2
+           if (stop_idx_q == stop2_q) begin              // the last stop bit: the first, or the second with STOP2
+-            state_d    = IDLE;
+-            stop_idx_d = 1'b0;                          // 0 outside STOP, as from reset: the one clear (M156-03)
++            stop_idx_d = 1'b0;
 +            if (pop) begin                              // planted: the next frame starts here, no IDLE tick
 +              state_d    = START;
 +              shift_d    = fifo_rdata;
@@ -29,7 +30,6 @@
 +            end else begin
 +              state_d = IDLE;
 +            end
-+          end
-           else                       stop_idx_d = 1'b1;
-         end
-       end
+           end else begin
+             stop_idx_d = 1'b1;
+           end
