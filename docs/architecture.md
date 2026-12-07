@@ -47,12 +47,12 @@ The handshake and toggle crossings exist at v1.0 only; before v1.0 the same sign
 | Module | Role | Decisions |
 |---|---|---|
 | `apb_uart` | top: wiring, the loopback mux after the uart_rx synchronizer | D-052, D-083 |
-| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, the held LOOPBACK (v1.0), INT_EN, INT_STATUS, the constant VERSION (DEPTH_LOG2 from the DEPTH parameter, D-104), irq; at v1.0 the load and the LOOPBACK apply are decided on the UART side of the handshake (D-076) | D-027, D-044 to D-049, D-071, D-076, D-081, D-083 |
+| `uart_regs` | APB decode, PSLVERR, CTRL, BAUDDIV with its pending register and load, the held LOOPBACK (v1.0), INT_EN, INT_STATUS, the constant VERSION (DEPTH_LOG2 from the DEPTH parameter, D-104), irq; constants from rdl/gen/uart_regs_pkg.sv (D-108); at v1.0 the load and the LOOPBACK apply are decided on the UART side of the handshake (D-076) | D-027, D-044 to D-049, D-071, D-076, D-081, D-083 |
 | `uart_fifo` | synchronous FIFO, inferred array, synchronous write and asynchronous read | D-040, D-072 |
 | `uart_async_fifo` | v1.0: Gray-pointer asynchronous FIFO | D-051, D-084 |
 | `uart_baud` | tick every BAUDDIV cycles; a load keeps the counter | D-045, D-074 |
 | `uart_transmitter` | pops only in a tick cycle; frame format taken at the pop | D-050, D-065, D-082 |
-| `uart_receiver` | shared tick, majority of ticks 7, 8, 9, false-start rejection, re-arm in STOP and START | D-017, D-073, D-078, D-106 |
+| `uart_receiver` | shared tick, majority of ticks 7, 8, 9, false-start rejection, re-arm in STOP and START; the RX timeout count (tmo_hit to uart_regs) | D-017, D-047, D-061, D-073, D-078, D-106, D-107 |
 | `uart_sync2` | 2-flop synchronizer | D-084 |
 | `uart_rst_sync` | reset synchronizer, one per clock domain | D-001, D-080 |
 
@@ -88,8 +88,8 @@ during the break once the transmitter is in IDLE too (D-060, D-089).
 ## FIFO interface (D-092)
 
 Write side `push`, `wdata`, `full`, `wlevel`; read side `pop`, `rdata` (combinational, D-072), `empty`, `rlevel`. The
-same ports for `uart_fifo` and the v1.0 `uart_async_fifo`, each level in its own side's clock. The TX FIFO's `wlevel` is
-unused: tied off with a waiver next to it at Gate 5 (conventions rule 20).
+same ports for `uart_fifo` and the v1.0 `uart_async_fifo`, each level in its own side's clock. Unused: both levels of
+the TX FIFO and the RX FIFO's `wlevel`, left unconnected in apb_uart under one waiver next to them (conventions rule 20).
 
 ## Reset (D-093, D-001)
 

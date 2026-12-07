@@ -59,6 +59,8 @@ rdl:
 
 # ---- RTL lint, directed simulation, named mutants (Gate 5, milestone M1) ----------------------------------------
 RTL_SRCS := $(sort $(wildcard rtl/*.sv))
+# The register constants (D-108): generated from the RDL, compiled before rtl/ by every reader and simulator.
+PKG_SRCS := rdl/gen/uart_regs_pkg.sv
 TEST     ?=
 SEED     ?= 1
 SIM      ?= verilator
@@ -68,33 +70,34 @@ M        ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
 COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
-LINT_WAIVERS_MAX := 0
+# 1: apb_uart.sv, the FIFO levels left unconnected (PINCONNECTEMPTY), planned by D-092 (architecture.md, FIFO interface).
+LINT_WAIVERS_MAX := 1
 SIM_TAG   = $(TEST)$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
 # MUT=<name>: a copy of rtl/ in build/mut/<name>/ with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
 SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(MUT)/rtl/%,$(RTL_SRCS)),$(RTL_SRCS))
 SIM_DIR   = build/sim/$(SIM_TAG)
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
-VL_TB     = --binary --timing --no-sched-zero-delay --assert --trace-fst -Wall -Itb/common tb/common/tb.vlt
+VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert --trace-fst -Wall -Itb/common tb/common/tb.vlt
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
 	    grep -E '^(SEED|COVER|PASS|FAIL)' $(SIM_RPT) | head -40; echo "$(SIM_TAG): $$v, $(SIM_RPT)"; [ $$v = PASS ]
 
-# Rule 16: three readers on every rtl/ file; rule 20: the waiver count is printed; rule 22: the report is stamped.
+# Rule 16: three readers on every rtl/ file; rule 1: Yosys parses every rtl/ file (BUG-009); rule 20: the waiver count is printed; rule 22: the report is stamped.
 lint:
 	@mkdir -p build/reports
 	@set -o pipefail; { rc=0; \
 	  echo "# command: make lint"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
 	  echo "# tools: $$(verilator --version); slang (pyslang) $$(python3 -c 'import pyslang; print(pyslang.__version__)'); $$(svlint --version); $$(yosys -V)"; \
 	  for f in $(RTL_SRCS); do m=$$(basename $$f .sv); \
-	    out=$$(verilator --lint-only -Wall -y rtl --top-module $$m $$f 2>&1); s=$$?; echo "$$out" | grep -E '%(Error|Warning)'; \
+	    out=$$(verilator --lint-only -Wall -y rtl --top-module $$m $(PKG_SRCS) $$f 2>&1); s=$$?; echo "$$out" | grep -E '%(Error|Warning)'; \
 	    if [ $$s -eq 0 ] && ! echo "$$out" | grep -q '%Warning'; then echo "verilator -Wall $$m: 0 warnings"; \
 	    else echo "verilator -Wall $$m: FAIL"; rc=1; fi; \
 	  done; \
-	  out=$$(python3 scripts/slang_check.py $(RTL_SRCS) 2>&1); s=$$?; echo "$$out" | grep -E 'error|warning'; \
+	  out=$$(python3 scripts/slang_check.py $(PKG_SRCS) $(RTL_SRCS) 2>&1); s=$$?; echo "$$out" | grep -E 'error|warning'; \
 	  if [ $$s -eq 0 ] && ! echo "$$out" | grep -q 'warning:'; then echo "slang: 0 errors, 0 warnings"; else echo "slang: FAIL"; rc=1; fi; \
-	  if svlint -c .svlint.toml $(RTL_SRCS); then echo "svlint (.svlint.toml): 0 failures"; else echo "svlint: FAIL"; rc=1; fi; \
+	  if svlint -c .svlint.toml $(PKG_SRCS) $(RTL_SRCS); then echo "svlint (.svlint.toml): 0 failures"; else echo "svlint: FAIL"; rc=1; fi; \
 	  w=$$(cat $(RTL_SRCS) | grep -c -E 'lint_off|pragma diagnostic|svlint off' || true); \
 	  echo "waivers in rtl/: $$w (at most $(LINT_WAIVERS_MAX))"; [ $$w -le $(LINT_WAIVERS_MAX) ] || rc=1; \
 	  echo "waivers in tb/ (testbench only, each with its reason): $$(cat tb/common/tb.vlt tb/tests/*.sv | grep -c 'lint_off' || true)"; \
@@ -103,6 +106,10 @@ lint:
 	  o=$$(python3 scripts/slang_check.py $$t 2>&1); grep -q 'mixed-var-assigns' <<< "$$o" && n=$$((n+1)); \
 	  o=$$(svlint -c .svlint.toml $$t 2>&1); grep -q 'blocking_assignment_in_always_ff' <<< "$$o" && n=$$((n+1)); \
 	  echo "self-test: $$n of 3 readers reject the planted file $$t for its planted fault"; [ $$n -eq 3 ] || rc=1; \
+	  if yosys -q -p "read_verilog -sv $(PKG_SRCS) $(RTL_SRCS)" > /dev/null 2>&1; then echo "yosys read (rule 1): every rtl/ file parses"; \
+	  else echo "yosys read (rule 1): FAIL"; yosys -q -p "read_verilog -sv $(PKG_SRCS) $(RTL_SRCS)" 2>&1 | grep -m3 ERROR; rc=1; fi; \
+	  if yosys -q -p "read_verilog -sv tb/mutants/yosys_twin.sv" > /dev/null 2>&1; then echo "self-test: yosys accepts tb/mutants/yosys_twin.sv: FAIL"; rc=1; \
+	  else echo "self-test: yosys refuses tb/mutants/yosys_twin.sv (a header import, rule 1)"; fi; \
 	  python3 scripts/reg_out_check.py || rc=1; \
 	  mkdir -p build/mut/tx_comb && cp -r rtl build/mut/tx_comb/ && \
 	    patch -s -p1 --fuzz=0 -d build/mut/tx_comb < tb/mutants/tx_comb.patch; \
@@ -123,16 +130,17 @@ sim:
 	@test -n "$(TEST)" || { echo "usage: make sim TEST=<name> SEED=<n> [SIM=icarus|both] [DEFS=<define>] [MUT=<name>]"; exit 2; }
 	@test -f tb/tests/tb_$(TEST).sv || { echo "no test tb/tests/tb_$(TEST).sv"; exit 2; }
 	@mkdir -p $(SIM_DIR) build/reports
+	$(if $(filter apb_uart,$(TEST)),@python3 scripts/apb_slave_model.py --export build/vectors > /dev/null)
 	$(if $(MUT),@mkdir -p build/mut/$(MUT) && cp -r rtl build/mut/$(MUT)/ && \
 	  patch -s -p1 --fuzz=0 --no-backup-if-mismatch -d build/mut/$(MUT) < tb/mutants/$(MUT).patch)
 ifeq ($(SIM),icarus)
-	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp tb/tests/tb_$(TEST).sv \
+	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; } > $(SIM_RPT); \
 	  vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst -fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 else
-	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) tb/tests/tb_$(TEST).sv \
+	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; } > $(SIM_RPT); \

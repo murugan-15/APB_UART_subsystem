@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 //
 // tb_uart_receiver: directed test of uart_receiver (D-017, D-062, D-065, D-073, D-078, D-089, D-093, D-106;
-// REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004 at block level).
+// REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004 at block level; the RX timeout count of D-107: REQ-TIM-001,
+// -002 at block level).
 // The testbench drives tick (one pulse every div cycles, div changed only while the line is idle), the CTRL fields
 // (rx_en, parity_en, parity_odd, changed at a rising edge) and rx_s, the synchronized line, which changes 1 ns after
 // a rising edge (no race at the edge, BUG-004). Two line drivers: one in ticks (a level held for n tick cycles,
@@ -17,6 +18,9 @@
 //               push_data (when push) and idle are compared every cycle;
 //   scoreboard  the driver queues what each frame it sends must give (byte and error bits, or nothing for a false
 //               start or a frame sent with rx_en 0); every push is compared with the head (REQ-FUNC-016);
+//   timeout     per cycle: a count of ticks, saturating at 1023, cleared by an expected push or by rx_read, and
+//               tmo_hit = count >= 640, 704 (parity or two stop bits) or 768 (both), from CTRL now (D-047, D-061,
+//               D-063); rx_read is driven by its own LFSR, stop2 changes with the format;
 //   reset       a reset asserted mid-frame sets idle to 1 and push to 0 at once, with no clock edge (D-093).
 // Scenarios (tb_cover): each parity format, two stop bits, every byte class of REQ-FUNC-016, div 1 and larger, a
 // one-tick spike at ticks 7, 8, 9 of a data bit, the start bit, the parity bit and the first stop bit (outvoted),
@@ -26,7 +30,8 @@
 // the pulse's detecting tick: rx_model.py part 6) and its refusal with rx_en 0, rx_en 0
 // at an edge and during a frame (the frame finishes), a format change during a frame, a start edge at each cycle
 // position between two ticks, far-end bursts at +-3 % (first edge 0, 1, 3, 4, 5 or 7 cycles after a tick cycle) at
-// BAUDDIV 27 and 54 in each format, a reset mid-frame, then random noise on the line (reference only). Must fail
+// BAUDDIV 27 and 54 in each format, a reset mid-frame, the RX timeout at each of its three limits, cleared by a read and
+// by a push, saturated, then random noise on the line (reference only). Must fail
 // with each rx_* mutant of tb/mutants/mutants.txt.
 `timescale 1ns / 1ps
 `default_nettype none
@@ -40,12 +45,13 @@ module tb_uart_receiver;
   logic       tick;
   logic       rx_en = 1'b0, parity_en = 1'b0, parity_odd = 1'b0;
   logic       rx_s = 1'b1;
-  logic       push, idle;
+  logic       stop2 = 1'b0, rx_read = 1'b0;
+  logic       push, idle, tmo_hit;
   logic [9:0] push_data;
 
   uart_receiver u_dut (
     .clk(clk), .rst_n(rst_n), .tick(tick), .rx_en(rx_en), .parity_en(parity_en), .parity_odd(parity_odd),
-    .rx_s(rx_s), .push(push), .push_data(push_data), .idle(idle)
+    .stop2(stop2), .rx_s(rx_s), .rx_read(rx_read), .push(push), .push_data(push_data), .idle(idle), .tmo_hit(tmo_hit)
   );
 
   always #5 clk = ~clk;
@@ -80,6 +86,18 @@ module tb_uart_receiver;
   bit          idle_dropped = 1'b0;           // the DUT left IDLE since the flag was cleared
   bit          en0_seen = 1'b0, fmt_seen = 1'b0;   // this frame saw rx_en 0 / a format change
   int unsigned since_fall = 0;                // cycles since rx_s last fell (for the edge's cycle position)
+
+  // ---- RX timeout (D-107): reference count and its covers ----
+  int unsigned r_tmo = 0;                     // ticks since the last push or rx_read, saturating at 1023
+  bit          hit_was = 1'b0;                // the expected tmo_hit of the previous cycle
+  int unsigned n_tmo_lim[3], n_tmo_read = 0, n_tmo_push = 0, n_tmo_sat = 0;
+  bit          rd_on = 1'b0;                  // rx_read pulses from the LFSR
+  bit          rd_force = 1'b0;               // one rx_read pulse on demand
+  logic [15:0] rd_lfsr = 16'hACE1;
+  always @(posedge clk) begin
+    rd_lfsr <= {rd_lfsr[14:0], rd_lfsr[15] ^ rd_lfsr[13] ^ rd_lfsr[12] ^ rd_lfsr[10]};
+    rx_read <= rd_force || (rd_on && (rd_lfsr[5:0] == 6'd0));
+  end
 
   always @(negedge clk) begin
     bit         exp_push, start, b, fe, pe, busy_now;
@@ -142,6 +160,20 @@ module tb_uart_receiver;
         end
         r_prev = rx_s;
       end
+      begin : timeout_ref                                               // D-047, D-061, D-063
+        int unsigned lim;
+        bit          exp_hit;
+        lim = (parity_en && stop2) ? 768 : (parity_en || stop2) ? 704 : 640;
+        exp_hit = (r_tmo >= lim);
+        `TB_CHECK(tmo_hit === exp_hit, $sformatf("tmo_hit %b, expected %b (count %0d, limit %0d)", tmo_hit, exp_hit, r_tmo, lim))
+        if (exp_hit && !hit_was) n_tmo_lim[(lim - 640) / 64] += 1;
+        if (exp_hit && rx_read) n_tmo_read = n_tmo_read + 1;
+        if (exp_hit && exp_push) n_tmo_push = n_tmo_push + 1;
+        if (r_tmo == 1023 && tick) n_tmo_sat = n_tmo_sat + 1;
+        hit_was = exp_hit;
+        if (exp_push || rx_read)    r_tmo = 0;
+        else if (tick && r_tmo < 1023) r_tmo = r_tmo + 1;
+      end
       `TB_CHECK(push === exp_push, $sformatf("push %b, expected %b (busy %0b k %0d)", push, exp_push, busy, k))
       if (exp_push)
         `TB_CHECK(push_data === exp_data, $sformatf("push_data %h, expected %h", push_data, exp_data))
@@ -163,6 +195,8 @@ module tb_uart_receiver;
           end
         end
       end
+    end else begin
+      r_tmo = 0; hit_was = 1'b0;
     end
   end
   always @(posedge clk) since_fall <= since_fall + 1;
@@ -297,6 +331,7 @@ module tb_uart_receiver;
     @(negedge clk);
     `TB_CHECK(idle === 1'b1 && push === 1'b0, "outputs in reset")
     @(posedge clk); rst_n <= 1'b1;
+    rd_on = 1'b1;
     sync1();
     quiet(4);
     // rx_en 0: an edge and a whole frame give nothing.
@@ -470,7 +505,7 @@ module tb_uart_receiver;
         set_div(1 + 32'(r[10:8]) % 6);
         quiet(2);
       end
-      if (r[5:4] == 0) set_fmt(r[12], r[13]);
+      if (r[5:4] == 0) begin set_fmt(r[12], r[13]); stop2 = r[9]; end
       // a 9-tick last stop bit (the re-arm) only after a good stop bit; spikes in data bits 1, 3, 5 only
       send_ticks(r[23:16], r[14], r[24] && r[25], r[26] && r[27] && r[28],
                  (r[29] && !(r[26] && r[27] && r[28])) ? 9 : 16,
@@ -480,6 +515,21 @@ module tb_uart_receiver;
     end
     quiet(20);
     `TB_CHECK(sb.size() == 0, $sformatf("scoreboard: %0d frames sent were never pushed", sb.size()))
+    // The RX timeout at each limit (div 1: a tick every cycle): reached, cleared by a read, saturated, cleared by a push.
+    rd_on = 1'b0;
+    set_div(1);
+    for (int unsigned f = 0; f < 4; f++) begin
+      set_fmt(f[0], 1'b0);
+      stop2 = f[1];
+      quiet(800);
+      rd_force = 1'b1; sync1(); rd_force = 1'b0; sync1();
+      quiet(1100);
+      send_ticks(8'h5A, f[1], 1'b0, 1'b0, 16, 0, 0, 1'b1);
+      quiet(4);
+    end
+    rd_on = 1'b1;
+    stop2 = 1'b0;
+    set_fmt(1'b0, 1'b0);
     // Random noise on the line, any cycle: the reference alone checks (scoreboard off).
     sb_on = 1'b0;
     set_div(2);
@@ -520,6 +570,12 @@ module tb_uart_receiver;
       tb_cover($sformatf("line fell %0d cycles before the detecting tick's cycle (div 5)", p), n_phase[p]);
     tb_cover("far-end frames at +-3 % pushed as sent (BAUDDIV 27 and 54, each format)", n_far);
     tb_cover("reset mid-frame: idle 1, push 0 at once", n_rst_mid);
+    tb_cover("RX timeout reached at 640 ticks (8N1)", n_tmo_lim[0]);
+    tb_cover("RX timeout reached at 704 ticks (parity or two stop bits)", n_tmo_lim[1]);
+    tb_cover("RX timeout reached at 768 ticks (parity and two stop bits)", n_tmo_lim[2]);
+    tb_cover("RX timeout cleared by a read", n_tmo_read);
+    tb_cover("RX timeout cleared by a push", n_tmo_push);
+    tb_cover("RX timeout count saturated at 1023", n_tmo_sat);
     tb_finish();
   end
 

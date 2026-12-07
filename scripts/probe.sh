@@ -212,6 +212,13 @@ vl_sim_twin() {
   grep -q PROBE_FAIL sim.log && ! grep -q PROBE_PASS sim.log
 }
 
+iv_sim_twin() {
+  iv_build "$@" || return 1
+  timeout "$SIM_TIMEOUT" vvp -n sim.vvp >sim.log 2>&1
+  cat sim.log
+  grep -q PROBE_FAIL sim.log && ! grep -q PROBE_PASS sim.log
+}
+
 # ---------------------------------------------------- p17 coverage report ---
 vl_cov_html() {
   verilator --binary --timing --assert --coverage -j 0 -Mdir obj --top-module p17_tb dut.sv tb.sv || return 1
@@ -496,6 +503,13 @@ check p28_hier_ref           iverilog-twin  iverilog  elab_rejects_path iv p28_t
 check p29_queue_auto_task    verilator      verilator vl_sim p29_tb -DAUTO tb.sv
 check p29_queue_auto_task    iverilog-module iverilog iv_sim p29_tb tb.sv
 check p29_queue_auto_task    iverilog-auto  iverilog  iv_sim p29_tb -DAUTO tb.sv
+
+check p30_force_net          verilator      verilator vl_sim p30_tb dut.sv tb.sv
+check p30_force_net          iverilog       iverilog  iv_sim p30_tb dut.sv tb.sv
+check p30_force_net          verilator-twin verilator vl_sim_twin p30_tb -DTWIN dut.sv tb.sv
+check p30_force_net          iverilog-twin  iverilog  iv_sim_twin p30_tb -DTWIN dut.sv tb.sv
+check p30_force_net          verilator-task verilator vl_sim p30_tb -DTASK dut.sv tb.sv
+check p30_force_net          iverilog-task  iverilog  iv_sim p30_tb -DTASK dut.sv tb.sv
 
 # ---------------------------------------------------------------- summary ---
 echo

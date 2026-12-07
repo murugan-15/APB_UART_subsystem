@@ -44,8 +44,9 @@ The Python tools are pinned in `requirements-tools.txt`; lcov, sigrok-cli, shell
 is checked by its version output or a VERSION file the script writes; the Python tools are reinstalled
 from `requirements-tools.txt`, which pip skips when the pins match) and exits nonzero if any step fails.
 
-Probe baseline: **54 PASS / 21 FAIL / 0 UNAVAIL** (75 checks, 29 probes, after p29 added the Icarus queue limit
-found at M1.4 on 2026-12-07; 52 / 20 / 0 over 72 checks and 28 probes after p28 added the strobe-access
+Probe baseline: **59 PASS / 22 FAIL / 0 UNAVAIL** (81 checks, 30 probes, after p30 added force on a sub-instance's
+output net for the M1.6 run A replay, with Icarus's refusal of force in a task, on 2026-12-07; 54 / 21 / 0 over 75 checks and 29 probes after p29 added the Icarus
+queue limit found at M1.4 on 2026-12-07; 52 / 20 / 0 over 72 checks and 28 probes after p28 added the strobe-access
 probe of D-105 on 2026-12-02; 48 / 20 / 0 over 68 checks and 27 probes after the second reader's
 review of 2026-11-15 added a Verilator check to p22 and made p15, p19, p21, p22, p23 and p26 assert
 what this file quotes; 47 / 20 / 0 over 67 checks after milestone M0b added p25 to p27 the same
@@ -101,6 +102,7 @@ Mac host table (§1.2), the original-line findings (§2.3) and its gotchas (§2.
 | FST waveform dump | ✅ `--trace-fst` (needs `liblz4-dev`) | ✅ `vvp -fst` | — | p27 |
 | Hierarchical reference from the testbench top into a sub-instance's internal signal, wired to a checker's ports; a wrong path stops elaboration | ✅ | ✅ | — | p28 |
 | `size()` of a queue declared in an automatic task (testbench working storage) | ✅ | ❌ vvp aborts at time 0 (assertion in `vthread_get_rd_context_item`); ✅ with the queue at module level | — | p29 |
+| `force` / `release` of a net driven by a sub-instance's output port, from an initial block of the module that holds the instance: the forced value reaches a sibling reader and the driver's own logic; without the force the counts differ (twin) | ✅ | ✅ from an initial block; ❌ from a task ("Variable ... cannot be driven by a continuous assignment") | — | p30 |
 
 Other tools (D-013):
 

@@ -17,6 +17,14 @@
 # not the FIFO's, M12-04) are checked on the whole block at M1.6, so until then the directed test catching them is
 # a rule-18 result. fifo_depth12 is uart_fifo's DEPTH check (rule 3, D-040). A rule-3 row counts not-run only
 # when its Verilator build log shows the check's USERERROR (else not-run-other, M12-08).
+# M1.6 (2026-12-07): the whole-block replay (tb_apb_uart, runs A and B of the cycle model) was run once on every patch
+# mutant. It catches every fifo_*, tx_* and regs_* mutant that builds, tick_off, load_restart, sync_1flop, and every
+# rx_* but rx_no_rearm and rx_prev_every_clk (the replay's stimulus never puts a start edge on a stop bit's tick 9,
+# nor a line change between ticks, so uart_receiver's own test stays their check) and rx_tmo_wrap and rx_tmo_no_read
+# (no run reaches 1024 idle ticks, nor a read in a format other than STOP2's while the count is at its limit). The
+# *_sync_rst mutants and rst_1flop do not build at the top (Verilator refuses a reset used both ways), rst_sync_assert
+# is missed (the replay asserts presetn only at the start). The five fifo_* rows below with test apb_uart are that
+# check kept in `make mutants`; which spec row each one twins is decided at the cut (scripts/cut_check.py).
 # The tx_* mutants are uart_transmitter's own rules (D-020, D-050, D-065, D-082, D-088, D-001/D-093) at its ports;
 # the rows that carry them (REQ-FUNC-008, -009, -012, -013, -015, REQ-RST-001) are checked on the whole block at M1.6,
 # so until then the directed test catching them is a rule-18 result.
@@ -71,3 +79,24 @@ rx_prev_every_clk   patch                uart_receiver rule-18  caught
 rx_rxen_abort       patch                uart_receiver rule-18  caught
 rx_fmt_live         patch                uart_receiver rule-18  caught
 rx_sync_rst         patch                uart_receiver rule-18  caught
+rx_tmo_wrap         patch                uart_receiver rule-18  caught
+rx_tmo_768          patch                uart_receiver rule-18  caught
+rx_tmo_no_read      patch                uart_receiver rule-18  caught
+regs_partial_decode patch                uart_regs     rule-18  caught
+regs_ovf_pop        patch                uart_regs     rule-18  caught
+regs_clear_wins     patch                uart_regs     rule-18  caught
+regs_ovr_no_pop     patch                uart_regs     rule-18  caught
+regs_load_now       patch                uart_regs     rule-18  caught
+regs_thr_gt         patch                uart_regs     rule-18  caught
+regs_tmo_empty      patch                uart_regs     rule-18  caught
+regs_err_store      patch                uart_regs     rule-18  caught
+regs_version_depth  patch                uart_regs     rule-18  caught
+regs_idle_fifo      patch                uart_regs     rule-18  caught
+regs_thr_edge       patch                uart_regs     rule-18  caught
+regs_loop_ok        patch                uart_regs     rule-18  caught
+regs_sync_rst       patch                uart_regs     rule-18  caught
+fifo_push_full      patch                apb_uart      replay   caught
+fifo_full_pop_drop  patch                apb_uart      replay   caught
+fifo_pop_empty      patch                apb_uart      replay   caught
+fifo_rdata_raw      patch                apb_uart      replay   caught
+fifo_empty_nolap    patch                apb_uart      replay   caught

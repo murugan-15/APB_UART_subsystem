@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 //
 // uart_receiver: the serial receiver (D-089 state machine, D-017, D-062, D-065, D-073, D-078, D-090, D-091, D-093,
-// D-106).
+// D-106, D-107).
 // Domain: clk (pclk before v1.0, clk_uart from v1.0, D-051); rst_n the domain's synchronized reset.
 // rx_s is the synchronized line (after the 2-flop synchronizer and, at v1.0, the loopback mux, D-083); this block
 // looks at it only on ticks. IDLE starts a frame on a tick with the previous sample 1, rx_s 0 and rx_en 1 (D-017);
@@ -18,6 +18,10 @@
 // rx_en gates only a frame's start (detection and re-arm); a frame in flight finishes (D-050). idle is the state
 // machine's IDLE (D-060). The previous sample is updated on every tick, in every state (D-017), and resets to 1
 // (D-093), so after a break the receiver waits in IDLE for the line to go high (one byte per break, UB-02, D-089).
+// The RX timeout count (D-047, D-061, D-063, D-091, D-107) counts ticks, saturating at its top, and restarts on every
+// completed character (push, kept or dropped by an overrun) and on every completed RXDATA read (rx_read). tmo_hit is
+// the count at or above four character times of the format CTRL selects now: 640 ticks at 8N1, 704 with parity or
+// two stop bits, 768 with both (scripts/rx_timeout_ticks.py); uart_regs ANDs it with the RX FIFO not empty (D-047).
 // No parameters.
 `default_nettype none
 
@@ -28,16 +32,21 @@ module uart_receiver (
   input  logic       rx_en,       // CTRL.RX_EN: gates a frame's start only (D-050)
   input  logic       parity_en,   // CTRL.PARITY_EN, taken at the detecting tick (D-065)
   input  logic       parity_odd,  // CTRL.PARITY_ODD, taken at the detecting tick
+  input  logic       stop2,       // CTRL.STOP2, live: only the RX timeout's limit reads it (D-061, D-062)
   input  logic       rx_s,        // the synchronized serial input
+  input  logic       rx_read,     // a RXDATA read completes: restarts the RX timeout count (D-047)
   output logic       push,        // RX FIFO push strobe, combinational: the first stop bit's tick 9
   output logic [9:0] push_data,   // {parity error, framing error, byte}, valid with push (RX FIFO entry, D-071)
-  output logic       idle         // the state machine is in IDLE (D-060)
+  output logic       idle,        // the state machine is in IDLE (D-060)
+  output logic       tmo_hit      // the RX timeout count has reached the limit of the format in CTRL (D-061)
 );
 
   localparam int unsigned TICKS  = 16;               // ticks per bit (16x oversampling, REQ-FUNC-015, -016)
   localparam int unsigned BITS   = 8;                // data bits per frame
   localparam int unsigned TCNT_W = $clog2(TICKS);    // tick in a bit, 0 to 15: 4 bits (D-091)
   localparam int unsigned BIDX_W = $clog2(BITS);     // data index, 0 to 7: 3 bits (D-091)
+  localparam int unsigned TMO_MAX = 768;             // the longest limit: 4 frames of 12 bits, 16 ticks each (D-061)
+  localparam int unsigned TMO_W  = $clog2(TMO_MAX + 1); // 0 to 768 and beyond, saturating at 1023: 10 bits (D-091)
 
   typedef enum logic [2:0] {
     IDLE   = 3'd0,
@@ -56,6 +65,7 @@ module uart_receiver (
   logic              pe_q, pe_d;              // the frame's parity error, written before the push (not reset)
   logic              par_en_q, par_en_d;      // the frame's PARITY_EN, taken at the detecting tick (not reset)
   logic              par_odd_q, par_odd_d;    // the frame's PARITY_ODD, taken at the detecting tick (not reset)
+  logic [TMO_W-1:0]  tmo_q;                   // ticks since the last character or RXDATA read, saturating (D-091)
 
   logic [TCNT_W-1:0] tick_nxt;                // the tick count this tick makes
   logic              in_frame;                // the state machine is not in IDLE
@@ -83,6 +93,20 @@ module uart_receiver (
   assign push       = (state_q == STOP) && decide;   // the first stop bit's tick 9 (D-062)
   assign push_data  = {pe_q, !maj, shift_q};
   assign idle       = (state_q == IDLE);
+
+  // The limit is a mux of three constants on the live format (D-061); >= so a count that saturated still compares.
+  always_comb begin
+    if (parity_en && stop2)      tmo_hit = (tmo_q >= TMO_W'(768));
+    else if (parity_en || stop2) tmo_hit = (tmo_q >= TMO_W'(704));
+    else                         tmo_hit = (tmo_q >= TMO_W'(640));
+  end
+
+  // A character (push) or a read restarts the count; otherwise each tick adds one up to the top (D-047, D-063).
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n)                       tmo_q <= '0;
+    else if (push || rx_read)         tmo_q <= '0;
+    else if (tick && (tmo_q != '1))   tmo_q <= tmo_q + TMO_W'(1);
+  end
 
   always_comb begin
     state_d    = state_q;

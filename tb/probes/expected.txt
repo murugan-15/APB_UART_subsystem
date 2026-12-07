@@ -73,3 +73,9 @@ p28_hier_ref               iverilog-twin          PASS
 p29_queue_auto_task        verilator              PASS
 p29_queue_auto_task        iverilog-module        PASS
 p29_queue_auto_task        iverilog-auto          FAIL
+p30_force_net              verilator              PASS
+p30_force_net              iverilog               PASS
+p30_force_net              verilator-twin         PASS
+p30_force_net              iverilog-twin          PASS
+p30_force_net              verilator-task         PASS
+p30_force_net              iverilog-task          FAIL

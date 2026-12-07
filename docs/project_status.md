@@ -38,7 +38,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Gate | Check | Candidate tools / structure | Status |
 |---|---|---|---|
 | 0 | Pinned toolchain, probe baseline, repository skeleton | Verilator, Icarus, Yosys, sby, Yices, Z3; `make probe` | pass (2026-10-10) |
-| 1 | Tools for the later gates chosen and probed before anything relies on them (D-011 to D-014) | uvm-verilator, mcy, eqy, svlint, slang, PeakRDL, lcov, sigrok-cli, reuse; probes p15 to p27; `make license` | pass (2026-11-15; baseline then 48 / 20 / 0 over 68 checks): `make probe` 54 / 21 / 0 matches the baseline since p29 (2026-12-07); `reuse lint` and `make check-docs` pass |
+| 1 | Tools for the later gates chosen and probed before anything relies on them (D-011 to D-014) | uvm-verilator, mcy, eqy, svlint, slang, PeakRDL, lcov, sigrok-cli, reuse; probes p15 to p27; `make license` | pass (2026-11-15; baseline then 48 / 20 / 0 over 68 checks): `make probe` 59 / 22 / 0 matches the baseline since p30 (2026-12-07); `reuse lint` and `make check-docs` pass |
 | 2 | Requirements traceable by ID | `docs/spec.md` with REQ-* IDs | pass (2026-11-30): 54 REQ rows, check 8 of `make check-docs` passes on the real file (it first refused 6 rows with more than one shall); every behaviour row has a planted bug the model catches (68 of 68); `baud_tolerance.py --docs` passes |
 | 3 | One register description generating docs and C header (D-007); board test sequencer designed (D-008) | SystemRDL + PeakRDL (`rdl/`, probed in p21); `rtl/board/` | pass (2026-12-01): `make rdl` generates `rdl/gen/uart_regs.h` and `docs/register_map.md`; `rdl_gen.py --check` in `make check-docs` refuses a stale file or a drifted model constant (its own planted errors, 6, all refused); sequencer designed in D-086 (`rtl/board/` built at Gate 10) |
 | 4 | Verification plan names a tool per check | `docs/verification_plan.md` | pass (2026-12-01): section 1 names every method's tools at their section 1.1 pins; the generator refuses a method or tool without a version (its planted errors, 6, all refused) |
@@ -53,7 +53,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 | Check | Status | Command | Evidence |
 |---|---|---|---|
-| Probes | pass — matches baseline (54 PASS / 21 FAIL known tool limits / 0 UNAVAIL over 75 checks), 2026-12-07, cloud host, after p29 (the Icarus queue limit found at M1.4; its one FAIL is that limit) | `make probe` | `build/probe/results.txt`; baseline `tb/probes/expected.txt` (re-accepted 2026-11-15, D-011 to D-013); summary in `conventions.md` §2 |
+| Probes | pass — matches baseline (59 PASS / 22 FAIL known tool limits / 0 UNAVAIL over 81 checks), 2026-12-07, cloud host, after p30 (force on a sub-instance's net for the M1.6 replay; its one FAIL is Icarus's refusal of force in a task) | `make probe` | `build/probe/results.txt`; baseline `tb/probes/expected.txt` (re-accepted 2026-11-15, D-011 to D-013); summary in `conventions.md` §2 |
 | Probes, original Mac suite | pass — matches its baseline (26 PASS / 8 FAIL / 1 UNAVAILABLE), 2026-11-15, cloud host | `make probe-mac` | `build/reports/probes_mac.txt`; `tb/probes/mac_suite/README.md` |
 | License headers | pass — every file, 2026-11-15 | `make license` | `reuse lint` output; `REUSE.toml` (D-014) |
 | Documents agree with each other and the repository | pass (2026-12-07), self-test 50 of 50 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors; the script method of D-067 added 2026-11-30 with 1), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
@@ -67,7 +67,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-106).
+See `docs/decisions.md` (D-001 to D-109).
 
 ## Open decisions (mine to make)
 

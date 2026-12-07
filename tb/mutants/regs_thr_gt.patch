@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_thr_gt (tb/mutants/mutants.txt): applied by make sim MUT=regs_thr_gt to a copy of rtl/ in build/mut/.
+# Planted: the RX threshold source needs a level above RX_THR, not at or above it (D-048, REQ-FUNC-007).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -129,7 +129,7 @@
+ 
+   // Live sources and the sticky sets (D-042, D-046 to D-049, D-063).
+   assign live[0]  = tx_empty;
+-  assign live[1]  = (THR_W'(rx_level) >= ctrl_q[uart_regs_pkg::CTRL_RX_THR_LSB +: THR_W]);
++  assign live[1]  = (THR_W'(rx_level) > ctrl_q[uart_regs_pkg::CTRL_RX_THR_LSB +: THR_W]);
+   assign live[2]  = rx_tmo_hit && !rx_empty;
+   assign rx_keep  = rx_push && (!rx_full || rx_rd);                                       // D-036
+   assign sets[3]  = wr_ok && sel_tx && tx_full;                                           // TX_OVF

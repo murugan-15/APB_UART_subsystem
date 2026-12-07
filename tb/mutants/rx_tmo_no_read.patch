@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_tmo_no_read (tb/mutants/mutants.txt): applied by make sim MUT=rx_tmo_no_read to a copy of rtl/ in build/mut/.
+# Planted: a RXDATA read restarts the RX timeout count only with STOP2 1, not in the other formats (D-047).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -104,7 +104,7 @@
+   // A character (push) or a read restarts the count; otherwise each tick adds one up to the top (D-047, D-063).
+   always_ff @(posedge clk or negedge rst_n) begin
+     if (!rst_n)                       tmo_q <= '0;
+-    else if (push || rx_read)         tmo_q <= '0;
++    else if (push || (rx_read && stop2)) tmo_q <= '0;
+     else if (tick && (tmo_q != '1))   tmo_q <= tmo_q + TMO_W'(1);
+   end
+ 

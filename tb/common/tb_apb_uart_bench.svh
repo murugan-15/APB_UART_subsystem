@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+//
+// tb_apb_uart_bench: one replay bench of tb_apb_uart (tb/tests/tb_apb_uart.sv, which describes it), included there.
+// In its own file so the module and file names agree (Verilator DECLFILENAME).
+
+module tb_apb_uart_bench #(
+  parameter int unsigned DEPTH = 16
+);
+  int unsigned n_chk = 0, n_err = 0;
+  bit          done = 1'b0;
+`define B_CHECK(COND, MSG) \
+  begin \
+    n_chk = n_chk + 1; \
+    if (!(COND)) begin \
+      n_err = n_err + 1; \
+      if (n_err <= 20) $display("FAIL %0t %s", $time, MSG); \
+    end \
+  end
+
+  logic        pclk = 1'b0, presetn = 1'b0;
+  always #5 pclk = ~pclk;
+  logic        psel = 1'b0, penable = 1'b0, pwrite = 1'b0, uart_rx = 1'b1;
+  logic [11:0] paddr = '0;
+  logic [31:0] pwdata = '0;
+  logic [31:0] prdata;
+  logic        pready, pslverr, uart_tx, irq;
+  // run A's strobes, forced onto the block's nets
+  logic        f_sp = 1'b0, f_rpv = 1'b0;
+  logic [9:0]  f_rp = '0;
+  logic        f_one = 1'b1, f_zero = 1'b0;   // forced values held in variables (as in p30)
+
+  apb_uart #(.DEPTH(DEPTH), .ADDR_W(12)) u_dut (
+    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
+    .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_rx(uart_rx), .uart_tx(uart_tx), .irq(irq)
+  );
+
+  int unsigned n_cyc[2];
+
+  task reset_block();                  // static: Verilator resolves the hierarchical reference here
+    presetn = 1'b0;
+    psel = 1'b0; penable = 1'b0; pwrite = 1'b0; paddr = '0; pwdata = '0; uart_rx = 1'b1;
+    repeat (3) @(posedge pclk);
+    #1 presetn = 1'b1;
+    do begin
+      @(posedge pclk); #1;
+    end while (u_dut.rst_n !== 1'b1);   // the synchronized reset rose at this edge: the next edge is counted
+  endtask
+
+  // One run: r 0 is A (strobe mode), 1 is B (line mode).
+  task automatic replay(input int unsigned r);
+    int          fd, n;
+    string       fname, line;
+    logic [31:0] v[14];
+    fname = $sformatf("build/vectors/run_%s_d%0d.vec", (r == 0) ? "a" : "b", DEPTH);
+    fd = $fopen(fname, "r");
+    `B_CHECK(fd != 0, $sformatf("cannot open %s (run make sim TEST=apb_uart, which writes it)", fname))
+    if (fd == 0) return;
+    f_sp = 1'b0; f_rpv = 1'b0; f_rp = '0;
+    reset_block();
+    while ($fgets(line, fd) != 0) begin
+      if (line.len() == 0 || line.substr(0, 0) == "#") continue;
+      n = $sscanf(line, "%h %h %h %h %h %h %h %h %h %h %h %h %h %h", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
+                  v[8], v[9], v[10], v[11], v[12], v[13]);
+      `B_CHECK(n == 14, $sformatf("%s: a line with %0d fields: %s", fname, n, line))
+      // inputs of this cycle, 1 ns after its rising edge
+      psel = v[0][0]; penable = v[1][0]; pwrite = v[2][0]; paddr = v[3][11:0]; pwdata = v[4]; uart_rx = v[5][0];
+      f_sp = v[6][0]; f_rpv = v[7][0]; f_rp = v[8][9:0];
+      @(negedge pclk);
+      `B_CHECK(pready === v[9][0], $sformatf("[D%0d run %s cycle %0d] pready %b, model %b", DEPTH, (r == 1) ? "B" : "A",
+                n_cyc[r], pready, v[9][0]))
+      `B_CHECK(pslverr === v[10][0], $sformatf("[D%0d run %s cycle %0d] pslverr %b, model %b (paddr %h pwrite %b)",
+                DEPTH, (r == 1) ? "B" : "A", n_cyc[r], pslverr, v[10][0], paddr, pwrite))
+      `B_CHECK(prdata === v[11], $sformatf("[D%0d run %s cycle %0d] prdata %h, model %h (paddr %h)", DEPTH,
+                (r == 1) ? "B" : "A", n_cyc[r], prdata, v[11], paddr))
+      `B_CHECK(irq === v[12][0], $sformatf("[D%0d run %s cycle %0d] irq %b, model %b", DEPTH, (r == 1) ? "B" : "A",
+                n_cyc[r], irq, v[12][0]))
+      if (r == 1)
+        `B_CHECK(uart_tx === v[13][0], $sformatf("[D%0d run B cycle %0d] uart_tx %b, model %b", DEPTH, n_cyc[r],
+                  uart_tx, v[13][0]))
+      n_cyc[r] += 1;
+      @(posedge pclk); #1;
+    end
+    $fclose(fd);
+  endtask
+
+  // Run A's forces are in this initial block, not in a task: Icarus 13.0 rejects force in a task (p30).
+  initial begin : run
+    force u_dut.tx_pop = f_sp;      force u_dut.u_tx.pop = f_sp;
+    force u_dut.rx_push = f_rpv;    force u_dut.u_rx.push = f_rpv;
+    force u_dut.rx_wdata = f_rp;    force u_dut.u_rx.push_data = f_rp;
+    force u_dut.tx_idle = f_one;    force u_dut.u_tx.idle = f_one;
+    force u_dut.rx_idle = f_one;    force u_dut.u_rx.idle = f_one;
+    force u_dut.tx_done = f_zero;   force u_dut.u_tx.done = f_zero;
+    replay(0);
+    release u_dut.tx_pop;   release u_dut.u_tx.pop;
+    release u_dut.rx_push;  release u_dut.u_rx.push;
+    release u_dut.rx_wdata; release u_dut.u_rx.push_data;
+    release u_dut.tx_idle;  release u_dut.u_tx.idle;
+    release u_dut.rx_idle;  release u_dut.u_rx.idle;
+    release u_dut.tx_done;  release u_dut.u_tx.done;
+    replay(1);
+    done = 1'b1;
+  end
+endmodule
