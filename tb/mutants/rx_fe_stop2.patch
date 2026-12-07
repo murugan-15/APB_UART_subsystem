@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_fe_stop2 (tb/mutants/mutants.txt): applied by make sim MUT=rx_fe_stop2 to a copy of rtl/ in build/mut/.
+# Planted: with STOP2 1 the receiver also checks the second stop bit: the push moves to its tick 9 and FE is set when either stop bit is 0 (REQ-ERR-011, fe_stop2).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -66,6 +66,11 @@
+   logic              par_en_q, par_en_d;      // the frame's PARITY_EN, taken at the detecting tick (not reset)
+   logic              par_odd_q, par_odd_d;    // the frame's PARITY_ODD, taken at the detecting tick (not reset)
+   logic [TMO_W-1:0]  tmo_q;                   // ticks since the last character or RXDATA read, saturating (D-091)
++  logic              s2_q, f1_q;
++  always_ff @(posedge clk or negedge rst_n)
++    if (!rst_n) s2_q <= 1'b0;
++    else if ((state_q == STOP) && decide) s2_q <= stop2 && !s2_q;
++  always_ff @(posedge clk) if ((state_q == STOP) && decide && !s2_q) f1_q <= !maj;
+ 
+   logic [TCNT_W-1:0] tick_nxt;                // the tick count this tick makes
+   logic              in_frame;                // the state machine is not in IDLE
+@@ -90,8 +95,8 @@
+   assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
+   assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one
+   assign shift_in   = {maj, shift_q[7:1]};
+-  assign push       = (state_q == STOP) && decide;   // the first stop bit's tick 9 (D-062)
+-  assign push_data  = {pe_q, !maj, shift_q};
++  assign push       = (state_q == STOP) && decide && !(stop2 && !s2_q);
++  assign push_data  = {pe_q, !maj || (s2_q && f1_q), shift_q};
+   assign idle       = (state_q == IDLE);
+ 
+   // The limit is a mux of three constants on the live format (D-061); >= so a count that saturated still compares.
+@@ -152,7 +157,7 @@
+         end
+       end
+       STOP: begin
+-        if (decide) state_d = IDLE;                            // the push; the re-arm below overrides
++        if (decide && !(stop2 && !s2_q)) state_d = IDLE;
+       end
+       default: begin
+         state_d = IDLE;                                        // an unused code (D-090)

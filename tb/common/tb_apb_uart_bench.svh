@@ -5,7 +5,8 @@
 // In its own file so the module and file names agree (Verilator DECLFILENAME).
 
 module tb_apb_uart_bench #(
-  parameter int unsigned DEPTH = 16
+  parameter int unsigned DEPTH   = 16,
+  parameter bit          RX_FULL = 1'b0   // 1: run E alone, whole (test apb_uart_rx); 0: runs A to E, run E short
 );
   int unsigned n_chk = 0, n_err = 0;
   bit          done = 1'b0;
@@ -35,7 +36,7 @@ module tb_apb_uart_bench #(
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_rx(uart_rx), .uart_tx(uart_tx), .irq(irq)
   );
 
-  int unsigned n_cyc[4];
+  int unsigned n_cyc[5];
 
   // Row checkers (D-094), on the pins and the strobes their cells name (D-105); line monitors in run C only.
   logic        strobe_run = 1'b0;   // run A: the pop and push strobes are the model's stimulus, not the engines'
@@ -45,7 +46,7 @@ module tb_apb_uart_bench #(
     .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .uart_rx(uart_rx), .irq(irq),
     .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
-    .tx_pop(u_dut.tx_pop), .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata),
+    .tx_pop(u_dut.tx_pop), .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata), .rx_s(u_dut.rx_s),
     .tx_lvl(u_dut.u_tx_fifo.wlevel), .rx_lvl(u_dut.u_rx_fifo.rlevel),
     .strobe_run(strobe_run), .lc_on(lc_on), .lc_bit(lc_bit), .lc_par_en(lc_par_en), .lc_par_odd(lc_par_odd), .lc_stop2(lc_stop2)
   );
@@ -107,6 +108,7 @@ module tb_apb_uart_bench #(
 
   // Run A's forces are in this initial block, not in a task: Icarus 13.0 rejects force in a task (p30).
   initial begin : run
+   if (!RX_FULL) begin
     force u_dut.tx_pop = f_sp;      force u_dut.u_tx.pop = f_sp;
     force u_dut.rx_push = f_rpv;    force u_dut.u_rx.push = f_rpv;
     force u_dut.rx_wdata = f_rp;    force u_dut.u_rx.push_data = f_rp;
@@ -125,6 +127,8 @@ module tb_apb_uart_bench #(
     replay(1);
     run_c();
     run_d();
+   end
+    run_e(RX_FULL);
     u_chk.report();
     n_chk = n_chk + u_chk.n_chk;
     n_err = n_err + u_chk.n_err;
@@ -132,4 +136,5 @@ module tb_apb_uart_bench #(
   end
 `include "tb_apb_uart_run_c.svh"
 `include "tb_apb_uart_run_d.svh"
+`include "tb_apb_uart_run_e.svh"
 endmodule
