@@ -151,6 +151,24 @@ regs_live_stuck     patch                apb_uart      REQ-FUNC-019 caught
 regs_version_depth  patch                apb_uart      REQ-FUNC-023 caught
 twin_wrong_row      patch                apb_uart      REQ-FUNC-001 caught-other
 regs_load_now       patch                apb_uart      REQ-FUNC-004 caught
+# FUNC-b (2026-12-07): the receiver side, caught by tb_row_chk's reference receiver (every cycle: IDLE, push, entry)
+# or run E's driver scoreboard (every push against the frame sent). They run on apb_uart's short run E; the checks are
+# the same code in apb_uart_rx, whose whole run E is REQ-FUNC-021's and REQ-TIM-004's row evidence. rx_rxen_ignored
+# and rx_fe_stop2 are new (REQ-FUNC-010's rxen_ignored, REQ-ERR-011's fe_stop2; docs/gate6/func_b_twins.py, notes).
+rx_rxen_ignored     patch                apb_uart      REQ-FUNC-010 caught
+rx_rxen_abort       patch                apb_uart      REQ-FUNC-011 caught
+rx_fmt_live         patch                apb_uart      REQ-FUNC-012 caught
+tx_fmt_live         patch                apb_uart      REQ-FUNC-012 caught
+rx_msb              patch                apb_uart      REQ-FUNC-016 caught
+rx_no_vote          patch                apb_uart      REQ-FUNC-016 caught
+rx_no_false_start   patch                apb_uart      REQ-FUNC-020 caught
+rx_fs_late          patch                apb_uart      REQ-FUNC-020 caught
+rx_no_rearm         patch                apb_uart      REQ-FUNC-021 caught
+rx_rearm_fe         patch                apb_uart      REQ-FUNC-021 caught
+rx_no_rearm_start   patch                apb_uart      REQ-FUNC-021 caught
+rx_fe_stop2         patch                apb_uart      REQ-ERR-011  caught
+rx_pe_sense         patch                apb_uart      REQ-ERR-012  caught
+rx_late             patch                apb_uart      REQ-TIM-004  caught
 # The FUNC-a concurrent SVA (assertions/row_sva_func_a.svh, proposal 4): each row's twin again with plant "sva",
 # the procedural checks silenced (SVA_ONLY), so the row's assertion is seen failing alone (conventions rule 18).
 # top_done_early fires the irq property of REQ-FUNC-007, as REQ-FUNC-013's cell names. regs_stall's sva row is the
@@ -175,3 +193,18 @@ regs_live_missing   sva                  apb_uart      REQ-FUNC-019 caught
 regs_live_stuck     sva                  apb_uart      REQ-FUNC-019 caught
 regs_version_depth  sva                  apb_uart      REQ-FUNC-023 caught
 regs_stall          sva                  apb_uart      REQ-IF-001 caught-other
+# FUNC-b's concurrent SVA (assertions/row_sva_func_b.svh): each FUNC-b twin again with plant "sva". tx_fmt_live fires
+# FUNC-a's REQ-FUNC-012 uart_tx property; rx_late has none (REQ-TIM-004's methods are sim and board).
+rx_rxen_ignored     sva                  apb_uart      REQ-FUNC-010 caught
+rx_rxen_abort       sva                  apb_uart      REQ-FUNC-011 caught
+rx_fmt_live         sva                  apb_uart      REQ-FUNC-012 caught
+tx_fmt_live         sva                  apb_uart      REQ-FUNC-012 caught
+rx_msb              sva                  apb_uart      REQ-FUNC-016 caught
+rx_no_vote          sva                  apb_uart      REQ-FUNC-016 caught
+rx_no_false_start   sva                  apb_uart      REQ-FUNC-020 caught
+rx_fs_late          sva                  apb_uart      REQ-FUNC-020 caught
+rx_no_rearm         sva                  apb_uart      REQ-FUNC-021 caught
+rx_rearm_fe         sva                  apb_uart      REQ-FUNC-021 caught
+rx_no_rearm_start   sva                  apb_uart      REQ-FUNC-021 caught
+rx_fe_stop2         sva                  apb_uart      REQ-ERR-011  caught
+rx_pe_sense         sva                  apb_uart      REQ-ERR-012  caught

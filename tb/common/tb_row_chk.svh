@@ -29,16 +29,28 @@
 //       tick not counted, D-082); the frame ends in the cycle of the last stop bit's 16th tick, where TX_DONE is set
 //       if the model TX level is 0 as that cycle starts (D-020). With no frame in flight uart_tx is 1. Off in run A,
 //       whose pops are the cycle model's stimulus.
+//   Reference receiver (REQ-FUNC-010 to -012, -016, -020, -021, REQ-ERR-011, -012): on the synchronized line rx_s and
+//       the DUT's tick, with the CTRL value as the cycle starts; a frame starts on a tick in IDLE with the previous
+//       tick's sample 1, the line 0 and RX_EN 1 (D-017, D-050), takes the parity fields then (D-065), decides each bit
+//       at its tick 9 as the majority of ticks 7, 8, 9 (D-078), ends a start majority of 1 as a false start (D-073),
+//       pushes {PE, FE, byte} at the first stop bit's tick 9 (D-062), and re-arms at a false start's or a good stop
+//       bit's tick 9 with the line 0 and RX_EN 1 (D-078, D-106). The receiver's IDLE, push strobe and entry are
+//       compared with it every cycle; a mismatch names the row of what the frame saw (miss_row, extra_row). Off in
+//       run A, whose push and IDLE are forced.
+//   Driver scoreboard (run E): each frame the bench sends on uart_rx is queued with the entry its push must carry;
+//       every push strobe is compared with the front (REQ-FUNC-016, REQ-ERR-011, -012; REQ-TIM-004 for a far-end
+//       burst, whose RXDATA reads the bench also checks through ext_chk).
 // Every read-back bit is compared under REQ-IF-011 and again under the row that owns it (STATUS [3:0] REQ-FUNC-017,
 // [4] -018, [5] -006; INT_STATUS [2:0] REQ-FUNC-019, [7:3] -001, [7] also -013; BAUDDIV -005; VERSION -023).
 // Line monitors (lc_on, run C only): the bench fixes the bit time and the frame format while frames are in flight;
 // each monitor decodes a frame from its pin alone. In runs A and B the line is the model's (run B's uart_tx is
 // compared cycle by cycle with the model by the bench).
 // Covers count DUT-observed events (AGENTS.md section 8); report() prints them and fails a cover at 0 hits.
-// The concurrent SVA the FUNC-a cells name (Verilator only, rule 9) is assertions/row_sva_func_a.svh, included at the
-// end of this module; it reads the x_* expectations the model sets each cycle.
+// The concurrent SVA the FUNC cells name (Verilator only, rule 9) is assertions/row_sva_func_a.svh and
+// row_sva_func_b.svh, included at the end of this module; they read the x_* expectations the model sets each cycle.
 // Rows with their whole sim cell here: REQ-IF-001 to -009, -011 to -013 (REQ-IF-010 has no sim method); REQ-FUNC-001
-// to -009, -013, -017 to -019 (the FUNC-a part of docs/gate6/v01_rows_progress.md, notes repository).
+// to -013, -016 to -021 (FUNC-a and FUNC-b of docs/gate6/v01_rows_progress.md, notes repository; REQ-FUNC-015 waits
+// for its sigrok decode), REQ-ERR-011, -012, REQ-TIM-004.
 
 module tb_row_chk #(
   parameter int unsigned DEPTH  = 16,
@@ -65,6 +77,7 @@ module tb_row_chk #(
   input  logic              tx_pop,
   input  logic              rx_push,
   input  logic [9:0]        rx_push_data,
+  input  logic              rx_s,          // uart_rx after the synchronizer: the line the receiver samples
   input  logic [$clog2(DEPTH):0] tx_lvl,   // DUT TX FIFO level: covers only
   input  logic [$clog2(DEPTH):0] rx_lvl,   // DUT RX FIFO level: covers only
   // the bench's run: strobe_run in run A (the strobes are the cycle model's stimulus, which may pop an empty FIFO,
@@ -181,6 +194,33 @@ module tb_row_chk #(
   bit          lt_on = 0;
   int unsigned lt_n = 0, lt_last = 0, lt_bit = 0;
   logic        lt_prev = 1'b1;
+  // the reference receiver (REQ-FUNC-010 to -012, -016, -020, -021, REQ-ERR-011, -012): from the cells and D-017,
+  // D-062, D-065, D-073, D-078, D-106, on the synchronized line and the DUT's tick
+  bit          rr_busy = 0;     // a frame in flight: the receiver's state machine out of IDLE
+  logic        rr_prev = 1'b1;  // the synchronized line at the previous tick (D-017)
+  int unsigned rr_k = 0;        // ticks since the detecting tick
+  logic [1:0]  rr_v = '0;       // the samples at ticks 7 ([1]) and 8 ([0]) of the bit being voted
+  int unsigned rr_nd = 0;       // bits decided: the start bit, 8 data, [parity], the first stop bit
+  logic [9:1]  rr_dec = '0;     // the decided data bits [8:1] and the parity bit [9] (the bit's number in the frame)
+  bit          rr_pen = 0, rr_podd = 0;   // the format taken at the detecting tick (D-065)
+  int          rr_kind = 0;     // how the frame started: 0 an edge in IDLE, 1 the re-arm in STOP, 2 the re-arm in START
+  int          rr_last = 0;     // how the last frame ended: 0 a good stop bit, 1 a false start, 2 a framing error
+  bit          rr_en0 = 0;      // RX_EN 0 in a cycle since the detecting tick (the frame finishes, REQ-FUNC-011)
+  bit          rr_fmt = 0;      // a parity field written since the detecting tick (from the next frame, REQ-FUNC-012)
+  int unsigned rr_cyc = 0;      // cycles since the detecting tick
+  int unsigned rr_low = 0;      // ticks with the line 0 since the detecting tick (a false start's pulse length)
+  int          rr_clr = -1;     // where RX_EN was cleared in this frame (a REQ-FUNC-011 cover bin), counted at its push
+  bit          rr_fall_en = 0;  // RX_EN as the synchronized line fell (REQ-FUNC-010: cleared before the detecting tick)
+  bit          rr_en_on = 0, rr_after_en = 0;   // RX_EN set between frames; the frame detected after it
+  bit          rr_gap = 0, rr_gapf = 0;   // a parity field written between the line's fall and the detecting tick
+                                // (REQ-FUNC-012); the frame it applies to
+  logic        rs_d = 1'b1;     // rx_s in the previous cycle
+  int unsigned rs_fall = 0;     // cycles since rx_s fell
+  // the driver's scoreboard (run E): what each frame sent on uart_rx gives at its push strobe
+  bit          sb_on = 0;       // compare every push strobe with the front of sbq (run E)
+  logic [9:0]  sbq[$];          // expected entries {PE, FE, byte}
+  int unsigned sbt[$];          // per entry: bit 0 a far-end burst (REQ-TIM-004), bit 1 mute after it (UB-03)
+  bit          sb_mute = 0;     // pushes not compared until the bench clears it: after a second stop bit of 0 (REQ-ERR-011)
 
   // ---- covers -------------------------------------------------------------------------------------------------------
   int unsigned c1_txfull = 0, c1_rxempty = 0, c1_rxfull = 0;
@@ -210,6 +250,19 @@ module tb_row_chk #(
   int unsigned f18_rd[3];                                    // empty mid-frame, empty idle, bytes waiting TX_EN 0
   int unsigned f19_rd[4];                                    // each live bit, a write of 1 then a read with all low
   int unsigned f23_ver = 0;
+  int unsigned g10[4];        // frame with RX_EN 0, drain read with RX_EN 0, cleared between edge and tick, set, received
+  int unsigned g11[5];        // RX_EN cleared: cycle after the detecting tick, data, parity, stop bit, RX FIFO full
+  int unsigned g12[5];        // TX frame, TX shortened with a byte queued, the pop cycle, RX frame, edge to tick
+  int unsigned g16_pos[4];    // at BAUDDIV 4: cycles from the line's fall to its detecting tick
+  int unsigned g16_spike = 0; // 0x00 with a one-tick high spike at tick 8 of a data bit, received as 0x00
+  int unsigned g20[8], g20_then = 0;   // false starts by pulse length in ticks; a frame at once after the 7-tick pulse
+  int unsigned g21[4];        // re-arm at 8N1, at 8E1, good stop bit with its tick-9 sample 1, re-arm at a false start
+  int unsigned ge11[4];       // FE at 8N1, with parity, with STOP2; a second stop bit of 0 with FE 0 (UB-03)
+  int unsigned ge12[2][2][2], ge12_off = 0;   // [odd parity][wrong parity bit][odd count of ones]; PARITY_EN 0
+  int unsigned t4[6][6][2];   // REQ-TIM-004 bursts read back right: [rate][format][limit], counted by the bench
+  int unsigned t4_pos[9];     // 230400 at 8N1 and 8E1: the first edge at every third cycle position between two ticks
+  bit          t4_on = 0;     // REQ-TIM-004's matrix ran in this bench (its covers are reported)
+  bit          rx_only = 0;   // run E alone ran in this bench (test apb_uart_rx): only its covers are reported
 
   // cover bookkeeping across cycles
   bit          tag_head = 0;    // the head entry was pushed beside an empty read (REQ-IF-003)
@@ -239,6 +292,9 @@ module tb_row_chk #(
   bit          x_txen = 0, x_tfon = 0, x_tfbit = 1, x_tfen = 0, x_tffmt = 0, x_fp = 0;
   int unsigned x_rxlvl = 0;
   logic [9:0]  x_head = '0;
+  bit          x_rx = 0, x_rb = 0, x_rxen = 0, x_rprev = 1, x_rp = 0, x_sp = 0;   // receiver (FUNC-b): reference on,
+  int          x_rc = 0, x_re = 0;                // busy, RX_EN, previous sample, expected push, scoreboard compares;
+  logic [9:0]  x_rd = '0, x_se = '0;              // the frame's class (miss_row, extra_row); expected entry, driver's
 
   function automatic int unsigned tmo_lim(input logic [31:0] c);   // four character times in ticks (D-061)
     return (c[uart_regs_pkg::CTRL_PARITY_EN_LSB] && c[uart_regs_pkg::CTRL_STOP2_LSB]) ? 768
@@ -248,6 +304,37 @@ module tb_row_chk #(
   function automatic bit rxq_has(input logic [7:0] b);   // for the bench's stimulus (REQ-FUNC-002's unique byte)
     foreach (rxq[i]) if (8'(rxq[i]) == b) return 1'b1;
     return 1'b0;
+  endfunction
+
+  // run E's driver: a frame it sends and the entry its push strobe must carry; t: bit 0 a far-end burst, bit 1 mute
+  // the scoreboard after it (UB-03), bit 2 the spiked 0x00, bit 3 the frame right after a 7-tick pulse
+  function automatic void sb_add(input logic [7:0] b, input bit pe, input bit fe, input int unsigned t);
+    sbq.push_back({pe, fe, b});
+    sbt.push_back(t);
+  endfunction
+  // a check the bench makes on what it read (REQ-TIM-004's RXDATA reads), counted and reported under its row
+  function automatic void ext_chk(input string row, input bit c, input string msg);
+    `R_CHECK(row, c, msg)
+  endfunction
+
+  // the row of a receiver mismatch, from the class of the frame as the cycle starts (x_rc, x_re below): a frame the
+  // reference has and the DUT lacks, by what that frame saw; a frame or push the DUT has and the reference lacks, by
+  // what came before it
+  function automatic string miss_row(input int c);
+    case (c)
+      1: return "REQ-FUNC-011";       // RX_EN 0 since the detecting tick
+      2: return "REQ-FUNC-012";       // a parity field written since the detecting tick
+      3: return "REQ-FUNC-021";       // started by a re-arm
+      default: return "REQ-FUNC-016";
+    endcase
+  endfunction
+  function automatic string extra_row(input int c);
+    case (c)
+      1: return "REQ-FUNC-010";       // RX_EN 0
+      2: return "REQ-FUNC-020";       // after a false start
+      3: return "REQ-FUNC-021";       // after a framing error
+      default: return "REQ-FUNC-016";
+    endcase
   endfunction
 
   function automatic int unsigned ones(input logic [7:0] v);
@@ -264,6 +351,12 @@ module tb_row_chk #(
     logic [7:3]  sets;        // TX_DONE, PE, FE, RX_OVR, TX_OVF set this cycle
     logic [7:3]  clr;
     int          dt, dr;       // DUT TX and RX FIFO levels (covers only)
+    logic        rx_en_m, busy0, xp, rb, rfmt, rclr;
+    logic [9:0]  xd, se;
+    logic [7:0]  rbyte;
+    int          st;
+    logic [3:0]  stg;
+    string       rrow;
     logic [31:0] exp, st_exp, int_exp;
     string       row;
     if (presetn !== 1'b1) begin
@@ -274,6 +367,8 @@ module tb_row_chk #(
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
       x_ok = 0;
+      rr_busy = 0; rr_prev = 1'b1; rr_last = 0; rr_en_on = 0; rs_d = 1'b1; rs_fall = 0; sbq.delete(); sbt.delete();
+      sb_mute = 0;
     end else begin
       acc   = psel && penable;
       done  = acc && pready;
@@ -482,6 +577,138 @@ module tb_row_chk #(
         if (lt_n == 10) lt_on = 0;
       end
       lt_prev = uart_tx;
+
+      // the reference receiver (FUNC-b), on the CTRL value as the cycle starts: a frame starts on a tick in IDLE with
+      // the previous tick's sample 1, the line 0 and RX_EN 1 (D-017, D-050); each bit is the majority of the samples at
+      // ticks 7, 8, 9 from the detecting tick, decided at tick 9 (D-078); a start majority of 1 is a false start, no
+      // push (D-073); the push is at the first stop bit's tick 9 with {PE, FE, byte} (D-062); at a false start's or a
+      // good stop bit's tick 9 with the line 0 and RX_EN 1 the next frame starts (D-078, D-106); the parity fields are
+      // taken at the detecting tick (D-065). Off in run A, whose push and IDLE are forced.
+      rx_en_m = m_ctrl[uart_regs_pkg::CTRL_RX_EN_LSB];
+      rfmt = done && legal && pwrite && r == R_CTRL
+             && ((pwdata ^ m_ctrl) & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_PARITY_ODD_MSK)) != 0;
+      rclr = done && legal && pwrite && r == R_CTRL && rx_en_m && !pwdata[uart_regs_pkg::CTRL_RX_EN_LSB];
+      busy0 = rr_busy;
+      if (rr_busy && !rx_en_m) rr_en0 = 1;
+      x_rx = !strobe_run; x_rb = busy0; x_rxen = rx_en_m; x_rprev = rr_prev;
+      x_rc = rr_en0 ? 1 : rr_fmt ? 2 : (rr_kind != 0) ? 3 : 0;
+      x_re = !rx_en_m ? 1 : (rr_last == 1) ? 2 : (rr_last == 2) ? 3 : 0;
+      xp = 1'b0; xd = '0; st = -1;
+      if (rs_d && !rx_s) begin rs_fall = 0; rr_fall_en = rx_en_m; end else rs_fall++;
+      if (tick) begin
+        if (!rr_busy) begin
+          if (rr_prev && !rx_s) begin
+            if (rx_en_m) st = 0;
+            else begin
+              g10[0]++;                                       // an edge, and its frame, with RX_EN 0
+              if (rr_fall_en) g10[2]++;                       // RX_EN cleared between the edge and this tick
+            end
+          end
+        end else begin
+          rr_k++;
+          if (!rx_s) rr_low++;
+          if (rr_k % 16 == 7 || rr_k % 16 == 8) rr_v = {rr_v[0], rx_s};
+          if (rr_k % 16 == 9) begin
+            rb = (rr_v[1] & rr_v[0]) | (rr_v[1] & rx_s) | (rr_v[0] & rx_s);
+            if (rr_nd >= 1 && rr_nd <= 9) rr_dec[rr_nd] = rb;
+            rr_nd++;
+            if (rr_nd == 1 && rb) begin                       // a false start (D-073)
+              rr_busy = 0; rr_last = 1;
+              if (rr_low >= 1 && rr_low <= 7) g20[rr_low]++;
+              if (!rx_s && rx_en_m) begin st = 2; g21[3]++; end   // the re-arm in START (D-106)
+            end else if (rr_nd == 10 + 32'(rr_pen)) begin     // the first stop bit: the push (D-062)
+              rbyte = rr_dec[8:1];
+              xp = 1'b1;
+              xd = {rr_pen && ((^rbyte) ^ rr_dec[9] ^ rr_podd), !rb, rbyte};
+              rr_busy = 0; rr_last = rb ? 0 : 2;
+              if (rb && !rx_s && rx_en_m) begin st = 1; g21[int'(rr_pen)]++; end   // the re-arm in STOP (D-078)
+              if (rb && rx_s) g21[2]++;
+            end
+          end
+        end
+        rr_prev = rx_s;
+      end
+      if (!rr_busy && !tick && rfmt && !rx_s && rr_prev) rr_gap = 1;   // between the line's fall and its tick
+      if (rr_busy && rfmt) rr_fmt = 1;
+      if (rr_busy && rclr && rr_clr < 0)
+        rr_clr = (rr_cyc == 0) ? 0 : (rr_k < 16) ? -1 : (rr_k < 144) ? 1 : (rr_pen && rr_k < 160) ? 2 : 3;
+      if (rr_busy && rclr && lvl == DEPTH) rr_clr = 4;
+      if (rr_busy) rr_cyc++;
+      if (!rx_en_m && done && legal && pwrite && r == R_CTRL && pwdata[uart_regs_pkg::CTRL_RX_EN_LSB] && !rr_busy)
+        rr_en_on = 1;                                         // RX_EN set between frames
+      if (st >= 0) begin
+        rr_busy = 1; rr_k = 0; rr_nd = 0; rr_kind = st; rr_en0 = 0; rr_fmt = 0; rr_cyc = 0; rr_low = rx_s ? 0 : 1; rr_clr = -1;
+        rr_pen  = m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB];
+        rr_podd = m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
+        rr_after_en = rr_en_on; rr_en_on = 0;
+        rr_gapf = rr_gap; rr_gap = 0;
+        if (st == 0 && div_use == 16'd4 && rs_fall < 4) g16_pos[rs_fall]++;
+      end
+      x_rp = xp; x_rd = xd;
+      x_sp = sb_on && !sb_mute && sbq.size() > 0; x_se = (sbq.size() > 0) ? sbq[0] : 10'h0;
+      if (!strobe_run) begin
+        if (rx_idle !== !busy0) begin
+          if (busy0) rrow = miss_row(x_rc); else rrow = extra_row(x_re);
+          `R_CHECK(rrow, 1'b0, $sformatf("receiver IDLE %b, the reference %b (tick %0d of the frame, %0d bits decided)",
+                   rx_idle, !busy0, rr_k, rr_nd))
+        end else `R_CHECK("REQ-FUNC-016", 1'b1, "")
+        if (rx_push !== xp) begin
+          if (xp) rrow = miss_row(x_rc); else rrow = extra_row(x_re);
+          `R_CHECK(rrow, 1'b0, $sformatf("push strobe %b, the reference %b", rx_push, xp))
+        end else `R_CHECK("REQ-FUNC-016", 1'b1, "")
+        if (xp && rx_push === 1'b1) begin
+          if (x_rc == 2) rrow = "REQ-FUNC-012"; else rrow = "REQ-FUNC-016";
+          `R_CHECK(rrow, rx_push_data[7:0] === xd[7:0], $sformatf("pushed byte %h, the reference %h", rx_push_data[7:0], xd[7:0]))
+          `R_CHECK("REQ-ERR-011", rx_push_data[8] === xd[8], $sformatf("pushed FE %b, the reference %b (byte %h)",
+                   rx_push_data[8], xd[8], xd[7:0]))
+          if (x_rc == 2) rrow = "REQ-FUNC-012"; else rrow = "REQ-ERR-012";
+          `R_CHECK(rrow, rx_push_data[9] === xd[9], $sformatf("pushed PE %b, the reference %b (byte %h, parity %b%b)",
+                   rx_push_data[9], xd[9], xd[7:0], rr_pen, rr_podd))
+          if (rx_push_data === xd) begin                       // covers of what the DUT pushed
+            if (rr_clr >= 0) g11[rr_clr]++;
+            if (rr_after_en) g10[3]++;
+            if (rr_fmt) g12[3]++;
+            if (rr_gapf) g12[4]++;
+            if (xd[8] && !rr_pen && !m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]) ge11[0]++;
+            if (xd[8] && rr_pen) ge11[1]++;
+            if (xd[8] && !rr_pen && m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]) ge11[2]++;
+            if (rr_pen) ge12[int'(rr_podd)][int'(rr_dec[9] != ((^xd[7:0]) ^ rr_podd))][int'(^xd[7:0])]++;
+            else if (^xd[7:0]) ge12_off++;                    // data an even-parity check would flag
+          end
+        end
+      end
+      // the driver's scoreboard (run E): each push strobe against the frame the driver sent (REQ-FUNC-016, REQ-ERR-011,
+      // -012; REQ-TIM-004 for a far-end burst)
+      if (sb_on && rx_push === 1'b1 && !sb_mute) begin
+        if (sbq.size() == 0) `R_CHECK(extra_row(x_re), 1'b0, $sformatf("push of %h with no frame sent", rx_push_data))
+        else begin
+          se = sbq.pop_front();
+          stg = 4'(sbt.pop_front());
+          if (stg[0]) rrow = "REQ-TIM-004"; else rrow = "REQ-FUNC-016";   // if/else: Icarus pads a ?: of strings
+          `R_CHECK(rrow, rx_push_data[7:0] === se[7:0],
+                   $sformatf("pushed byte %h, the driver sent %h", rx_push_data[7:0], se[7:0]))
+          if (stg[0]) rrow = "REQ-TIM-004"; else rrow = "REQ-ERR-011";
+          `R_CHECK(rrow, rx_push_data[8] === se[8],
+                   $sformatf("pushed FE %b, the driver's frame %b (byte %h)", rx_push_data[8], se[8], se[7:0]))
+          if (stg[0]) rrow = "REQ-TIM-004"; else rrow = "REQ-ERR-012";
+          `R_CHECK(rrow, rx_push_data[9] === se[9],
+                   $sformatf("pushed PE %b, the driver's frame %b (byte %h)", rx_push_data[9], se[9], se[7:0]))
+          if (rx_push_data === se) begin
+            if (stg[1]) ge11[3]++;
+            if (stg[2]) g16_spike++;
+            if (stg[3]) g20_then++;
+          end
+          if (stg[1]) sb_mute = 1;
+        end
+      end
+      if (rd_rx && lvl > 0 && !rx_en_m) g10[1]++;            // a read that drains with RX_EN 0
+      // REQ-FUNC-012, TX side: a format field written during a frame, shortening it with a byte queued, in the pop cycle
+      if (!strobe_run && fmt_chg && x_tfon && !tf_end) begin
+        g12[0]++;
+        if (tlvl > 0 && (m_ctrl & ~pwdata & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_STOP2_MSK)) != 0) g12[1]++;
+      end
+      if (!strobe_run && fmt_chg && tx_pop) g12[2]++;
+      rs_d = rx_s;
       tx_m = tx_m + ((wr_tx && tlvl < DEPTH) ? 1 : 0) - ((tx_pop && tlvl > 0) ? 1 : 0);
 
       // registers: the clears of an INT_STATUS write, then the sets of the cycle (a set wins, D-042, D-049)
@@ -694,7 +921,10 @@ module tb_row_chk #(
   endtask
 
   task automatic report();
-    foreach (err_row[k]) $display("FAIL %0t %s: [D%0d] %0d failed checks of this row in all", $time, err_row[k], DEPTH, err_n[k]);
+    // under SVA_ONLY every counted failure is a concurrent SVA's, so the summary carries its [sva] mark (make mutants)
+    foreach (err_row[k]) $display("FAIL %0t %s: [D%0d]%s %0d failed checks of this row in all", $time, err_row[k], DEPTH,
+                                  PROC_ON ? "" : " [sva]", err_n[k]);
+   if (!rx_only) begin                                    // runs A to D's covers (test apb_uart_rx runs run E alone)
     cov("REQ-IF-001", "TXDATA write, TX FIFO full", c1_txfull);
     cov("REQ-IF-001", "transfer, RX FIFO empty", c1_rxempty);
     cov("REQ-IF-001", "transfer, RX FIFO full", c1_rxfull);
@@ -776,10 +1006,37 @@ module tb_row_chk #(
     cov("REQ-FUNC-023", "VERSION read after a write to VERSION", f23_ver);
     cov("line", "frames decoded on uart_tx", n_frames_tx);
     cov("line", "frames decoded on uart_rx", n_frames_rx);
+   end
+    for (int i = 0; i < 4; i++) sb[i] = g10[i];
+    cov_bins("REQ-FUNC-010", "RX_EN 0: frame, drain read, cleared edge to tick; set", 0, 3);
+    for (int i = 0; i < 5; i++) sb[i] = g11[i];
+    cov_bins("REQ-FUNC-011", "RX_EN cleared: after the tick, data, parity, stop, full", 0, 4);
+    for (int i = 0; i < 5; i++) sb[i] = g12[i];
+    cov_bins("REQ-FUNC-012", "format written: TX frame, TX shortened, pop, RX, edge", 0, 4);
+    for (int i = 0; i < 4; i++) sb[i] = g16_pos[i];
+    cov_bins("REQ-FUNC-016", "falling edge at each cycle position, BAUDDIV 4", 0, 3);
+    cov("REQ-FUNC-016", "0x00 with a high spike at tick 8, received 0x00", g16_spike);
+    for (int i = 1; i < 8; i++) sb[i] = g20[i];
+    cov_bins("REQ-FUNC-020", "false start of 1 to 7 ticks", 1, 7);
+    cov("REQ-FUNC-020", "a frame at once after a 7-tick pulse", g20_then);
+    for (int i = 0; i < 4; i++) sb[i] = g21[i];
+    cov_bins("REQ-FUNC-021", "re-arm 8N1, 8E1; good stop no re-arm; at a false start", 0, 3);
+    for (int i = 0; i < 4; i++) sb[i] = ge11[i];
+    cov_bins("REQ-ERR-011", "FE: 8N1, parity, STOP2; second stop bit 0 (UB-03)", 0, 3);
+    for (int i = 0; i < 8; i++) sb[i] = ge12[i / 4][(i / 2) % 2][i % 2];
+    cov_bins("REQ-ERR-012", "PE: [odd][wrong][odd ones]", 0, 7);
+    cov("REQ-ERR-012", "PARITY_EN 0, data a check would flag", ge12_off);
+    if (t4_on) begin
+      for (int i = 0; i < 72; i++) sb[i] = t4[i / 12][(i / 2) % 6][i % 2];
+      cov_bins("REQ-TIM-004", "bursts read back: rate x format x limit", 0, 71);
+      for (int i = 0; i < 9; i++) sb[i] = t4_pos[i];
+      cov_bins("REQ-TIM-004", "230400 8N1/8E1: first edge, every third position", 0, 8);
+    end
   endtask
 `undef R_CHECK
 `ifdef VERILATOR
 `include "row_sva_func_a.svh"
+`include "row_sva_func_b.svh"
 `endif
 
 endmodule

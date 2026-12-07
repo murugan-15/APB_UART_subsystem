@@ -51,16 +51,18 @@
   a_f008_line: assert property (x_ok && x_trk && !x_txen && !x_tfon |-> uart_tx)
     else sva_fail("REQ-FUNC-008", "uart_tx 0 with TX_EN 0 and no frame in flight");
   // REQ-FUNC-009: the frame in flight is sent whole whatever TX_EN does; no pop while a frame is in flight. The uart_tx
-  // compare names the row whose condition holds (TX_EN cleared since the pop: -009; a format field written: -012;
-  // else -015), as the procedural compare does.
+  // compare and the pop check name the row whose condition holds (TX_EN cleared since the pop: -009; a format field
+  // written: -012; else -015, or -009 for the pop), as the procedural checks do.
   a_f009_bit:  assert property (x_ok && x_trk && x_tfon && x_tfen |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-009", $sformatf("uart_tx %b, expected %b (TX_EN cleared since the pop)", uart_tx, x_tfbit));
   a_f012_bit:  assert property (x_ok && x_trk && x_tfon && !x_tfen && x_tffmt |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-012", $sformatf("uart_tx %b, expected %b (format written since the pop)", uart_tx, x_tfbit));
   a_f015_bit:  assert property (x_ok && x_trk && x_tfon && !x_tfen && !x_tffmt |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-015", $sformatf("uart_tx %b, expected %b", uart_tx, x_tfbit));
-  a_f009_pop:  assert property (x_ok && x_trk && tx_pop |-> !x_tfon)
+  a_f009_pop:  assert property (x_ok && x_trk && tx_pop && !(x_tffmt && !x_tfen) |-> !x_tfon)
     else sva_fail("REQ-FUNC-009", "shifter pop while a frame is in flight");
+  a_f012_pop:  assert property (x_ok && x_trk && tx_pop && x_tffmt && !x_tfen |-> !x_tfon)
+    else sva_fail("REQ-FUNC-012", "shifter pop while a frame is in flight (format written since its pop)");
   // REQ-FUNC-013: INT_STATUS.TX_DONE as the model sets it (the irq property of REQ-FUNC-007 gives the cycle of the set)
   a_f013: assert property (x_ok && s_rd_in |-> prdata[7] == x_int[7])
     else sva_fail("REQ-FUNC-013", $sformatf("INT_STATUS.TX_DONE %b, model %b", prdata[7], x_int[7]));
