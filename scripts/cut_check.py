@@ -56,6 +56,8 @@ def report_ok(path, head):
     want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b'}.get(base, r'verdict PASS$')
     if not re.search(want, t, re.M):
         return f'{path}: no passing verdict'
+    if base == 'mutants.txt' and re.search(r' reused$', t, re.M):
+        return f'{path}: rows reused, not rerun (a cut reruns every row, D-101)'
     return None
 
 
@@ -227,6 +229,8 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a lint report that fails', 'build/reports/lint.txt', 'LINT PASS', 'LINT FAIL', 'lint.txt: no passing verdict'),
     ('a mutants report with only a verdict word elsewhere', 'build/reports/mutants.txt', 'MUTANTS PASS', 'verdict PASS',
      'mutants.txt: no passing verdict'),
+    ('a mutants report with a reused row', 'build/reports/mutants.txt', 'MUTANTS PASS',
+     'm  patch  t  rule-18  caught  caught reused\nMUTANTS PASS', 'mutants.txt: rows reused, not rerun'),
     ('evidence in a stale report', 'build/reports/docs.txt', 'commit: abc', 'commit: old', 'REQ-A-002 script: no current'),
     ('an unknown verify method', 'docs/spec.md', 'v0.1 | script |', 'v0.1 | scrpt |', 'unknown method "scrpt"'),
     ('an unknown version', 'docs/spec.md', 'v1.0 | sim, formal', 'v0.3 | sim, formal', 'unknown version "v0.3"'),
