@@ -18,12 +18,13 @@
 //               start or a frame sent with rx_en 0); every push is compared with the head (REQ-FUNC-016);
 //   reset       a reset asserted mid-frame sets idle to 1 and push to 0 at once, with no clock edge (D-093).
 // Scenarios (tb_cover): each parity format, two stop bits, every byte class of REQ-FUNC-016, div 1 and larger, a
-// one-tick spike at ticks 7, 8, 9 of a data bit (outvoted), false starts of 1 to 7 ticks, a low pulse between two
-// ticks (not seen, D-017), framing and parity errors, a break (one byte, then nothing until the line is high),
-// the re-arm and its two refusals (framing error; rx_en 0), rx_en 0 at an edge and during a frame (the frame
-// finishes), a format change during a frame, a start edge at each cycle position between two ticks, far-end bursts
-// at +-3 % at BAUDDIV 27 and 54 in each format, a reset mid-frame, then random noise on the line (reference only).
-// Must fail with each rx_* mutant of tb/mutants/mutants.txt.
+// one-tick spike at ticks 7, 8, 9 of a data bit, the start bit, the parity bit and the first stop bit (outvoted),
+// false starts of 1 to 7 ticks, a low pulse between two ticks (not seen, D-017), framing and parity errors, a break
+// (one byte, then nothing until the line is high), the re-arm and its two refusals (framing error; rx_en 0), rx_en 0
+// at an edge and during a frame (the frame finishes), a format change during a frame, a start edge at each cycle
+// position between two ticks, far-end bursts at +-3 % (first edge 0, 1, 3, 4, 5 or 7 cycles after a tick cycle) at
+// BAUDDIV 27 and 54 in each format, a reset mid-frame, then random noise on the line (reference only). Must fail
+// with each rx_* mutant of tb/mutants/mutants.txt.
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -61,6 +62,9 @@ module tb_uart_receiver;
 
   // ---- scoreboard ----
   logic [9:0]  sb[$];                         // expected push_data, oldest first
+  int unsigned sb_tag[$];                     // per frame, for the covers: [3:0] spike code (0 none, 1 + 3 * kind +
+                                              // tick - 7; kind 0 data, 1 start, 2 parity, 3 first stop), [4] two
+                                              // stop bits, [5] far end; counted when its push equals the frame sent
   bit          sb_on = 1'b1;                  // off while random noise is on the line
   int unsigned n_push = 0, n_sb = 0;
 
@@ -68,8 +72,9 @@ module tb_uart_receiver;
   int unsigned n_fmt[4];                      // frames pushed per {parity_odd, parity_en} taken
   int unsigned n_div1 = 0, n_divbig = 0, n_false = 0, n_rearm = 0, n_rearm_fe = 0, n_rearm_off = 0;
   int unsigned n_fe = 0, n_pe_even = 0, n_pe_odd = 0, n_en0_edge = 0, n_en0_mid = 0, n_fmt_mid = 0;
-  int unsigned n_rst_mid = 0, n_phase[5], n_far = 0, n_spike[3], n_stop2 = 0, n_brk_quiet = 0;
+  int unsigned n_rst_mid = 0, n_phase[5], n_far = 0, n_spike[12], n_stop2 = 0, n_brk_quiet = 0;
   int unsigned n_between = 0;
+  bit          idle_dropped = 1'b0;           // the DUT left IDLE since the flag was cleared
   bit          en0_seen = 1'b0, fmt_seen = 1'b0;   // this frame saw rx_en 0 / a format change
   int unsigned since_fall = 0;                // cycles since rx_s last fell (for the edge's cycle position)
 
@@ -77,6 +82,8 @@ module tb_uart_receiver;
     bit         exp_push, start, b, fe, pe, busy_now;
     logic [7:0] byt;
     logic [9:0] exp_data;
+    logic [5:0] tag;
+    if (idle === 1'b0) idle_dropped = 1'b1;
     exp_push = 1'b0; start = 1'b0; exp_data = 10'h0;
     busy_now = busy;                                                    // the state as the cycle starts
     if (rst_n) begin
@@ -138,8 +145,14 @@ module tb_uart_receiver;
           `TB_CHECK(sb.size() != 0, $sformatf("scoreboard: push of %h with nothing sent", push_data))
           if (sb.size() != 0) begin
             exp_data = sb.pop_front();
+            tag = 6'(sb_tag.pop_front());
             `TB_CHECK(push_data === exp_data, $sformatf("scoreboard: push_data %h, the frame sent %h", push_data, exp_data))
             n_sb = n_sb + 1;
+            if (push_data === exp_data) begin                         // covers of what the DUT received
+              if (tag[3:0] != 0) n_spike[tag[3:0] - 1] += 1;
+              if (tag[4]) n_stop2 = n_stop2 + 1;
+              if (tag[5]) n_far = n_far + 1;
+            end
           end
         end
       end
@@ -185,20 +198,27 @@ module tb_uart_receiver;
     fb.push_back(!bad_stop);
     if (two) fb.push_back(1'b1);
   endfunction
-  function automatic void expect_frame(input logic [7:0] b, input bit pen, input bit bad_par, input bit bad_stop);
+  function automatic void expect_frame(input logic [7:0] b, input bit pen, input bit bad_par, input bit bad_stop,
+                                       input logic [5:0] tag);
     sb.push_back({pen && bad_par, bad_stop, b});
+    sb_tag.push_back(32'(tag));
   endfunction
 
   // A frame in ticks: each bit 16 ticks; the last stop bit last_ticks long (16 normally; 9 makes the next start
   // fall on its tick 9, the re-arm case); spike_bit/spike_at: one tick of the inverse level at tick spike_at
-  // (7, 8 or 9, counted from the detecting tick) of that bit, 0 for none.
+  // (7, 8 or 9, counted from the detecting tick) of that bit, 0 for none; spike_bit is the bit's index in the frame
+  // (0 the start bit, 1 to 8 the data, then the parity bit when PARITY_EN is 1, then the stop bits).
   task automatic send_ticks(input logic [7:0] b, input bit two, input bit bad_par, input bit bad_stop,
                             input int unsigned last_ticks, input int unsigned spike_bit, input int unsigned spike_at,
                             input bit expect_it);
+    logic [5:0] tag;
+    int unsigned kind;
     frame_bits(b, parity_en, parity_odd, two, bad_par, bad_stop);
     bits = fb;
-    if (expect_it) expect_frame(b, parity_en, bad_par, bad_stop);
-    if (two) n_stop2 = n_stop2 + 1;
+    kind = (spike_bit == 0) ? 1 : (spike_bit <= 8) ? 0 : (parity_en && spike_bit == 9) ? 2
+         : (spike_bit == 9 + 32'(parity_en)) ? 3 : 4;                         // 4: the second stop bit, no cover
+    tag = {1'b0, two, (spike_at != 0 && kind != 4) ? 4'(1 + 3 * kind + spike_at - 7) : 4'd0};
+    if (expect_it) expect_frame(b, parity_en, bad_par, bad_stop, tag);
     for (int unsigned i = 0; i < bits.size(); i++) begin
       int unsigned len;
       len = (i == bits.size() - 1) ? last_ticks : 16;
@@ -206,7 +226,6 @@ module tb_uart_receiver;
         hold_ticks(bits[i], spike_at);           // ticks 0 .. spike_at - 1 of the bit
         hold_ticks(!bits[i], 1);                 // tick spike_at
         hold_ticks(bits[i], len - spike_at - 1);
-        n_spike[spike_at - 7] += 1;
       end else begin
         hold_ticks(bits[i], len);
       end
@@ -224,7 +243,7 @@ module tb_uart_receiver;
     for (int f = 0; f < 3; f++) begin
       frame_bits(bs[f], parity_en, parity_odd, two, 1'b0, 1'b0);
       foreach (fb[i]) all.push_back(fb[i]);
-      expect_frame(bs[f], parity_en, 1'b0, 1'b0);
+      expect_frame(bs[f], parity_en, 1'b0, 1'b0, {1'b1, two, 4'd0});
     end
     tb_ = 100.0e6 / (rate * (1.0 + x));
     t = 0.0; c_prev = 0;
@@ -234,8 +253,16 @@ module tb_uart_receiver;
       hold_cyc(all[i], c - c_prev);
       c_prev = c;
     end
-    n_far = n_far + 1;
   endtask
+
+  function automatic string kind_name(input int kd);   // a string, not a ?: of literals (padded to the longest)
+    case (kd)
+      0:       kind_name = "a data";
+      1:       kind_name = "the start";
+      2:       kind_name = "the parity";
+      default: kind_name = "the first stop";
+    endcase
+  endfunction
 
   task automatic set_fmt(input bit pen, input bit podd);
     @(posedge clk);
@@ -296,6 +323,16 @@ module tb_uart_receiver;
       send_ticks(8'hFF, 1'b0, 1'b0, 1'b0, 16, 6, s, 1'b1);
     end
     quiet(5);
+    // A one-tick spike at ticks 7, 8 and 9 of the start bit, the parity bit and the first stop bit: outvoted
+    // (D-078 votes every bit; M134-10).
+    set_fmt(1'b1, 1'b0);
+    for (int unsigned s = 7; s <= 9; s++) begin
+      send_ticks(8'hA5, 1'b0, 1'b0, 1'b0, 16, 0, s, 1'b1);       // start bit
+      send_ticks(8'h5A, 1'b0, 1'b0, 1'b0, 16, 9, s, 1'b1);       // parity bit
+      send_ticks(8'h3C, 1'b0, 1'b0, 1'b0, 16, 10, s, 1'b1);      // first stop bit
+      quiet(12);   // a 0 at the stop bit's tick 9 re-arms (D-078) into a false start, over 9 ticks later
+    end
+    set_fmt(1'b0, 1'b0);
     // False starts: low pulses of 1 to 7 ticks (REQ-FUNC-020), each followed by a good frame.
     for (int unsigned w = 1; w <= 7; w++) begin
       hold_ticks(1'b0, w);
@@ -332,7 +369,7 @@ module tb_uart_receiver;
     quiet(5);
     set_fmt(1'b0, 1'b0);
     // A break: the line low for 30 bit times gives one byte 0x00 with its framing error, then nothing (UB-02).
-    expect_frame(8'h00, 1'b0, 1'b0, 1'b1);
+    expect_frame(8'h00, 1'b0, 1'b0, 1'b1, 6'd0);
     hold_ticks(1'b0, 30 * 16);
     if (busy == 1'b0 && sb.size() == 0) n_brk_quiet = n_brk_quiet + 1;
     quiet(20);
@@ -350,10 +387,11 @@ module tb_uart_receiver;
     for (int unsigned p = 0; p < 3; p++) begin
       @(negedge clk); while (tick !== 1'b1) @(negedge clk);
       sync1();                                                  // the cycle after a tick
+      idle_dropped = 1'b0;
       hold_cyc(1'b0, 1 + p);                                    // low for 1 to 3 cycles, no tick inside
       hold_cyc(1'b1, 1);
-      n_between = n_between + 1;
       quiet(3);
+      if (!idle_dropped) n_between = n_between + 1;             // the DUT stayed in IDLE: not seen
     end
     // div 1: a tick every cycle.
     set_div(1);
@@ -369,6 +407,7 @@ module tb_uart_receiver;
       for (int f = 0; f < 8; f++) begin
         if (f[1:0] == 2'b10) continue;                          // odd without parity enable
         set_fmt(f[0], f[1]);
+        repeat (f) sync1();                                     // the first edge f cycles after a tick cycle
         send_far(8'h55, 8'h00, 8'hFF, f[2], d == 0 ? 230400.0 : 115200.0, 0.03);
         quiet(3);
         send_far(8'hAA, 8'hFF, 8'h00, f[2], d == 0 ? 230400.0 : 115200.0, -0.03);
@@ -428,14 +467,15 @@ module tb_uart_receiver;
     tb_cover("frame 8N1/8N2 taken (no parity)", n_fmt[2'b00]);
     tb_cover("frame 8E taken", n_fmt[2'b01]);
     tb_cover("frame 8O taken", n_fmt[2'b11]);
-    tb_cover("two stop bits sent (the second not looked at)", n_stop2);
+    tb_cover("two stop bits: pushed as sent (the second not looked at)", n_stop2);
     tb_cover("div 1: a tick every cycle", n_div1);
     tb_cover("div 5 or more", n_divbig);
-    tb_cover("spike at tick 7 of a data bit, outvoted", n_spike[0]);
-    tb_cover("spike at tick 8 of a data bit, outvoted", n_spike[1]);
-    tb_cover("spike at tick 9 of a data bit, outvoted", n_spike[2]);
+    for (int kd = 0; kd < 4; kd++)
+      for (int t = 7; t <= 9; t++)
+        tb_cover($sformatf("spike at tick %0d of %s bit: outvoted, pushed as sent", t, kind_name(kd)),
+                 n_spike[3 * kd + t - 7]);
     tb_cover("false start rejected", n_false);
-    tb_cover("low pulse between two ticks (not seen)", n_between);
+    tb_cover("low pulse between two ticks: the DUT stayed in IDLE", n_between);
     tb_cover("framing error", n_fe);
     tb_cover("parity error, even", n_pe_even);
     tb_cover("parity error, odd", n_pe_odd);
@@ -448,7 +488,7 @@ module tb_uart_receiver;
     tb_cover("frames pushed that saw a format change", n_fmt_mid);
     for (int p = 0; p < 5; p++)
       tb_cover($sformatf("line fell %0d cycles before the detecting tick's cycle (div 5)", p), n_phase[p]);
-    tb_cover("far-end bursts at +-3 % (BAUDDIV 27 and 54, each format)", n_far);
+    tb_cover("far-end frames at +-3 % pushed as sent (BAUDDIV 27 and 54, each format)", n_far);
     tb_cover("reset mid-frame: idle 1, push 0 at once", n_rst_mid);
     tb_finish();
   end

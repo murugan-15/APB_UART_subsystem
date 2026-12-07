@@ -29,6 +29,11 @@ module uart_transmitter (
   output logic       done         // the frame's last cycle with the TX FIFO empty (TX_DONE set, D-020)
 );
 
+  localparam int unsigned TICKS  = 16;               // ticks per bit (16x oversampling, REQ-FUNC-015, -016)
+  localparam int unsigned BITS   = 8;                // data bits per frame
+  localparam int unsigned TCNT_W = $clog2(TICKS);    // tick in a bit, 0 to 15: 4 bits (D-091)
+  localparam int unsigned BIDX_W = $clog2(BITS);     // data index, 0 to 7: 3 bits (D-091)
+
   typedef enum logic [2:0] {
     IDLE   = 3'd0,
     START  = 3'd1,
@@ -37,20 +42,20 @@ module uart_transmitter (
     STOP   = 3'd4
   } state_t;                              // codes 5 to 7 unused: they go to IDLE (D-090)
 
-  state_t     state_q, state_d;
-  logic [3:0] tick_cnt_q, tick_cnt_d;     // ticks of the current bit already counted, 0 to 15 (D-091)
-  logic [2:0] bit_idx_q, bit_idx_d;       // data bit on tx, 0 to 7 (D-088)
-  logic       stop_idx_q, stop_idx_d;     // stop bit on tx: 0 the first, 1 the second (D-088)
-  logic [7:0] shift_q, shift_d;           // the byte, shifted right one place per data bit (not reset, D-093)
-  logic       par_bit_q, par_bit_d;       // the frame's parity bit, taken at the pop (not reset)
-  logic       par_en_q, par_en_d;         // the frame's PARITY_EN, taken at the pop (not reset)
-  logic       stop2_q, stop2_d;           // the frame's STOP2, taken at the pop (not reset)
-  logic       tx_q, tx_d;                 // the serial output register, reset 1
+  state_t            state_q, state_d;
+  logic [TCNT_W-1:0] tick_cnt_q, tick_cnt_d;  // ticks of the current bit already counted, 0 to 15 (D-091)
+  logic [BIDX_W-1:0] bit_idx_q, bit_idx_d;    // data bit on tx, 0 to 7 (D-088)
+  logic              stop_idx_q, stop_idx_d;  // stop bit on tx: 0 the first, 1 the second (D-088)
+  logic [7:0]        shift_q, shift_d;        // the byte, shifted right one place per data bit (not reset, D-093)
+  logic              par_bit_q, par_bit_d;    // the frame's parity bit, taken at the pop (not reset)
+  logic              par_en_q, par_en_d;      // the frame's PARITY_EN, taken at the pop (not reset)
+  logic              stop2_q, stop2_d;        // the frame's STOP2, taken at the pop (not reset)
+  logic              tx_q, tx_d;              // the serial output register, reset 1
 
-  logic       bit_end;                    // the 16th tick of the bit on tx
-  logic       data_bit;                   // the data bit the next cycle puts on tx: shift_d[0]
+  logic              bit_end;                 // the 16th tick of the bit on tx
+  logic              data_bit;                // the data bit the next cycle puts on tx: shift_d[0]
 
-  assign bit_end = tick && (tick_cnt_q == 4'd15);
+  assign bit_end = tick && (tick_cnt_q == TCNT_W'(TICKS - 1));
   assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
   assign idle    = (state_q == IDLE);
   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
@@ -66,12 +71,12 @@ module uart_transmitter (
     par_bit_d  = par_bit_q;
     par_en_d   = par_en_q;
     stop2_d    = stop2_q;
-    if (state_q != IDLE && tick) tick_cnt_d = tick_cnt_q + 4'd1;   // wraps 15 to 0 at each bit end
+    if (state_q != IDLE && tick) tick_cnt_d = tick_cnt_q + TCNT_W'(1);   // wraps 15 to 0 at each bit end
     case (state_q)
       IDLE: begin
         if (pop) begin
           state_d    = START;
-          tick_cnt_d = 4'd0;
+          tick_cnt_d = '0;
           shift_d    = fifo_rdata;
           par_bit_d  = (^fifo_rdata) ^ parity_odd;   // even: the data's XOR; odd: its inverse
           par_en_d   = parity_en;
@@ -81,14 +86,14 @@ module uart_transmitter (
       START: begin
         if (bit_end) begin
           state_d   = DATA;
-          bit_idx_d = 3'd0;
+          bit_idx_d = '0;
         end
       end
       DATA: begin
         if (bit_end) begin
           shift_d   = shift_q >> 1;
-          bit_idx_d = bit_idx_q + 3'd1;
-          if (bit_idx_q == 3'd7) begin
+          bit_idx_d = bit_idx_q + BIDX_W'(1);
+          if (bit_idx_q == BIDX_W'(BITS - 1)) begin
             if (par_en_q) state_d = PARITY;               // if/else, not ?: (Icarus needs a cast on an enum ?:)
             else          state_d = STOP;
             stop_idx_d = 1'b0;
@@ -126,8 +131,8 @@ module uart_transmitter (
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       state_q    <= IDLE;
-      tick_cnt_q <= 4'd0;
-      bit_idx_q  <= 3'd0;
+      tick_cnt_q <= '0;
+      bit_idx_q  <= '0;
       stop_idx_q <= 1'b0;
       tx_q       <= 1'b1;
     end else begin

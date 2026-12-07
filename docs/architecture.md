@@ -93,12 +93,12 @@ unused: tied off with a waiver next to it at Gate 5 (conventions rule 20).
 
 ## Reset (D-093, D-001)
 
-Reset: the state machines, indices and counters (to IDLE and 0), the FIFO pointers, CTRL, BAUDDIV, INT_EN and INT_STATUS (values
-in REQ-RST-001), BAUDDIV's pending
-register (0) and divisor in use (54, as BAUDDIV), the held LOOPBACK (0), the uart_rx synchronizer and the receiver's previous sample (to 1, the idle line),
-every other synchronizer (v1.0 Gray-pointer, toggle, handshake) to 0, the reset synchronizers to the asserted state
-(each domain leaves reset on its own clock), and uart_tx (to 1). Not reset (written before
-read): the FIFO arrays, the shift and vote registers, each frame's captured format and the receiver's error bits.
+Reset: the state machines, indices and counters (to IDLE and 0), the FIFO pointers, CTRL, BAUDDIV, INT_EN and INT_STATUS
+(values in REQ-RST-001), BAUDDIV's pending register (0) and divisor in use (54, as BAUDDIV), the held LOOPBACK (0), the
+uart_rx synchronizer and the receiver's previous sample (to 1, the idle line), every other synchronizer (v1.0
+Gray-pointer, toggle, handshake) to 0, the reset synchronizers to the asserted state (each domain leaves reset on its
+own clock), and uart_tx (to 1). Not reset (written before read): the FIFO arrays, the shift and vote registers, each
+frame's captured format and the receiver's parity-error bit (the framing error has no flop, D-089 erratum).
 
 ## Rules fixed at Gate 3
 

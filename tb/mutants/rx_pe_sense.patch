@@ -4,7 +4,7 @@
 # Planted: parity error sense inverted (odd for even).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -70,7 +70,7 @@
+@@ -75,7 +75,7 @@
    assign stop_dec   = (state_q == STOP) && decide;
    assign rearm      = stop_dec && maj && !rx_s && rx_en;
    assign start_det  = start_edge || rearm;

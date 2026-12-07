@@ -13,16 +13,20 @@
 //               pop has parity (even: XOR of the data; odd: its inverse), one or two stop bits, each 16 ticks
 //               long (D-088, D-065); done must be high exactly in the last stop bit's 16th tick cycle when the
 //               FIFO is empty in it (D-020); idle must be high exactly outside a frame (D-060);
-//   monitor     from the tx pin alone: a falling edge outside a frame starts one; each bit is read at the
-//               middle tick of its 16 (the 8th), stop bits must read 1; the decoded byte, parity and stop
-//               count are compared with the byte and format popped (the scoreboard);
+//   monitor     from the tx pin and tick alone, told no format: a falling edge outside a frame starts one;
+//               each bit is read at the middle tick of its 16 (the 8th): the start bit, the 8 data bits, then up
+//               to 3 more (parity and stop bits, or idle); a falling edge after the data bits ends the frame and
+//               starts the next, except at bit 9's start, where it is a parity bit 0 (every frame has a stop bit
+//               before the next start). After decoding, each frame is compared with the byte and format popped
+//               (the scoreboard): start 0, the data, the parity bit, and the line high through every stop bit.
+//               An extra stop bit reads as idle time on the pin; the reference checks each bit's length;
 //   reset       a reset asserted mid-frame sets tx to 1 and idle to 1 at once, with no clock edge (D-093).
-// Scenarios (tb_cover): every frame format 8N1 to 8O2, div 1 and larger, a back-to-back burst (the next pop
-// one tick after the frame's end, D-088), a push between ticks (the pop waits for a tick, D-082), TX_EN 0
-// with bytes waiting (no pop) and cleared mid-frame (the frame finishes, D-050), a format change mid-frame
-// (the frame keeps the format taken at the pop, D-065), done with the FIFO empty and no done with bytes
-// waiting, a push in the done cycle (done still set: the flag is read before the push), a reset mid-frame,
-// then random frames. Must fail with each tx_* mutant of tb/mutants/mutants.txt.
+// Scenarios (tb_cover): every frame format 8N1 to 8O2, each one-hot byte, div 1 and larger, a back-to-back burst
+// (the next pop one tick after the frame's end, D-088), a push between ticks (the pop waits for a tick, D-082),
+// TX_EN 0 with bytes waiting (no pop) and cleared mid-frame (the frame finishes, D-050), a format change
+// mid-frame (the frame keeps the format taken at the pop, D-065), done with the FIFO empty and no done with bytes
+// waiting, a push in the done cycle (done still set: the flag is read before the push), a reset mid-frame, then
+// random frames. Must fail with each tx_* mutant of tb/mutants/mutants.txt.
 `timescale 1ns / 1ps
 `default_nettype none
 
@@ -142,41 +146,59 @@ module tb_uart_transmitter;
     end
   end
 
-  // ---- monitor: tx pin and tick only ----
+  // ---- monitor: tx pin and tick only; the frame decoded with no format, then compared (M134-05) ----
+  localparam int unsigned M_DATA_END = 9 * 16;  // ticks from the start edge to the end of data bit 7
+  localparam int unsigned M_TAIL_END = 11 * 16 + 8;  // the middle of the third bit after the data
   bit          m_busy = 1'b0;
   logic        m_prev = 1'b1;
-  int unsigned m_cnt = 0;
-  logic        m_bits[$];
-  int unsigned n_mon = 0;
-  /* verilator lint_off UNUSEDSIGNAL */
-  logic [2:0]  f_head = 3'b000;               // the oldest undecoded frame's format; [1] (odd) is checked from sb_fmt
-  /* verilator lint_on UNUSEDSIGNAL */
+  int unsigned m_cnt = 0;                     // ticks counted since the start edge
+  logic        m_bits[$];                     // the bits read at their middles, start bit first
+  int unsigned n_mon = 0, n_onehot = 0;
+  // A static task: Icarus 13.0 aborts on a queue in an automatic task (probe p29).
+  task m_close();                             // compare the decoded frame with the oldest pop; end it
+    logic [7:0]  b;
+    logic [2:0]  f;                           // {stop2, parity_odd, parity_en}
+    int unsigned p, ns;
+    bit          ok;
+    if (sb_byte.size() == 0) begin
+      `TB_CHECK(1'b0, "monitor: a frame on tx with no pop")
+    end else begin
+      f  = sb_fmt.pop_front();
+      b  = sb_byte.pop_front();
+      p  = 32'(f[0]);
+      ns = 1 + 32'(f[2]);
+      `TB_CHECK(m_bits[0] === 1'b0, "monitor: start bit read 1 at its middle")
+      ok = 1'b1;
+      for (int i = 0; i < 8; i++) begin
+        `TB_CHECK(m_bits[1 + i] === b[i], $sformatf("monitor: data bit %0d of %h read %b", i, b, m_bits[1 + i]))
+        if (m_bits[1 + i] !== b[i]) ok = 1'b0;
+      end
+      if (ok && b != 8'h00 && (b & (b - 8'h01)) == 8'h00) n_onehot = n_onehot + 1;   // a one-hot byte decoded
+      `TB_CHECK(m_bits.size() >= 9 + p + ns,
+                $sformatf("monitor: the line fell %0d bits after the start of %h, before its %0d stop bits ended",
+                          m_bits.size(), b, ns))
+      if (f[0] && m_bits.size() > 9)
+        `TB_CHECK(m_bits[9] === ((^b) ^ f[1]), $sformatf("monitor: parity of %h read %b", b, m_bits[9]))
+      for (int i = 9 + p; i < 9 + p + ns && i < m_bits.size(); i++)
+        `TB_CHECK(m_bits[i] === 1'b1, $sformatf("monitor: stop bit %0d of %h read 0", i - 9 - p, b))
+      n_mon = n_mon + 1;
+    end
+    m_busy = 1'b0;
+  endtask
   always @(negedge clk) begin
     if (!rst_n) begin
       m_busy = 1'b0; m_prev = 1'b1;
     end else begin
-      if (!m_busy && m_prev === 1'b1 && tx === 1'b0) begin       // a start bit begins in this cycle
-        m_busy = 1'b1; m_cnt = 0; m_bits.delete();
+      if (m_prev === 1'b1 && tx === 1'b0) begin                  // a falling edge in this cycle
+        if (m_busy && m_cnt > M_DATA_END) m_close();             // after the data, not at bit 9's start: a new start
+        if (!m_busy) begin
+          m_busy = 1'b1; m_cnt = 0; m_bits.delete();
+        end
       end
       if (m_busy && tick) begin
         m_cnt = m_cnt + 1;
         if (m_cnt % 16 == 8) m_bits.push_back(tx);                // the middle tick of each bit
-        if (sb_fmt.size() != 0) f_head = sb_fmt[0];   // a copy: Icarus takes no bit select of a queue element
-        if (sb_fmt.size() != 0 && m_bits.size() == 10 + 32'(f_head[0]) + 32'(f_head[2]) && m_cnt % 16 == 8) begin
-          logic [7:0] b;
-          logic [2:0] f;
-          f = sb_fmt.pop_front();
-          b = sb_byte.pop_front();
-          `TB_CHECK(m_bits.size() == 10 + 32'(f[0]) + 32'(f[2]), "monitor: frame length differs from the popped format")
-          `TB_CHECK(m_bits[0] === 1'b0, "monitor: start bit read 1 at its middle")
-          for (int i = 0; i < 8; i++)
-            `TB_CHECK(m_bits[1 + i] === b[i], $sformatf("monitor: data bit %0d of %h read %b", i, b, m_bits[1 + i]))
-          if (f[0]) `TB_CHECK(m_bits[9] === ((^b) ^ f[1]), $sformatf("monitor: parity of %h read %b", b, m_bits[9]))
-          for (int i = 9 + f[0]; i < m_bits.size(); i++)
-            `TB_CHECK(m_bits[i] === 1'b1, $sformatf("monitor: stop bit %0d of %h read 0", i - 9 - f[0], b))
-          n_mon = n_mon + 1;
-          m_busy = 1'b0;          // a new start is looked for from the next falling edge (after the stop bit)
-        end
+        if (m_cnt == M_TAIL_END) m_close();
       end
       m_prev = tx;
     end
@@ -227,6 +249,10 @@ module tb_uart_transmitter;
       push(8'h5A ^ 8'(f));
       wait_idle_empty();
     end
+    // Each one-hot byte (REQ-FUNC-015's coverage), 8N1.
+    set_fmt(3'b000);
+    for (int i = 0; i < 8; i++) push(8'(1 << i));
+    wait_idle_empty();
     // A push between ticks waits for a tick (div 5).
     @(posedge clk); div <= 5;
     repeat (2) @(negedge clk);
@@ -291,7 +317,7 @@ module tb_uart_transmitter;
       if (r[29:28] == 0) wait_idle_empty();
     end
     wait_idle_empty();
-    repeat (40) @(negedge clk);
+    while (m_busy) @(negedge clk);                    // the monitor closes the last frame at its tail's end
 
     `TB_CHECK(n_mon == n_frames && sb_byte.size() == 0, $sformatf("monitor decoded %0d frames of %0d", n_mon, n_frames))
     tb_cover("frame 8N1", n_fmt[3'b000]);
@@ -311,6 +337,7 @@ module tb_uart_transmitter;
     tb_cover("no done: frame end with bytes waiting", n_nodone);
     tb_cover("a push in the done cycle (done still set)", n_push_done);
     tb_cover("reset mid-frame: tx and idle 1 at once", n_rst_mid);
+    tb_cover("one-hot bytes decoded by the monitor", n_onehot);
     tb_finish();
   end
 

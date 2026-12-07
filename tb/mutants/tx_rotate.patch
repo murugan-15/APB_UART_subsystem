@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tx_rotate (tb/mutants/mutants.txt): applied by make sim MUT=tx_rotate to a copy of rtl/ in build/mut/.
+# Planted: the data bits sent in a rotated order (bit 0, then bits 7 down to 1), not LSB first. Not REQ-FUNC-015's twin
+# msb_first (MSB first), which is the cycle model's plant (M134-13).
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -91,7 +91,7 @@
+       end
+       DATA: begin
+         if (bit_end) begin
+-          shift_d   = shift_q >> 1;
++          shift_d   = {shift_q[6:0], shift_q[7]};
+           bit_idx_d = bit_idx_q + BIDX_W'(1);
+           if (bit_idx_q == BIDX_W'(BITS - 1)) begin
+             if (par_en_q) state_d = PARITY;               // if/else, not ?: (Icarus needs a cast on an enum ?:)

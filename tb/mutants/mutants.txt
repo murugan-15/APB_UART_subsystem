@@ -22,8 +22,12 @@
 # so until then the directed test catching them is a rule-18 result.
 # The rx_* mutants are uart_receiver's own rules (D-017, D-050, D-065, D-073, D-078, D-001/D-093) at its ports; the
 # rows that carry them (REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004, REQ-RST-001) are checked on the
-# whole block at M1.6, so until then the directed test catching them is a rule-18 result (rx_no_vote, rx_msb and
-# rx_late are the named twins of REQ-FUNC-016 and REQ-TIM-004 in the cycle model; their row checks come at M1.6).
+# whole block at M1.6, so until then the directed test catching them is a rule-18 result. RTL forms of the rows'
+# named twins: rx_no_vote and rx_msb (no_vote, rx_msb: REQ-FUNC-016), rx_late (REQ-TIM-004), rx_no_false_start
+# (no_false_start: REQ-FUNC-020; its fs_late has no patch yet: an M1.6 item), rx_no_rearm and rx_rearm_fe (no_rearm,
+# rearm_fe: REQ-FUNC-021), tx_pop_any_phase (pop_any_phase: REQ-FUNC-015; its msb_first is not tx_rotate, M134-13);
+# their row checks come at M1.6. tb/mutants/tx_comb.patch is not a row: no simulation sees a combinational tx
+# (M134-04), so it is the planted error of make lint's registered-output check (scripts/reg_out_check.py).
 # name              plant                test           row      expect
 sync_1flop          patch                uart_sync2     rule-18  caught
 rst_1flop           patch                uart_rst_sync  rule-18  caught
@@ -48,7 +52,7 @@ tx_pop_any_phase    patch                uart_transmitter rule-18  caught
 tx_txen_ignored     patch                uart_transmitter rule-18  caught
 tx_txen_abort       patch                uart_transmitter rule-18  caught
 tx_fmt_live         patch                uart_transmitter rule-18  caught
-tx_msb_first        patch                uart_transmitter rule-18  caught
+tx_rotate           patch                uart_transmitter rule-18  caught
 tx_par_sense        patch                uart_transmitter rule-18  caught
 tx_done_busy        patch                uart_transmitter rule-18  caught
 tx_no_gap           patch                uart_transmitter rule-18  caught

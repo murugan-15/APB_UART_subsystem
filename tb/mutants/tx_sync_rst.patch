@@ -4,7 +4,7 @@
 # Planted: synchronous reset: a reset mid-frame waits for an edge (D-001, D-093).
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -123,7 +123,7 @@
+@@ -128,7 +128,7 @@
      endcase
    end
  
@@ -12,4 +12,4 @@
 +  always_ff @(posedge clk) begin
      if (!rst_n) begin
        state_q    <= IDLE;
-       tick_cnt_q <= 4'd0;
+       tick_cnt_q <= '0;

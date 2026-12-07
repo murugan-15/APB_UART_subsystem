@@ -47,6 +47,7 @@ Design rules:
 | p26_covergroup | bins and a cross are counted: 37.5 after one sample, then 100 from `get_inst_coverage()`; the type-level query is pinned as a gap | verilator, verilator-type-coverage, iverilog |
 | p27_fst_dump | both simulators write a real FST file | verilator, iverilog |
 | p28_hier_ref | the testbench top wires a sub-instance's internal strobe and byte to a checker's ports by hierarchical reference (D-105): 10 strobes in 40 cycles, each with its byte; a wrong path stops elaboration | verilator, iverilog, verilator-twin, iverilog-twin |
+| p29_queue_auto_task | `size()` of a queue declared in an automatic task: Verilator runs it; Icarus 13.0 aborts at time 0 (a known limit, FAIL in the baseline); the same task with the queue at module level runs on Icarus | verilator, iverilog-module, iverilog-auto |
 
 Changing the baseline: inspect `build/probe/diff.txt`, explain the change
 in `docs/bug_log.md` or `docs/conventions.md`, then `make probe-accept`.
