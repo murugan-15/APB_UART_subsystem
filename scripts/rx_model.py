@@ -65,7 +65,8 @@ def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False
             rearm_start=False):
     """Run the receiver over the line; return the pushes (byte, parity error, framing error). With `line` (one level
     per cycle from cycle 0, shared tick only) the line is that list and bits, start and period are not used; with
-    `rearm_start` a false start whose tick-9 sample is 0 re-arms into START at that tick (M134-03's option)."""
+    `rearm_start` a false start whose tick-9 sample is 0 re-arms into START at that tick (D-106; parts 1 to 5 run
+    without it, part 6 shows it moves no limit)."""
     sample_kind, tick_kind, rearm = cand
     nbits = 10 + parity                                   # start, 8 data, parity, first stop (D-062)
     end = (len(line) if line is not None else start + len(bits) * period) + tail * D
@@ -123,7 +124,7 @@ def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False
                     got.append(b)
                     if k == 0 and b == 1 and reject:      # false-start rejection: the start bit's sample is 1
                         frame = False
-                        if rearm_start and s == 0:         # M134-03's option: re-arm as STOP does
+                        if rearm_start and s == 0:         # D-106: re-arm as STOP does
                             frame, t, votes, got = True, 0, [], []
                     elif k == nbits - 1:
                         data = got[1:9]
@@ -316,9 +317,9 @@ def main():
     print(f'  widths that push a byte: {len(bad)} of {8 * 54}; the narrowest pulse that pushes: {first} cycles')
     if bad:
         fails.append(f'5: glitches of {bad[:5]} cycles push a byte with false-start rejection on')
-    print('6. a false start whose tick-9 sample is 0 (M134-03): a low glitch of w ticks on an idle line, then a burst '
+    print('6. a false start whose tick-9 sample is 0 (M134-03, D-106): a low glitch of w ticks on an idle line, then a burst '
           '(0x55, 0xA3, 8N1) whose start edge falls at every cycle from the glitch\'s tick 6 to its tick 10 (ticks counted '
-          'from the glitch\'s detecting tick); the receiver as decided (D-073, D-078) and with the re-arm extended to START')
+          'from the glitch\'s detecting tick); the receiver of D-073 and D-078 alone, and with D-106\'s re-arm in START')
     want6 = [(0x55, False, False), (0xA3, False, False)]
     burst = [b for x in (0x55, 0xA3) for b in frame_bits(x, False, False)]
     for D in (54, 3):
@@ -341,7 +342,7 @@ def main():
                         where.add((w, e // D))
             ws = sorted({w for w, _ in where})
             es = sorted({e for _, e in where})
-            print(f'  D = {D:2d}, {"re-arm at START too" if rs else "as decided (D-078)"}: bursts received wrongly at '
+            print(f'  D = {D:2d}, {"with the START re-arm (D-106)" if rs else "D-078 alone, no START re-arm"}: bursts received wrongly at '
                   f'{lost} of {runs} (glitch width, edge) positions' + (f'; glitch widths {ws[0]} to {ws[-1]} ticks, '
                   f'edge in tick {es[0]} to {es[-1]} after the detecting tick' if where else ''))
             if rs and lost:

@@ -4,7 +4,7 @@
 # Planted: each bit from the tick-8 sample alone (no majority; REQ-FUNC-016's twin no_vote).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -70,7 +70,7 @@
+@@ -74,7 +74,7 @@
    assign tick_nxt   = tick_cnt_q + TCNT_W'(1);   // wraps 15 to 0 at each bit end
    assign keep_pt    = tick && in_frame && ((tick_nxt == TCNT_W'(7)) || (tick_nxt == TCNT_W'(8)));
    assign decide     = tick && in_frame && (tick_nxt == TCNT_W'(9));
@@ -12,4 +12,4 @@
 +  assign maj        = vote_q[0] | (vote_q[1] & rx_s & 1'b0);
    assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
    assign stop_dec   = (state_q == STOP) && decide;
-   assign rearm      = stop_dec && maj && !rx_s && rx_en;
+   assign rearm      = ((state_q == START) || (state_q == STOP)) && decide && maj && !rx_s && rx_en;

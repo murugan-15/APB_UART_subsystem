@@ -153,6 +153,7 @@ PLANTS = {                                   # name: (row it breaks, description
     'rx_late':      ('REQ-TIM-004', 'the receiver votes each bit after the start bit at ticks 11 to 13 instead of 7 to 9'),
     'no_vote':      ('REQ-FUNC-016', 'the receiver takes each bit from the tick-8 sample alone (no majority, D-078)'),
     'no_rearm':     ('REQ-FUNC-021', 'the receiver waits for a new falling edge after a good stop bit (no re-arm in STOP, D-078)'),
+    'no_rearm_start': ('REQ-FUNC-021', 'the receiver waits for a new falling edge after a false start whose tick-9 sample is 0 (no re-arm in START, D-106)'),
     'rearm_fe':     ('REQ-FUNC-021', 'the receiver also re-arms after a first stop bit whose majority is 0 (a framing error)'),
     'no_false_start': ('REQ-FUNC-020', 'the receiver takes a start bit whose majority is 1 as a frame (no false-start rejection, D-073)'),
     'fs_late':      ('REQ-FUNC-020', 'after a false start the receiver returns to IDLE only after the start bit\'s 16th tick'),
@@ -328,6 +329,8 @@ class Slave:
                 if len(sm) == 1 and sm[0] == 1 and k % 16 == pts[2] and p != 'no_false_start':
                     # D-073: a false start, back to IDLE with no push ('fs_late': only at the start bit's 16th tick)
                     rxf = [rxf[0], k, sm, vt] if p == 'fs_late' else None
+                    if p not in ('fs_late', 'no_rearm_start') and sample == 0 and (ctrl & RX_EN or p == 'rxen_ignored'):
+                        rxf, rx_start = [ctrl & FMT, 0, [], []], True      # D-106: re-arm in START
                 elif p == 'fs_late' and len(sm) == 1 and sm[0] == 1 and k >= 16:
                     rxf = None
                 elif len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
@@ -503,7 +506,7 @@ COV = {
           'read of a byte with both error bits', 'VERSION read', 'write to VERSION',
           'VERSION read after a write to VERSION'),
     'B': ('BAUDDIV load during a break', 'tx frame 8N1', 'tx frame with parity', 'tx frame with 2 stop bits', 'rx frame with a framing error',
-          'rx frame with a parity error', 'false start rejected', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
+          'rx frame with a parity error', 'false start rejected', 're-arm at a false start', 'second stop bit 0 not checked', 'tx_en cleared during a frame',
           'rx_en cleared during a frame', 'frame sent with RX_EN 0', 'format change during a tx frame',
           'format change during an rx frame', 'TX_DONE set', 'irq from TX_DONE', 'baud load deferred by a frame',
           'tick at once after a load to a smaller divisor',
@@ -860,9 +863,16 @@ class Checker:
             r = self.rxm
             if r is not None and r['fr'].get('glitch') and tick:
                 r['n'] = r.get('n', 0) + 1
-                if r['n'] >= 10 and not after['rx_idle']:      # n counts the detecting tick as 1; the vote is at tick 9 after it
+                # n counts the ticks after the detecting tick: the start bit is decided at n = 9 (D-078)
+                if r['n'] == 9 and out['rx_s'] == 0 and ctrl0 & RX_EN and not out['rx_start']:
+                    self.fail('REQ-FUNC-021', 'no re-arm at a false start whose tick-9 sample is 0 (D-106)')
+                elif r['n'] == 9 and out['rx_start']:           # D-106: the false start re-arms; that tick is the frame's
+                    self.bump('false start rejected', 1)       #   detecting tick
+                    self.bump('re-arm at a false start', 1)
+                    self.rxm = r = None
+                elif r['n'] >= 10 and not after['rx_idle']:    # IDLE from the tick after the start bit's decision
                     self.fail('REQ-FUNC-020', f'receiver not in IDLE after the start bit\'s sample ({r["n"]} ticks)')
-            if r is not None and r['fr'].get('glitch') and push is None and after['rx_idle']:
+            if r is not None and r['fr'].get('glitch') and push is None and after['rx_idle'] and not out['rx_start']:
                 self.bump('false start rejected', 1)
                 self.rxm = r = None
             if push is not None and r is not None and r['fr'].get('glitch'):
@@ -981,9 +991,11 @@ class Driver:
     def in_start(self):
         return bool(self.bits) and self.i == 0
 
-    def glitch(self, ticks):
-        """A low pulse of `ticks` baud ticks on uart_rx, then the line high (a false start, D-073)."""
-        self.todo.append(('glitch', ticks))
+    def glitch(self, ticks, high=None):
+        """A low pulse of `ticks` baud ticks on uart_rx, then the line high (a false start, D-073); with `high`, the
+        line high for that many ticks only, so the next frame's start edge falls at tick ticks + high after the pulse's
+        detecting tick (9: only the re-arm in START receives it, D-106)."""
+        self.todo.append(('glitch', ticks, high))
 
     def brk(self, bits):
         """A break: uart_rx low for `bits` bit times, then high (UB-02: one byte 0x00 with its framing error)."""
@@ -1007,8 +1019,11 @@ class Driver:
                 self.env.c.line_start(dict(byte=0, stop1=0, par=par, one_stop=False, brk=True))
                 return
             if self.todo[0][0] == 'glitch':
-                n = self.todo.pop(0)[1]
-                self.bits, self.i, self.k, self.blen = [0] + [1] * (32 // n + 2), 0, 0, n
+                _, n, high = self.todo.pop(0)
+                if high is None:
+                    self.bits, self.i, self.k, self.blen = [0] + [1] * (32 // n + 2), 0, 0, n
+                else:
+                    self.bits, self.i, self.k, self.blen = [0] * n + [1] * high, 0, 0, 1
                 self.env.c.line_start(dict(byte=None, stop1=1, par=None, one_stop=False, glitch=True))
                 return
             self.blen = 16
@@ -1228,6 +1243,8 @@ def run_b(e, seed):
     for n in (1, 4, 7):                                  # D-073: low pulses under half a bit are false starts, no push
         d.glitch(n)
     d.send(0x35)                                         # a real frame right after the last pulse
+    d.glitch(3, high=6)                                  # D-106: the next start edge at the pulse's tick 9
+    d.send(0x5C)                                         # received only by the re-arm in START
     d.send(0x00, spike=3)                                # a one-tick spike at tick 8 of data bit 2: outvoted (D-078)
     e.wait_idle()
     t(False, RXDATA)

@@ -4,7 +4,7 @@
 # Planted: the previous sample updated every cycle, not on ticks only (D-017).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -91,7 +91,7 @@
+@@ -95,7 +95,7 @@
      pe_d       = pe_q;
      par_en_d   = par_en_q;
      par_odd_d  = par_odd_q;

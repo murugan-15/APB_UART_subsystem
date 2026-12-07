@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 //
-// uart_receiver: the serial receiver (D-089 state machine, D-017, D-062, D-065, D-073, D-078, D-090, D-091, D-093).
+// uart_receiver: the serial receiver (D-089 state machine, D-017, D-062, D-065, D-073, D-078, D-090, D-091, D-093,
+// D-106).
 // Domain: clk (pclk before v1.0, clk_uart from v1.0, D-051); rst_n the domain's synchronized reset.
 // rx_s is the synchronized line (after the 2-flop synchronizer and, at v1.0, the loopback mux, D-083); this block
 // looks at it only on ticks. IDLE starts a frame on a tick with the previous sample 1, rx_s 0 and rx_en 1 (D-017);
 // that is the detecting tick, and the frame format (parity_en, parity_odd) is taken in it (D-065). Each bit (start,
 // data LSB first, parity, the first stop bit) is the majority of rx_s at ticks 7, 8 and 9 of the bit counted from
-// the detecting tick, decided at tick 9 (D-078). A start bit whose majority is 1 is a false start: back to IDLE,
-// no push (D-073). The byte is pushed at the first stop bit's tick 9 with its framing error (that bit's majority 0,
-// D-062; a second stop bit is never looked at) and its parity error (D-078, D-062). In that same tick the receiver
-// re-arms into START when the stop bit's majority is 1, rx_s is 0 and rx_en is 1 (D-078), else goes to IDLE.
+// the detecting tick, decided at tick 9 (D-078). A start bit whose majority is 1 is a false start: no push, back
+// to IDLE (D-073) unless the re-arm below applies (D-106). The byte is pushed at the first stop bit's tick 9 with its
+// framing error (that bit's majority 0, D-062; a second stop bit is never looked at) and its parity error (D-078,
+// D-062). In that same tick the receiver re-arms into START when the stop bit's majority is 1, rx_s is 0 and rx_en
+// is 1 (D-078), else goes to IDLE; a false start re-arms the same way at its tick 9 (D-106). Either way ticks 7 and
+// 8 sampled 1 and tick 9 samples 0: a falling edge at tick 9, which IDLE, entered a tick later with the previous
+// sample 0, would miss.
 // rx_en gates only a frame's start (detection and re-arm); a frame in flight finishes (D-050). idle is the state
 // machine's IDLE (D-060). The previous sample is updated on every tick, in every state (D-017), and resets to 1
 // (D-093), so after a break the receiver waits in IDLE for the line to go high (one byte per break, UB-02, D-089).
@@ -60,7 +64,7 @@ module uart_receiver (
   logic              maj;                     // the bit's majority: samples of ticks 7, 8 and rx_s now (tick 9)
   logic              start_edge;              // IDLE sees a falling edge on a tick with rx_en 1 (D-017)
   logic              stop_dec;                // the first stop bit's tick 9: the push
-  logic              rearm;                   // re-arm into START at stop_dec (D-078)
+  logic              rearm;                   // re-arm into START at a start or first stop bit's tick 9 (D-078, D-106)
   logic              start_det;               // the detecting tick: start_edge or rearm (D-066)
   logic              par_calc;                // the parity error of the data in shift_q with parity bit maj
   logic [1:0]        vote_in;                 // vote_q with rx_s shifted in
@@ -73,7 +77,7 @@ module uart_receiver (
   assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
   assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
   assign stop_dec   = (state_q == STOP) && decide;
-  assign rearm      = stop_dec && maj && !rx_s && rx_en;
+  assign rearm      = ((state_q == START) || (state_q == STOP)) && decide && maj && !rx_s && rx_en;
   assign start_det  = start_edge || rearm;
   assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
   assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one
@@ -101,7 +105,7 @@ module uart_receiver (
       START: begin
         if (decide) begin
           if (maj) begin
-            state_d = IDLE;                                    // a false start: no push (D-073)
+            state_d = IDLE;                                    // a false start: no push (D-073); the re-arm overrides
           end else begin
             state_d   = DATA;
             bit_idx_d = '0;
@@ -132,7 +136,7 @@ module uart_receiver (
         state_d = IDLE;                                        // an unused code (D-090)
       end
     endcase
-    if (start_det) begin                                       // IDLE's edge or STOP's re-arm (D-017, D-078)
+    if (start_det) begin                                       // IDLE's edge or the re-arm (D-017, D-078, D-106)
       state_d    = START;
       tick_cnt_d = '0;
       par_en_d   = parity_en;                                  // the format taken at the detecting tick (D-065)
