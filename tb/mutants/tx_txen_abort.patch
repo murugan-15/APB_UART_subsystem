@@ -4,11 +4,11 @@
 # Planted: clearing TX_EN cuts the frame in flight (D-050).
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -67,6 +67,7 @@
+@@ -72,6 +72,7 @@
      par_en_d   = par_en_q;
      stop2_d    = stop2_q;
-     if (state_q != IDLE && tick) tick_cnt_d = tick_cnt_q + 4'd1;   // wraps 15 to 0 at each bit end
-+    if (!tx_en) begin state_d = IDLE; tick_cnt_d = 4'd0; end
+     if (state_q != IDLE && tick) tick_cnt_d = tick_cnt_q + TCNT_W'(1);   // wraps 15 to 0 at each bit end
++    if (!tx_en) begin state_d = IDLE; tick_cnt_d = '0; end
      case (state_q)
        IDLE: begin
          if (pop) begin

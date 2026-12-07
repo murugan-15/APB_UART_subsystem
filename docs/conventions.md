@@ -44,7 +44,8 @@ The Python tools are pinned in `requirements-tools.txt`; lcov, sigrok-cli, shell
 is checked by its version output or a VERSION file the script writes; the Python tools are reinstalled
 from `requirements-tools.txt`, which pip skips when the pins match) and exits nonzero if any step fails.
 
-Probe baseline: **52 PASS / 20 FAIL / 0 UNAVAIL** (72 checks, 28 probes, after p28 added the strobe-access
+Probe baseline: **54 PASS / 21 FAIL / 0 UNAVAIL** (75 checks, 29 probes, after p29 added the Icarus queue limit
+found at M1.4 on 2026-12-07; 52 / 20 / 0 over 72 checks and 28 probes after p28 added the strobe-access
 probe of D-105 on 2026-12-02; 48 / 20 / 0 over 68 checks and 27 probes after the second reader's
 review of 2026-11-15 added a Verilator check to p22 and made p15, p19, p21, p22, p23 and p26 assert
 what this file quotes; 47 / 20 / 0 over 67 checks after milestone M0b added p25 to p27 the same
@@ -99,6 +100,7 @@ Mac host table (§1.2), the original-line findings (§2.3) and its gotchas (§2.
 | Type-level `get_coverage()` | ❌ returns 0 with every bin hit | — | — | p26 |
 | FST waveform dump | ✅ `--trace-fst` (needs `liblz4-dev`) | ✅ `vvp -fst` | — | p27 |
 | Hierarchical reference from the testbench top into a sub-instance's internal signal, wired to a checker's ports; a wrong path stops elaboration | ✅ | ✅ | — | p28 |
+| `size()` of a queue declared in an automatic task (testbench working storage) | ✅ | ❌ vvp aborts at time 0 (assertion in `vthread_get_rd_context_item`); ✅ with the queue at module level | — | p29 |
 
 Other tools (D-013):
 
@@ -138,7 +140,9 @@ Other tools (D-013):
    check at the opposite edge.** (p04, BUG-001)
 6. **Verilator is the primary simulator.** Class-based, constrained-random
    and concurrent-SVA testbenches are Verilator-only. Icarus runs only plain
-   directed tests as a second opinion. (p05, p06, p09)
+   directed tests as a second opinion. A queue that an automatic task uses
+   is declared at module level: Icarus 13.0 aborts on `size()` of a queue
+   declared in the task. (p05, p06, p09, p29)
 7. **TBs must be Verilator lint-clean:** explicit width casts, and no
    initializers on variables declared in procedural blocks (`IMPLICITSTATIC`):
    such a variable is static, so its initializer runs once, not on every
@@ -347,7 +351,7 @@ save the decoded log under `build/reports/bringup/`. That is hard evidence for t
 | `make probe-accept` | Copies the latest probe results over `tb/probes/expected.txt` (after review) | — | yes |
 | `make sim TEST=<name> SEED=<n>` | One test, one seed, FST waveform in `build/sim/<tag>/`, `<tag>` = `<test>[_<mutant>][_<define>][_icarus]`; `SIM=icarus` runs the plain directed tests on Icarus (rule 6), `SIM=both` on Verilator then Icarus; `DEFS=<define>` builds a testbench twin; `MUT=<name>` builds against `rtl/` with `tb/mutants/<name>.patch` applied (D-099) | `build/reports/sim_<tag>.txt`, stamped (rule 22, `-dirty` also for untracked files); verdict of rule 8; exits nonzero on failure | yes |
 | `make regression` | All tests × seeds × configs; summary table | `build/reports/regression.txt` | planned |
-| `make lint` | The three readers of rule 16 on all RTL: `verilator --lint-only -Wall`, slang (`scripts/slang_check.py`) and svlint with `.svlint.toml`; then its must-fail twin `tb/mutants/lint_twin.sv`, which each reader must reject with its own planted code (rule 18) | `build/reports/lint.txt`, stamped, warnings listed, waiver counts for rtl/ (against the Makefile's maximum, rule 20) and tb/; exits nonzero on any warning, a waiver above the maximum or an accepted twin | yes |
+| `make lint` | The three readers of rule 16 on all RTL: `verilator --lint-only -Wall`, slang (`scripts/slang_check.py`) and svlint with `.svlint.toml`; then its must-fail twin `tb/mutants/lint_twin.sv`, which each reader must reject with its own planted code (rule 18); then `scripts/reg_out_check.py` (Yosys): each output a decision makes registered (uart_tx, D-085) is driven by a flop's Q with no logic between, and its twin `tb/mutants/tx_comb.patch` (tx decoded from the state) must be rejected (M134-04) | `build/reports/lint.txt`, stamped, warnings listed, waiver counts for rtl/ (against the Makefile's maximum, rule 20) and tb/; exits nonzero on any warning, a waiver above the maximum or an accepted twin | yes |
 | `make mutants [M=<name>]` | Each row of `tb/mutants/mutants.txt` (a patch applied to a copy of `rtl/`, D-099, or a testbench define) must give its expected outcome: caught (a behaviour check fails, not only a cover) or not-run (a planted build failure); a failed build never counts as caught (rule 21, D-095, BUG-003) | `build/reports/mutants.txt`; exits nonzero on any other outcome | yes |
 | `make rdl` | Generates `rdl/gen/uart_regs.h` and `docs/register_map.md` from `rdl/uart_regs.rdl` (D-007, D-071); `make check-docs` (and so CI) runs `scripts/rdl_gen.py --check`, which refuses a stale generated file or a cycle-model constant that differs from the map | exits nonzero on a stale file or a drifted constant | yes |
 | `make cut CUT=<vX.Y>` | Release cut (D-101): reruns check-docs, license, lint, every directed test on both simulators and every named mutant at the commit, then `scripts/cut_check.py`: every method each row of the cut names has current evidence or a row of `docs/cut_gaps.md` (never for the cut's defining methods), every report is current, the tree is clean, `CHANGELOG.md` has the section naming every gap; on a pass copies the reports stamped with the commit to `release/<vX.Y>/` | `scripts/cut_check.py` lists every missing item; exits nonzero on any | yes |

@@ -4,7 +4,7 @@
 # Planted: the re-arm also after a stop bit with a majority of 0 (D-078 asks for majority 1).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -68,7 +68,7 @@
+@@ -73,7 +73,7 @@
    assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
    assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
    assign stop_dec   = (state_q == STOP) && decide;

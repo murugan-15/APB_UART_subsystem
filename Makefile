@@ -86,7 +86,7 @@ lint:
 	@mkdir -p build/reports
 	@set -o pipefail; { rc=0; \
 	  echo "# command: make lint"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
-	  echo "# tools: $$(verilator --version); slang (pyslang) $$(python3 -c 'import pyslang; print(pyslang.__version__)'); $$(svlint --version)"; \
+	  echo "# tools: $$(verilator --version); slang (pyslang) $$(python3 -c 'import pyslang; print(pyslang.__version__)'); $$(svlint --version); $$(yosys -V)"; \
 	  for f in $(RTL_SRCS); do m=$$(basename $$f .sv); \
 	    out=$$(verilator --lint-only -Wall -y rtl --top-module $$m $$f 2>&1); s=$$?; echo "$$out" | grep -E '%(Error|Warning)'; \
 	    if [ $$s -eq 0 ] && ! echo "$$out" | grep -q '%Warning'; then echo "verilator -Wall $$m: 0 warnings"; \
@@ -103,6 +103,12 @@ lint:
 	  o=$$(python3 scripts/slang_check.py $$t 2>&1); grep -q 'mixed-var-assigns' <<< "$$o" && n=$$((n+1)); \
 	  o=$$(svlint -c .svlint.toml $$t 2>&1); grep -q 'blocking_assignment_in_always_ff' <<< "$$o" && n=$$((n+1)); \
 	  echo "self-test: $$n of 3 readers reject the planted file $$t for its planted fault"; [ $$n -eq 3 ] || rc=1; \
+	  python3 scripts/reg_out_check.py || rc=1; \
+	  mkdir -p build/mut/tx_comb && cp -r rtl build/mut/tx_comb/ && \
+	    patch -s -p1 --fuzz=0 -d build/mut/tx_comb < tb/mutants/tx_comb.patch; \
+	  o=$$(python3 scripts/reg_out_check.py --rtl build/mut/tx_comb/rtl 2>&1); \
+	  if grep -q '^FAIL: uart_transmitter.tx' <<< "$$o"; then echo "self-test: reg_out_check rejects tb/mutants/tx_comb.patch"; \
+	  else echo "self-test: reg_out_check accepts tb/mutants/tx_comb.patch: FAIL"; rc=1; fi; \
 	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
 

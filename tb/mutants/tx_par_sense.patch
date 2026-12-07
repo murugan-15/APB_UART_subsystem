@@ -4,9 +4,9 @@
 # Planted: parity sense inverted (odd for even).
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -73,7 +73,7 @@
+@@ -78,7 +78,7 @@
            state_d    = START;
-           tick_cnt_d = 4'd0;
+           tick_cnt_d = '0;
            shift_d    = fifo_rdata;
 -          par_bit_d  = (^fifo_rdata) ^ parity_odd;   // even: the data's XOR; odd: its inverse
 +          par_bit_d  = (^fifo_rdata) ^ !parity_odd;   // even: the data's XOR; odd: its inverse

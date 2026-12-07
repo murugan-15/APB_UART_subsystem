@@ -61,17 +61,22 @@ def frame_bits(byte, parity, stop2):
     return [0] + data + ([sum(data) % 2] if parity else []) + ([1, 1] if stop2 else [1])
 
 
-def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False, tail=40):
-    """Run the receiver over the line; return the pushes (byte, parity error, framing error)."""
+def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False, tail=40, line=None,
+            rearm_start=False):
+    """Run the receiver over the line; return the pushes (byte, parity error, framing error). With `line` (one level
+    per cycle from cycle 0, shared tick only) the line is that list and bits, start and period are not used; with
+    `rearm_start` a false start whose tick-9 sample is 0 re-arms into START at that tick (M134-03's option)."""
     sample_kind, tick_kind, rearm = cand
     nbits = 10 + parity                                   # start, 8 data, parity, first stop (D-062)
-    end = start + len(bits) * period + tail * D
+    end = (len(line) if line is not None else start + len(bits) * period) + tail * D
 
     def samp(c):                                          # synchronizer: the line two cycles earlier
+        if line is not None:
+            return line[c - 2] if 0 <= c - 2 < len(line) else 1
         i = math.floor((c - 2 - start) / period)
         return bits[i] if 0 <= i < len(bits) else 1
-    falls = [math.ceil(start + i * period) + 2 for i in range(len(bits))
-             if bits[i] == 0 and (i == 0 or bits[i - 1] == 1)]
+    falls = [] if line is not None else [math.ceil(start + i * period) + 2 for i in range(len(bits))
+                                         if bits[i] == 0 and (i == 0 or bits[i - 1] == 1)]
     pushes, prev = [], 1
     vote_at = (12,) if PLANT else ((8,) if sample_kind == 'one' else (7, 8, 9))
     if tick_kind == 'shared':
@@ -118,6 +123,8 @@ def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False
                     got.append(b)
                     if k == 0 and b == 1 and reject:      # false-start rejection: the start bit's sample is 1
                         frame = False
+                        if rearm_start and s == 0:         # M134-03's option: re-arm as STOP does
+                            frame, t, votes, got = True, 0, [], []
                     elif k == nbits - 1:
                         data = got[1:9]
                         perr = parity and (sum(data) + got[9]) % 2 == 1
@@ -151,7 +158,7 @@ def receive(bits, start, period, D, cand, parity, phase, load=None, reject=False
     return pushes
 
 
-def ok(D, cand, parity, stop2, m, load=None):
+def ok(D, cand, parity, stop2, m, load=None, rs=False):
     """True if every burst at every first-edge phase (and, with load = 'restart' or 'keep', every load position and
     old divisor) is received exactly."""
     bits = [b for x in BYTES for b in frame_bits(x, parity, stop2)]
@@ -166,7 +173,7 @@ def ok(D, cand, parity, stop2, m, load=None):
     for frac in fracs:                                     # first edge position across one tick, in ticks
         start = 1000 * D + frac * D + 0.001                # just after a cycle edge: the latest detection
         for ld in loads:
-            if receive(bits, start, period, D, cand, parity, 0, ld) != want:
+            if receive(bits, start, period, D, cand, parity, 0, ld, rearm_start=rs) != want:
                 return False
     return True
 
@@ -309,6 +316,46 @@ def main():
     print(f'  widths that push a byte: {len(bad)} of {8 * 54}; the narrowest pulse that pushes: {first} cycles')
     if bad:
         fails.append(f'5: glitches of {bad[:5]} cycles push a byte with false-start rejection on')
+    print('6. a false start whose tick-9 sample is 0 (M134-03): a low glitch of w ticks on an idle line, then a burst '
+          '(0x55, 0xA3, 8N1) whose start edge falls at every cycle from the glitch\'s tick 6 to its tick 10 (ticks counted '
+          'from the glitch\'s detecting tick); the receiver as decided (D-073, D-078) and with the re-arm extended to START')
+    want6 = [(0x55, False, False), (0xA3, False, False)]
+    burst = [b for x in (0x55, 0xA3) for b in frame_bits(x, False, False)]
+    for D in (54, 3):
+        t0 = 100 * D - 1                                   # a tick cycle: the glitch's detecting tick sees it there
+        g0 = t0 - 2                                        # the line falls 2 cycles before (synchronizer)
+        for rs in (False, True):
+            lost, runs, where = 0, 0, set()
+            for w in range(1, 8):
+                for e in range(6 * D, 10 * D + 1):         # the burst's start edge, cycles after the detecting tick
+                    if w * D >= e:                         # the glitch must end before the burst starts
+                        continue
+                    ln = [1] * (g0 + e)
+                    for i in range(w * D):
+                        ln[g0 + i] = 0
+                    ln += [b for b in burst for _ in range(16 * D)] + [1] * (32 * D)
+                    got = receive([], 0, 1, D, DECIDED, False, 0, None, True, line=ln, rearm_start=rs)
+                    runs += 1
+                    if got != want6:
+                        lost += 1
+                        where.add((w, e // D))
+            ws = sorted({w for w, _ in where})
+            es = sorted({e for _, e in where})
+            print(f'  D = {D:2d}, {"re-arm at START too" if rs else "as decided (D-078)"}: bursts received wrongly at '
+                  f'{lost} of {runs} (glitch width, edge) positions' + (f'; glitch widths {ws[0]} to {ws[-1]} ticks, '
+                  f'edge in tick {es[0]} to {es[-1]} after the detecting tick' if where else ''))
+            if rs and lost:
+                fails.append(f'6: the START re-arm still loses {lost} bursts at D = {D}')
+            if not rs and not lost:
+                fails.append(f'6: the hazard of M134-03 not shown at D = {D} (the model would miss it)')
+    for par in (False, True):                              # the option leaves the far-end limits as they are
+        f, sl = lim[DECIDED, '8E1' if par else '8N1', 54]
+        same = (ok(54, DECIDED, par, False, f - 0.0002, rs=True), ok(54, DECIDED, par, False, f + 0.0002, rs=True),
+                ok(54, DECIDED, par, False, -(sl - 0.0002), rs=True), ok(54, DECIDED, par, False, -(sl + 0.0002), rs=True))
+        print(f'  far-end limits at D = 54, {"8E1" if par else "8N1"}, with the START re-arm: received just inside '
+              f'part 1\'s limits (fast {100 * f:.3f} %, slow {100 * sl:.3f} %) and not just outside: {same == (True, False, True, False)}')
+        if same != (True, False, True, False):
+            fails.append(f'6: the START re-arm moves the far-end limits at D = 54 ({same})')
     if fails:
         print('FAIL:\n  ' + '\n  '.join(fails))
         return 1

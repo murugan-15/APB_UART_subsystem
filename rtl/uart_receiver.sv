@@ -30,6 +30,11 @@ module uart_receiver (
   output logic       idle         // the state machine is in IDLE (D-060)
 );
 
+  localparam int unsigned TICKS  = 16;               // ticks per bit (16x oversampling, REQ-FUNC-015, -016)
+  localparam int unsigned BITS   = 8;                // data bits per frame
+  localparam int unsigned TCNT_W = $clog2(TICKS);    // tick in a bit, 0 to 15: 4 bits (D-091)
+  localparam int unsigned BIDX_W = $clog2(BITS);     // data index, 0 to 7: 3 bits (D-091)
+
   typedef enum logic [2:0] {
     IDLE   = 3'd0,
     START  = 3'd1,
@@ -38,33 +43,33 @@ module uart_receiver (
     STOP   = 3'd4
   } state_t;                              // codes 5 to 7 unused: they go to IDLE (D-090)
 
-  state_t     state_q, state_d;
-  logic [3:0] tick_cnt_q, tick_cnt_d;     // ticks counted since the detecting tick, modulo 16 (D-091)
-  logic [2:0] bit_idx_q, bit_idx_d;       // data bit being received, 0 to 7
-  logic       prev_q, prev_d;             // rx_s at the previous tick (D-017), reset 1 (D-093)
-  logic [1:0] vote_q, vote_d;             // rx_s at ticks 7 ([1]) and 8 ([0]) of the bit (not reset, D-093)
-  logic [7:0] shift_q, shift_d;           // the byte, shifted in from the top, LSB first (not reset)
-  logic       pe_q, pe_d;                 // the frame's parity error, written before the push (not reset)
-  logic       par_en_q, par_en_d;         // the frame's PARITY_EN, taken at the detecting tick (not reset)
-  logic       par_odd_q, par_odd_d;       // the frame's PARITY_ODD, taken at the detecting tick (not reset)
+  state_t            state_q, state_d;
+  logic [TCNT_W-1:0] tick_cnt_q, tick_cnt_d;  // ticks counted since the detecting tick, modulo 16 (D-091)
+  logic [BIDX_W-1:0] bit_idx_q, bit_idx_d;    // data bit being received, 0 to 7
+  logic              prev_q, prev_d;          // rx_s at the previous tick (D-017), reset 1 (D-093)
+  logic [1:0]        vote_q, vote_d;          // rx_s at ticks 7 ([1]) and 8 ([0]) of the bit (not reset, D-093)
+  logic [7:0]        shift_q, shift_d;        // the byte, shifted in from the top, LSB first (not reset)
+  logic              pe_q, pe_d;              // the frame's parity error, written before the push (not reset)
+  logic              par_en_q, par_en_d;      // the frame's PARITY_EN, taken at the detecting tick (not reset)
+  logic              par_odd_q, par_odd_d;    // the frame's PARITY_ODD, taken at the detecting tick (not reset)
 
-  logic [3:0] tick_nxt;                   // the tick count this tick makes
-  logic       in_frame;                   // the state machine is not in IDLE
-  logic       keep_pt;                    // a tick that keeps a vote sample: ticks 7 and 8 of a bit
-  logic       decide;                     // a tick that decides a bit: tick 9 of a bit
-  logic       maj;                        // the bit's majority: samples of ticks 7, 8 and rx_s now (tick 9)
-  logic       start_edge;                 // IDLE sees a falling edge on a tick with rx_en 1 (D-017)
-  logic       stop_dec;                   // the first stop bit's tick 9: the push
-  logic       rearm;                      // re-arm into START at stop_dec (D-078)
-  logic       start_det;                  // the detecting tick: start_edge or rearm (D-066)
-  logic       par_calc;                   // the parity error of the data in shift_q with parity bit maj
-  logic [1:0] vote_in;                    // vote_q with rx_s shifted in
-  logic [7:0] shift_in;                   // shift_q with maj shifted in at the top
+  logic [TCNT_W-1:0] tick_nxt;                // the tick count this tick makes
+  logic              in_frame;                // the state machine is not in IDLE
+  logic              keep_pt;                 // a tick that keeps a vote sample: ticks 7 and 8 of a bit
+  logic              decide;                  // a tick that decides a bit: tick 9 of a bit
+  logic              maj;                     // the bit's majority: samples of ticks 7, 8 and rx_s now (tick 9)
+  logic              start_edge;              // IDLE sees a falling edge on a tick with rx_en 1 (D-017)
+  logic              stop_dec;                // the first stop bit's tick 9: the push
+  logic              rearm;                   // re-arm into START at stop_dec (D-078)
+  logic              start_det;               // the detecting tick: start_edge or rearm (D-066)
+  logic              par_calc;                // the parity error of the data in shift_q with parity bit maj
+  logic [1:0]        vote_in;                 // vote_q with rx_s shifted in
+  logic [7:0]        shift_in;                // shift_q with maj shifted in at the top
 
   assign in_frame   = (state_q != IDLE);
-  assign tick_nxt   = tick_cnt_q + 4'd1;   // wraps 15 to 0 at each bit end
-  assign keep_pt    = tick && in_frame && ((tick_nxt == 4'd7) || (tick_nxt == 4'd8));
-  assign decide     = tick && in_frame && (tick_nxt == 4'd9);
+  assign tick_nxt   = tick_cnt_q + TCNT_W'(1);   // wraps 15 to 0 at each bit end
+  assign keep_pt    = tick && in_frame && ((tick_nxt == TCNT_W'(7)) || (tick_nxt == TCNT_W'(8)));
+  assign decide     = tick && in_frame && (tick_nxt == TCNT_W'(9));
   assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
   assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
   assign stop_dec   = (state_q == STOP) && decide;
@@ -99,7 +104,7 @@ module uart_receiver (
             state_d = IDLE;                                    // a false start: no push (D-073)
           end else begin
             state_d   = DATA;
-            bit_idx_d = 3'd0;
+            bit_idx_d = '0;
             pe_d      = 1'b0;                                  // no parity error unless PARITY finds one
           end
         end
@@ -107,8 +112,8 @@ module uart_receiver (
       DATA: begin
         if (decide) begin
           shift_d   = shift_in;                                  // LSB first: after 8 bits the first is in [0]
-          bit_idx_d = bit_idx_q + 3'd1;
-          if (bit_idx_q == 3'd7) begin
+          bit_idx_d = bit_idx_q + BIDX_W'(1);
+          if (bit_idx_q == BIDX_W'(BITS - 1)) begin
             if (par_en_q) state_d = PARITY;                     // if/else, not ?: (Icarus needs a cast on an enum ?:)
             else          state_d = STOP;
           end
@@ -129,7 +134,7 @@ module uart_receiver (
     endcase
     if (start_det) begin                                       // IDLE's edge or STOP's re-arm (D-017, D-078)
       state_d    = START;
-      tick_cnt_d = 4'd0;
+      tick_cnt_d = '0;
       par_en_d   = parity_en;                                  // the format taken at the detecting tick (D-065)
       par_odd_d  = parity_odd;
     end
@@ -138,8 +143,8 @@ module uart_receiver (
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
       state_q    <= IDLE;
-      tick_cnt_q <= 4'd0;
-      bit_idx_q  <= 3'd0;
+      tick_cnt_q <= '0;
+      bit_idx_q  <= '0;
       prev_q     <= 1'b1;                                      // the idle line: no false start at release
     end else begin
       state_q    <= state_d;

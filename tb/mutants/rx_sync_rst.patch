@@ -4,7 +4,7 @@
 # Planted: the control flops reset synchronously instead of asynchronously (D-001, D-093).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -135,7 +135,7 @@
+@@ -140,7 +140,7 @@
      end
    end
  
@@ -12,4 +12,4 @@
 +  always_ff @(posedge clk) begin
      if (!rst_n) begin
        state_q    <= IDLE;
-       tick_cnt_q <= 4'd0;
+       tick_cnt_q <= '0;

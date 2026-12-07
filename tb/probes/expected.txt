@@ -70,3 +70,6 @@ p28_hier_ref               verilator              PASS
 p28_hier_ref               iverilog               PASS
 p28_hier_ref               verilator-twin         PASS
 p28_hier_ref               iverilog-twin          PASS
+p29_queue_auto_task        verilator              PASS
+p29_queue_auto_task        iverilog-module        PASS
+p29_queue_auto_task        iverilog-auto          FAIL

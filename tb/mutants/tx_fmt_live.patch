@@ -4,7 +4,7 @@
 # Planted: STOP2 read live at the frame end, not taken at the pop (D-065).
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -103,7 +103,7 @@
+@@ -108,7 +108,7 @@
        end
        STOP: begin
          if (bit_end) begin

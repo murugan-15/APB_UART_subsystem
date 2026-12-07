@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
-# Toolchain capability probes (p01 to p28; tb/probes/README.md).
+# Toolchain capability probes (p01 to p29; tb/probes/README.md).
 #
 # Runs every (probe, check) pair, writes one line per check to
 # build/probe/results.txt, and compares against tb/probes/expected.txt.
@@ -492,6 +492,10 @@ check p28_hier_ref           verilator      verilator vl_sim p28_tb dut.sv chk.s
 check p28_hier_ref           iverilog       iverilog  iv_sim p28_tb dut.sv chk.sv tb.sv
 check p28_hier_ref           verilator-twin verilator elab_rejects_path vl p28_tb -DTWIN dut.sv chk.sv tb.sv
 check p28_hier_ref           iverilog-twin  iverilog  elab_rejects_path iv p28_tb -DTWIN dut.sv chk.sv tb.sv
+
+check p29_queue_auto_task    verilator      verilator vl_sim p29_tb -DAUTO tb.sv
+check p29_queue_auto_task    iverilog-module iverilog iv_sim p29_tb tb.sv
+check p29_queue_auto_task    iverilog-auto  iverilog  iv_sim p29_tb -DAUTO tb.sv
 
 # ---------------------------------------------------------------- summary ---
 echo
