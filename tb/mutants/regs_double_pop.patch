@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_double_pop (tb/mutants/mutants.txt): applied by make sim MUT=regs_double_pop to a copy of rtl/ in build/mut/.
+# Planted: a RXDATA read pops in its Setup cycle as well as in its Access cycle (REQ-IF-012).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -123,7 +123,7 @@
+ 
+   assign pslverr  = done && err;
+   assign wr_ok    = done && pwrite && !err;
+-  assign rx_rd    = done && !pwrite && !err && sel_rx;
++  assign rx_rd    = psel && !pwrite && !err && sel_rx;
+   assign tx_push  = wr_ok && sel_tx && !tx_full;                                          // D-029
+   assign tx_wdata = pwdata[7:0];
+ 

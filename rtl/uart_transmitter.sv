@@ -84,10 +84,7 @@ module uart_transmitter (
         end
       end
       START: begin
-        if (bit_end) begin
-          state_d   = DATA;
-          bit_idx_d = '0;
-        end
+        if (bit_end) state_d = DATA;                     // bit_idx_q is 0 here: 8 steps in DATA wrap it to 0
       end
       DATA: begin
         if (bit_end) begin
