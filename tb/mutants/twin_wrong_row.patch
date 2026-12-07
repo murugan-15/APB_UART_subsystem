@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Planted twin of the own-row rule (make mutants, 2026-12-07): regs_read_active's plant (a BAUDDIV read returns the
+# divisor in use) listed under REQ-FUNC-001, whose checks it does not fail: make mutants expects caught-other.
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -149,7 +149,7 @@
+         sel_rx:   prdata = 32'(rx_rdata);
+         sel_st:   prdata = status;
+         sel_ctrl: prdata = 32'(ctrl_q);
+-        sel_baud: prdata = 32'(baud_q);
++        sel_baud: prdata = 32'(div_q);
+         sel_en:   prdata = 32'(inten_q);
+         sel_int:  prdata = int_status;
+         sel_ver:  prdata = VERSION_VAL;

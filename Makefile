@@ -63,6 +63,7 @@ RTL_SRCS := $(sort $(wildcard rtl/*.sv))
 PKG_SRCS := rdl/gen/uart_regs_pkg.sv
 TEST     ?=
 SEED     ?= 1
+JOBS     ?= $(shell nproc)
 SIM      ?= verilator
 DEFS     ?=
 MUT      ?=
@@ -156,23 +157,14 @@ endif
 # reached"); "not-run" = its build must fail (the target's own twin, BUG-003). Plant "patch" applies
 # tb/mutants/<name>.patch to a copy of rtl/ (D-099); any other plant is a testbench define.
 mutants:
-	@mkdir -p build/reports
-	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED)"; echo "# commit: $(COMMIT)"; \
+	@mkdir -p build/reports build/mutrows && rm -f build/mutrows/*.txt
+	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
-	  printf '%-19s %-14s %-14s %-12s %-8s %s\n' mutant plant test row expect result; \
-	  while read -r name def test row expect; do \
-	    case "$$name" in ''|'#'*) continue;; esac; \
-	    if [ -n "$(M)" ] && [ "$$name" != "$(M)" ]; then continue; fi; \
-	    if [ "$$def" = patch ]; then a="MUT=$$name"; tag=$$name; else a="DEFS=$$def"; tag=$$def; fi; \
-	    rpt=build/reports/sim_$${test}_$$tag.txt; rm -f $$rpt build/sim/$${test}_$$tag/build.log; \
-	    if $(MAKE) --no-print-directory sim TEST=$$test SEED=$(SEED) $$a > /dev/null 2>&1; then r=MISSED; \
-	    elif grep -q 'verdict FAIL' $$rpt 2>/dev/null && [ $$(grep '^FAIL' $$rpt | grep -c -v -E 'scenario not reached|checks failed') -gt 0 ]; \
-	    then r=caught; elif grep -q 'verdict FAIL' $$rpt 2>/dev/null; then r=cover-only; else r=not-run; fi; \
-	    if [ "$$r" = not-run ] && [ "$$row" = rule-3 ]; then log=build/sim/$${test}_$$tag/build.log; \
-	      grep -q 'USERERROR' $$log || r=not-run-other; fi; \
-	    [ "$$r" = "$$expect" ] || rc=1; \
-	    printf '%-19s %-14s %-14s %-12s %-8s %s\n' $$name $$def $$test $$row $$expect $$r; \
-	  done < tb/mutants/mutants.txt; \
+	  printf '%-19s %-14s %-14s %-12s %-12s %s\n' mutant plant test row expect result; \
+	  grep -v -E '^[[:space:]]*(#|$$)' tb/mutants/mutants.txt | awk -v m='$(M)' 'm == "" || $$1 == m { print NR, $$0 }' | \
+	    SEED=$(SEED) xargs -P $(JOBS) -L 1 sh -c 'n=$$0; scripts/mutant_row.sh "$$@" > build/mutrows/$$(printf %05d $$n).txt' \
+	    || rc=1; \
+	  cat build/mutrows/*.txt; \
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/mutants.txt
 
