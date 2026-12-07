@@ -5,16 +5,17 @@
 # make sim-sweep: the commit sweep's simulations, every test of tb/tests/ on Verilator and Icarus (owner, 2026-12-07,
 # "I accept both" and "I accept the recommendation"). A passing report is reused, not rerun, when the inputs it was
 # built from are byte-identical now: after each pass its SHA-256 over every file the test compiles (rtl/, rdl/gen/,
-# tb/common/, assertions/, the test), the Makefile, the vector model and the simulator's version is kept beside the
-# report (build/reports/sim_<tag>.txt.inputs); any change to one of them reruns it. apb_uart and apb_uart_rx always
+# tb/common/, assertions/, the test), the Makefile, the vector model, the TX decoder and the versions of the simulator
+# and sigrok-cli is kept beside the report (build/reports/sim_<tag>.txt.inputs); any change to one of them reruns it. apb_uart and apb_uart_rx always
 # run on Verilator. make cut never reuses: it reruns every check (D-101).
 # Exit 0 when every test passed or was reused; 1 at the first failure (its log: build/sim_sweep_<tag>.log).
 
 inputs() {   # test, simulator -> the SHA-256 of its inputs
-  { for f in rtl/*.sv rdl/gen/* tb/common/* assertions/* "tb/tests/tb_$1.sv" Makefile scripts/apb_slave_model.py; do
+  { for f in rtl/*.sv rdl/gen/* tb/common/* assertions/* "tb/tests/tb_$1.sv" Makefile scripts/apb_slave_model.py scripts/tx_decode.py; do
       echo "== $f"; cat "$f"
     done
     if [ "$2" = icarus ]; then iverilog -V 2>&1 | head -1; else verilator --version; fi
+    sigrok-cli --version | head -1
   } | sha256sum | cut -c1-64
 }
 

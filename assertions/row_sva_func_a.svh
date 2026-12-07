@@ -11,6 +11,7 @@
 // define SVA_ONLY: conventions rule 18). Defining from v0.5 (the assertion method, docs/cut_gaps.md).
 
   function automatic void sva_fail(input string row, input string msg);
+    if (!SVA_ON) return;                      // SIGROK_ONLY: the decoder alone (make mutants, plant "sigrok")
     n_err = n_err + 1;
     row_fail(row);
     if (n_err <= 30) $display("FAIL %0t %s: [D%0d] [sva] %s", $time, row, DEPTH, msg);
@@ -59,6 +60,12 @@
     else sva_fail("REQ-FUNC-012", $sformatf("uart_tx %b, expected %b (format written since the pop)", uart_tx, x_tfbit));
   a_f015_bit:  assert property (x_ok && x_trk && x_tfon && !x_tfen && !x_tffmt |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-015", $sformatf("uart_tx %b, expected %b", uart_tx, x_tfbit));
+  // REQ-FUNC-015: every pop strobe comes in a cycle with a baud tick (D-082); uart_tx is 1 with no frame in flight
+  // (with TX_EN 0 and no pop that is REQ-FUNC-008's a_f008_line)
+  a_f015_pop:  assert property (x_ok && x_trk && tx_pop |-> tick)
+    else sva_fail("REQ-FUNC-015", "shifter pop in a cycle with no baud tick");
+  a_f015_line: assert property (x_ok && x_trk && !x_tfon && (x_txen || tx_pop) |-> uart_tx)
+    else sva_fail("REQ-FUNC-015", "uart_tx 0 with no frame in flight");
   a_f009_pop:  assert property (x_ok && x_trk && tx_pop && !(x_tffmt && !x_tfen) |-> !x_tfon)
     else sva_fail("REQ-FUNC-009", "shifter pop while a frame is in flight");
   a_f012_pop:  assert property (x_ok && x_trk && tx_pop && x_tffmt && !x_tfen |-> !x_tfon)

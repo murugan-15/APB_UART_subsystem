@@ -85,7 +85,7 @@ VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
-	    grep -E '^(SEED|COVER|PASS|FAIL)' $(SIM_RPT) | head -40; echo "$(SIM_TAG): $$v, $(SIM_RPT)"; [ $$v = PASS ]
+	    grep -E '^(SEED|COVER|DECODE|PASS|FAIL)' $(SIM_RPT) | head -60; echo "$(SIM_TAG): $$v, $(SIM_RPT)"; [ $$v = PASS ]
 
 # Rule 16: three readers on every rtl/ file; rule 1: Yosys parses every rtl/ file (BUG-009); rule 20: the waiver count is printed; rule 22: the report is stamped.
 lint:
@@ -127,6 +127,12 @@ lint:
 # WAVE=0: no waveform; the default for apb_uart_rx (12 M cycles, owner 2026-12-07), WAVE=1 to debug a failure there.
 WAVE     ?= $(if $(filter apb_uart_rx,$(TEST)),0,1)
 WAVE_ARG  = $(if $(filter 1,$(WAVE)),+wave=$(SIM_DIR)/wave.fst)
+# REQ-FUNC-015's independent decoder (test apb_uart): tb_row_chk writes uart_tx and the frames to $(SIM_DIR) (+txdec),
+# then scripts/tx_decode.py runs sigrok-cli's UART decoder on them and appends its lines to the report (verdict
+# included).
+DEC_ARG   = $(if $(filter apb_uart,$(TEST)),+txdec=$(SIM_DIR))
+DEC_TOOL  = $(if $(filter apb_uart,$(TEST)),echo "# decoder: $$(sigrok-cli --version | head -1)";)
+DECODE    = $(if $(filter apb_uart,$(TEST)),python3 scripts/tx_decode.py $(SIM_DIR) >> $(SIM_RPT) 2>&1 || rc=1;)
 # One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst (WAVE=1); report build/reports/sim_<tag>.txt,
 # <tag> = <test>[_<MUT>][_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
 ifeq ($(SIM),both)
@@ -145,14 +151,16 @@ ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
-	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; } > $(SIM_RPT); \
-	  vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) -fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
+	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; $(DEC_TOOL) } >$(SIM_RPT); \
+	  rm -f $(SIM_DIR)/tx_D*; vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) -fst >> $(SIM_RPT) 2>&1; rc=$$?; \
+	  $(DECODE) $(VERDICT)
 else
 	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
-	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; } > $(SIM_RPT); \
-	  $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
+	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; $(DEC_TOOL) } >$(SIM_RPT); \
+	  rm -f $(SIM_DIR)/tx_D*; $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) >> $(SIM_RPT) 2>&1; rc=$$?; \
+	  $(DECODE) $(VERDICT)
 endif
 endif
 
@@ -163,7 +171,9 @@ sim-sweep:
 # expected outcome: "caught" = it built, ran, and a behaviour check failed (a FAIL line other than "scenario not
 # reached"); "not-run" = its build must fail (the target's own twin, BUG-003). Plant "patch" applies
 # tb/mutants/<name>.patch to a copy of rtl/ (D-099); plant "sva" applies it too and defines SVA_ONLY, so the row's
-# concurrent SVA (assertions/) must fire with the procedural checks silenced; any other plant is a testbench define.
+# concurrent SVA (assertions/) must fire with the procedural checks silenced; plant "sigrok" applies it and defines
+# SIGROK_ONLY, so REQ-FUNC-015's decoder (scripts/tx_decode.py) must fail with the checks and the SVA silenced; any
+# other plant is a testbench define.
 mutants:
 	@mkdir -p build/reports build/mutrows && rm -f build/mutrows/*.txt
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS)"; echo "# commit: $(COMMIT)"; \

@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+"""tx_decode.py: REQ-FUNC-015's independent decoder, sigrok-cli's UART decoder (probe p20) on uart_tx.
+
+`make sim TEST=apb_uart` runs the test with +txdec=<dir>; each bench's tb_row_chk then writes, in <dir>,
+  tx_D<DEPTH>.vcd     uart_tx as each falling edge samples it, a one-signal VCD (timescale 1 ns), from the pin alone;
+  tx_D<DEPTH>.frames  one line per frame the TX frame tracker saw whole with neither TX_EN cleared nor a format
+                      field written since its pop (the frames REQ-FUNC-015 names): pop time, end time (ns, the falling
+                      edges of the pop cycle and of the frame's last cycle), the popped byte (hex), PARITY_EN,
+                      PARITY_ODD, STOP2 as the pop cycle starts, and the divisor the model gives the frame.
+For each DEPTH and each (format, divisor) of its frames, one decoder run: a VCD holding uart_tx inside those frames'
+windows and 1 outside them (every other frame masked), decoded at the format and 100 MHz / (16 x divisor). The
+decoded bytes must equal the popped bytes in order, with no parity error and no frame error. sigrok-cli 0.5's
+decoder offers at most 1.5 stop bits: for STOP2 it checks the first stop bit; the second is the tracker's and the
+SVA's (cycle by cycle).
+
+  scripts/tx_decode.py <dir>   prints one DECODE line per run and FAIL lines; exit 1 on any failure
+Its planted error is the mutant msb_first with plant "sigrok" (tb/mutants/mutants.txt): only a FAIL line marked
+[sigrok] counts there.
+"""
+import glob
+import os
+import re
+import subprocess
+import sys
+
+PCLK_HZ = 100_000_000          # the benches' PCLK (always #5, tb_apb_uart_bench.svh)
+ROW = 'REQ-FUNC-015'
+
+
+def read_vcd(path):
+    """The (time ns, value) changes of the single signal '!' and the end time."""
+    ch, t, end = [], 0, 0
+    with open(path, encoding='utf-8') as f:
+        for ln in f:
+            w = ln.strip()
+            if w.startswith('#'):
+                t = end = int(w[1:])
+            elif len(w) == 2 and w[1] == '!':
+                ch.append((t, w[0]))
+    return ch, end
+
+
+def read_frames(path):
+    fr = []
+    with open(path, encoding='utf-8') as f:
+        for ln in f:
+            w = ln.split()
+            if len(w) == 7:
+                fr.append((int(w[0]), int(w[1]), int(w[2], 16), int(w[3]), int(w[4]), int(w[5]), int(w[6])))
+    return fr
+
+
+def fmt_name(pe, po, s2):
+    return '8' + ('O' if pe and po else 'E' if pe else 'N') + ('2' if s2 else '1')
+
+
+def masked(ch, wins, end):
+    """uart_tx inside the windows, 1 outside: a VCD body (list of (time, value))."""
+    out, i, cur, last = [(0, '1')], 0, '1', '1'
+    for a, b in wins:
+        while i < len(ch) and ch[i][0] <= a:
+            cur = ch[i][1]
+            i += 1
+        seq = [(a, cur)]
+        while i < len(ch) and ch[i][0] < b:
+            seq.append(ch[i])
+            cur = ch[i][1]
+            i += 1
+        seq.append((b, '1'))
+        for t, v in seq:
+            v = v if v in '01' else 'x'
+            if v != last:
+                out.append((t, v))
+                last = v
+    out.append((end, None))
+    return out
+
+
+def decode(body, pe, po, s2, div, tmp):
+    with open(tmp, 'w', encoding='utf-8') as f:
+        f.write('$timescale 1ns $end\n$scope module top $end\n$var wire 1 ! tx $end\n$upscope $end\n'
+                '$enddefinitions $end\n')
+        for t, v in body:
+            f.write(f'#{t}\n' + (f'{v}!\n' if v is not None else ''))
+    baud = round(PCLK_HZ / (16 * div))
+    par = 'none' if not pe else 'odd' if po else 'even'
+    stop = '1.5' if s2 else '1.0'
+    r = subprocess.run(['sigrok-cli', '-I', 'vcd', '-i', tmp, '-P',
+                        f'uart:rx=tx:baudrate={baud}:parity={par}:stop_bits={stop}:format=hex',
+                        '-A', 'uart=rx-data:rx-parity-err:rx-warnings'],
+                       capture_output=True, text=True, check=False)
+    data, errs = [], []
+    for ln in (r.stdout + r.stderr).splitlines():
+        m = re.match(r'uart-1: ([0-9A-F]{2})$', ln.strip())   # a data byte; any other line is a parity or frame error
+        if m:
+            data.append(int(m.group(1), 16))
+        elif ln.strip():
+            errs.append(ln.strip())
+    return data, errs, r.returncode
+
+
+def run(d):
+    """Decode every frame file in d; returns the number of failures."""
+    n_fail, n_runs, files = 0, 0, sorted(glob.glob(os.path.join(d, 'tx_D*.frames')))
+    if not files:
+        print(f'FAIL decode {ROW}: [sigrok] no frame file tx_D*.frames in {d}')
+        return 1
+    for ff in files:
+        tag = os.path.basename(ff)[3:-7]            # D<DEPTH>
+        ch, end = read_vcd(ff[:-7] + '.vcd')
+        frames = read_frames(ff)
+        if frames and frames[-1][1] > end:
+            print(f'FAIL decode {ROW}: [sigrok] [{tag}] the VCD ends at {end} ns, before the last frame ends '
+                  f'({frames[-1][1]} ns): the run did not close its files')
+            n_fail += 1
+            continue
+        if not frames:
+            print(f'FAIL decode {ROW}: [sigrok] [{tag}] no whole REQ-FUNC-015 frame to decode')
+            n_fail += 1
+            continue
+        groups = {}
+        for fr in frames:
+            groups.setdefault((fr[3], fr[4] if fr[3] else 0, fr[5], fr[6]), []).append(fr)
+        for (pe, po, s2, div), frs in sorted(groups.items()):
+            n_runs += 1
+            name = f'{fmt_name(pe, po, s2)} BAUDDIV {div}'
+            body = masked(ch, [(a, b) for a, b, *_ in frs], end)
+            data, errs, rc = decode(body, pe, po, s2, div, ff[:-7] + '_dec.vcd')
+            exp = [fr[2] for fr in frs]
+            bad = []
+            if rc != 0:
+                bad.append(f'sigrok-cli exit {rc}')
+            bad += errs[:3]
+            if data != exp:
+                k = next((i for i, (x, y) in enumerate(zip(data, exp, strict=False)) if x != y), min(len(data), len(exp)))
+                got = f'{data[k]:02X}' if k < len(data) else 'none'
+                want = f'{exp[k]:02X}' if k < len(exp) else 'none'
+                bad.append(f'{len(data)} bytes decoded for {len(exp)} popped; first difference at frame {k}: '
+                           f'decoded {got}, popped {want}')
+            print(f'DECODE [{tag}] {name}: {len(frs)} frames popped, {len(data)} bytes decoded, '
+                  f'{"match" if not bad else "MISMATCH"}')
+            for b in bad:
+                print(f'FAIL decode {ROW}: [sigrok] [{tag}] {name}: {b}')
+            n_fail += bool(bad)
+    print(f'DECODE {n_runs} decoder runs, {n_fail} failed')
+    return n_fail
+
+
+def main(argv):
+    if len(argv) != 1:
+        print(__doc__)
+        return 2
+    return 1 if run(argv[0]) else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
