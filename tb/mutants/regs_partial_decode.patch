@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_partial_decode (tb/mutants/mutants.txt): applied by make sim MUT=regs_partial_decode to a copy of rtl/ in build/mut/.
+# Planted: TXDATA decoded on paddr[4:0] only: an offset with a high bit set aliases TXDATA (D-027, D-079).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -103,7 +103,7 @@
+ 
+   assign done     = psel && penable;
+   assign pready   = 1'b1;
+-  assign sel_tx   = (paddr == ADDR_W'(uart_regs_pkg::TXDATA_OFF));
++  assign sel_tx   = (paddr[4:0] == 5'(uart_regs_pkg::TXDATA_OFF));
+   assign sel_rx   = (paddr == ADDR_W'(uart_regs_pkg::RXDATA_OFF));
+   assign sel_st   = (paddr == ADDR_W'(uart_regs_pkg::STATUS_OFF));
+   assign sel_ctrl = (paddr == ADDR_W'(uart_regs_pkg::CTRL_OFF));

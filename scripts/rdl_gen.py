@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 """Generate and check the files made from the register map rdl/uart_regs.rdl (D-007, D-071).
 
-Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs/register_map.md
+Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h, rdl/gen/uart_regs_pkg.sv and docs/register_map.md
         python3 scripts/rdl_gen.py --check    self-test, then refuse (exit 1) when
           R1  a generated file differs from what the pinned PeakRDL makes of the map now (stale or edited by hand);
           R2  a constant of the cycle model scripts/apb_slave_model.py (offsets, field masks, reset values; VERSION's
@@ -14,7 +14,8 @@ Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h and docs
               INT_STATUS: every field's reset value, live bits included; CTRL's fields and INT_EN).
 The self-test plants one error of each kind (one changed character in a generated file; one model constant off
 by one bit; one model reset value; the checkout path, and an absolute .rdl path of another checkout, in a generated file; a REQ-RST-001 reset value that differs from the map) and must see each refused before the real
-check runs. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
+check runs. rdl/gen/uart_regs_pkg.sv (D-108) is this script's own text from the compiled map, the constants the RTL
+and the checkers import (offsets, field masks and positions, reset values), so R1 and R3 cover it as well. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
 """
 import re
 import subprocess
@@ -29,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 RDL_REL = 'rdl/uart_regs.rdl'
 RDL = ROOT / RDL_REL
 OUTS = {'c-header': ROOT / 'rdl/gen/uart_regs.h', 'markdown': ROOT / 'docs/register_map.md'}
+PKG = ROOT / 'rdl/gen/uart_regs_pkg.sv'
 
 
 def generate(outdir):
@@ -38,7 +40,33 @@ def generate(outdir):
         tmp = Path(outdir) / dest.name
         subprocess.run(['peakrdl', cmd, RDL_REL, '-o', str(tmp)], cwd=ROOT, check=True, capture_output=True, text=True)
         res[dest] = tmp.read_text()
+    res[PKG] = sv_package(rdl_map())
     return res
+
+
+def sv_package(regs):
+    """D-108: the map as a SystemVerilog package; every name is REG_FIELD_{MSK,LSB,W,RST}, REG_{OFF,MASK,RST}."""
+    out = ['// SPDX-License-Identifier: Apache-2.0', '// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan', '//',
+           f'// Generated from {RDL_REL} by scripts/rdl_gen.py (`make rdl`, D-108). Do not edit: `make check-docs`',
+           '// refuses a stale copy. VERSION_DEPTH_LOG2_RST is the default DEPTH 16; the RTL computes the field (D-104).',
+           '// A package of constants: each user takes a few, so the unused ones are not a fault (the one waiver here).',
+           '/* verilator lint_off UNUSEDPARAM */', '`default_nettype none', '', 'package uart_regs_pkg;', '']
+    for reg, (off, fields) in regs.items():
+        mask = rst = 0
+        out.append(f'  // {reg}')
+        out.append(f"  localparam logic [7:0]  {reg}_OFF = 8'h{off:02X};")
+        for f, (m, r) in fields.items():
+            lsb, w = (m & -m).bit_length() - 1, bin(m).count('1')
+            mask |= m
+            rst |= r << lsb
+            out.append(f"  localparam logic [31:0] {reg}_{f}_MSK = 32'h{m:08X};")
+            out.append(f'  localparam int unsigned {reg}_{f}_LSB = {lsb};')
+            out.append(f'  localparam int unsigned {reg}_{f}_W   = {w};')
+            out.append(f"  localparam logic [31:0] {reg}_{f}_RST = 32'h{r:08X};")
+        out.append(f"  localparam logic [31:0] {reg}_MASK = 32'h{mask:08X};")
+        out.append(f"  localparam logic [31:0] {reg}_RST  = 32'h{rst:08X};")
+        out.append('')
+    return '\n'.join(out + ['endpackage', '', '`default_nettype wire', '/* verilator lint_on UNUSEDPARAM */', ''])
 
 
 def stale(gen, committed):

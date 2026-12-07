@@ -1843,6 +1843,59 @@ Decided by:    me (2026-12-07, M134-03, the START re-arm, accepted at the end of
                both options; no verbatim words recorded; the cells agreed 2026-12-07, "Agree both")
 Supersedes:    D-078 in part (its re-arm covered STOP only); D-073 in part (a false start's return to IDLE)
 
+### D-107 — The RX timeout count lives in uart_receiver (M1.5)
+Date:          2026-12-07
+Phase:         5
+Decision:      The RX timeout count of D-047, D-061, D-063 and D-091 is a register of uart_receiver: 10 bits, cleared by
+               the receiver's push (every completed character, kept or dropped) and by rx_read (a completed RXDATA read,
+               the RX FIFO's pop strobe), else one more on each tick up to 1023; the receiver outputs tmo_hit, the count at
+               or above 640, 704 or 768 ticks for the format CTRL selects now (its new input stop2 and parity_en).
+               uart_regs ANDs tmo_hit with the RX FIFO not empty for INT_STATUS[2] (D-047).
+Alternatives:  The count in uart_regs (PCLK domain: it would move at v1.0, where D-076 counts it in the UART domain); a
+               module of its own (changes D-085's module list).
+Reason:        D-047 and D-061 name the receiver's timer and D-076 puts the count in the UART domain at v1.0, so placing
+               it in the receiver now needs no move later; the receiver already holds the tick and the push.
+Impact:        rtl/uart_receiver.sv (stop2, rx_read in; tmo_hit out; the count), tb/tests/tb_uart_receiver.sv (the
+               count's reference, three limits, a read and a push restart, saturation), mutants rx_tmo_wrap, rx_tmo_768,
+               rx_tmo_no_read; docs/architecture.md (receiver row).
+Decided by:    me (2026-12-07, "In uart_receiver (Recommended)")
+Supersedes:    none
+
+### D-108 — The register constants reach the RTL as a SystemVerilog package generated from the RDL (M1.5)
+Date:          2026-12-07
+Phase:         5
+Decision:      scripts/rdl_gen.py also writes rdl/gen/uart_regs_pkg.sv from the compiled map: per register its offset,
+               mask and reset value, per field its mask, position, width and reset value. `make rdl` writes it,
+               `rdl_gen.py --check` (in `make check-docs`) refuses a stale or hand-edited copy (R1) or one that prints an
+               absolute path (R3). uart_regs.sv and the testbenches import it; the register logic stays hand-written
+               (D-007). The package carries the one Verilator waiver outside rtl/ (UNUSEDPARAM: each user takes a few
+               constants) and `default_nettype none.
+Alternatives:  Constants typed into uart_regs.sv as localparams, compared with the map by a script (two copies).
+Reason:        One source: the RTL cannot drift from the map, and the REQ-IF-013 checker's masks come from the register
+               description in a form the SystemVerilog preprocessor reads (docs/verification_plan.md section 6, Gate 5).
+Impact:        scripts/rdl_gen.py, rdl/gen/uart_regs_pkg.sv, Makefile (PKG_SRCS compiled first by lint and simulation;
+               Verilator --timescale for the testbench builds, since the package has none), rtl/uart_regs.sv.
+Decided by:    me (2026-12-07, "Generated SV package (Recommended)")
+Supersedes:    none
+
+### D-109 — Run A of the cycle model replays on apb_uart with its strobes forced (M1.6)
+Date:          2026-12-07
+Phase:         5
+Decision:      tb_apb_uart replays the model's run A (strobe mode) on the whole block by forcing, from the bench's
+               initial block, the transmitter's pop, the receiver's push and entry, both state machines' idle and TX_DONE
+               onto the top's nets and the engines' own port nets (hierarchical references, D-105), and compares
+               pready, pslverr, prdata and irq every cycle (uart_tx only in run B, line mode, where nothing is forced).
+               Probe p30 shows force on such a net on Verilator and Icarus with a must-fail twin, and that Icarus 13.0
+               rejects force inside a task.
+Alternatives:  Replay run B only and leave run A's register and FIFO corners to the block tests (amends the M1 card and
+               D-094's claim that the replay reaches every coverage key).
+Reason:        Keeps the approved M1 card: run A's stimulus reaches the FIFO and register corners (a full TX FIFO beside a
+               pop, an overrun, a W1C against a set) that line mode reaches rarely.
+Impact:        tb/tests/tb_apb_uart.sv, tb/common/tb_apb_uart_bench.svh, tb/probes/p30_force_net, scripts/probe.sh,
+               tb/probes/expected.txt, docs/conventions.md (probe baseline, capability row).
+Decided by:    me (2026-12-07, "Force strobes + probe (Recommended)")
+Supersedes:    none
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

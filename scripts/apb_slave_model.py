@@ -50,6 +50,9 @@ changed only with both directions idle.
 
 Usage:  python3 scripts/apb_slave_model.py              correct model (DEPTH 4 and 16), coverage, every planted bug
         python3 scripts/apb_slave_model.py --plant NAME one planted bug only (must be caught)
+        python3 scripts/apb_slave_model.py --export DIR the vector files of D-094: runs A and B of the correct model at
+          DEPTH 4 and 16 (seed 1) into DIR/run_{a,b}_d{4,16}.vec, one line per PCLK cycle (format: VEC_FORMAT below);
+          the runs must pass their checker, or nothing is written
 Exit 0 only when the correct model passes, every directed corner case ran, and every planted bug is
 caught first under the row it names.
 """
@@ -1047,12 +1050,19 @@ class Env:
     def __init__(self, plant, run, mode, v10, stop):
         self.s, self.c = Slave(plant, mode, v10), Checker(run, mode, v10)
         self.c.stop, self.hold, self.d = stop, False, None
+        self.rec = None                                  # the vector export's lines (D-094), when set
         self.d = Driver(self)
         self.c.after = observe(self.s)
 
     def step(self, pins, sp=False, rp=None):
         before = observe(self.s)
-        out = self.s.cycle(*pins, sp, rp, self.d.level())
+        rx = self.d.level()
+        out = self.s.cycle(*pins, sp, rp, rx)
+        if self.rec is not None:
+            ps, pe, pw, pa, pd = pins
+            self.rec.append(f'{int(ps)} {int(pe)} {int(pw)} {pa:x} {pd:x} {rx} {int(bool(sp))} {int(rp is not None)} '
+                            f'{rp or 0:x} {int(out["pready"])} {int(out["pslverr"])} {out["prdata"]:x} {int(out["irq"])} '
+                            f'{out["uart_tx"]}\n')
         self.c.check(pins, out, before, observe(self.s), sp, rp)
         self.d.advance(out['tick'])
         return out
@@ -1086,6 +1096,32 @@ class Env:
             self.idle()
             limit -= 1
         self.wait(40)
+
+
+VEC_FORMAT = ('psel penable pwrite paddr pwdata uart_rx sp rpv rp | pready pslverr prdata irq uart_tx: hex fields; sp the '
+              'shifter pop and rpv/rp the receiver push and its 10-bit entry of strobe mode (run A, 0 in run B); the '
+              'expected pins are those of the cycle, from the state as it starts')
+
+
+def export(outdir):
+    """D-094: write the stimulus and the expected pins of runs A and B, cycle by cycle; returns the files written."""
+    global DEPTH
+    from pathlib import Path
+    out, written = Path(outdir), []
+    out.mkdir(parents=True, exist_ok=True)
+    for depth in (4, 16):
+        DEPTH = depth
+        for name, mode, v10, fn in RUNS[:2]:
+            e = Env(None, name, mode, v10, stop=False)
+            e.rec = []
+            fn(e, 1)
+            if e.c.fails:
+                raise SystemExit(f'export: run {name} at DEPTH {depth} fails its checker: {e.c.fails[0]}')
+            f = out / f'run_{name.lower()}_d{depth}.vec'
+            f.write_text(f'# {VEC_FORMAT}\n# run {name} ({mode} mode), DEPTH {depth}, seed 1, {len(e.rec)} cycles\n'
+                         + ''.join(e.rec))
+            written.append(f)
+    return written
 
 
 def ctrl_word(rnd, fmt=None, en=None):
@@ -1497,7 +1533,12 @@ def main():
     global DEPTH
     ap = argparse.ArgumentParser()
     ap.add_argument('--plant', choices=sorted(PLANTS))
+    ap.add_argument('--export', metavar='DIR')
     a = ap.parse_args()
+    if a.export:
+        files = export(a.export)
+        print('apb_slave_model: wrote ' + ', '.join(str(f) for f in files))
+        return 0
     names = [a.plant] if a.plant else sorted(PLANTS, key=lambda n: (PLANTS[n][0], n))
     bad = False
     if not a.plant:

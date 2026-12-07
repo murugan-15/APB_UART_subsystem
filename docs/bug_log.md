@@ -188,6 +188,25 @@ Regression:      from a state with only the distro's setuptools 68, the installe
 Prevention:      the installer's guard; `make probe` after any installer change (repack the cache only when a pin changes).
 Lesson:          Never let pip replace a distro package; and rerun the probes after changing the toolchain script.
 
+### BUG-009 — uart_regs imported its package, which Yosys cannot read; make lint did not see it
+Date:            2026-12-07
+Found by:        the Tier 1 resource run for m1_5_explained.md (Yosys 0.69 `read_verilog -sv`), before any commit
+Reproduce:       `yosys -p "read_verilog -sv rdl/gen/uart_regs_pkg.sv rtl/uart_regs.sv"` on the first M1.5 RTL
+Symptom:         `rtl/uart_regs.sv:25: ERROR: syntax error, unexpected TOK_IMPORT`.
+Evidence:        `make lint` had passed (Verilator, slang, svlint accept a header import); p03 already records
+                 Yosys's refusal (yosys-header-import FAIL) and conventions rule 1 forbids `import` in RTL.
+Hypothesis:      the RTL broke rule 1, and no step of `make lint` checks rule 1: the three readers of rule 16 all
+                 accept the construct, so only a Yosys read would refuse it.
+Root cause:      coding (rule 1 broken) plus a gap in the checks (rule 1 had no script).
+Classification:  RTL style, check gap
+Fix:             uart_regs.sv names every constant as uart_regs_pkg::NAME; `make lint` now reads every rtl/ file and the
+                 package with Yosys and fails on an error, and its self-test must see Yosys refuse the planted file
+                 tb/mutants/yosys_twin.sv (a header import).
+Regression:      `make lint` PASS with "yosys read (rule 1): every rtl/ file parses" and the twin refused; every directed
+                 test and `make mutants` rerun after the change.
+Prevention:      the Yosys step in `make lint`.
+Lesson:          A rule that the lint readers accept is only a rule once a script that refuses it runs with them.
+
 ## Notes on the rebuilt line (2026-10-13)
 
 BUG-001 and BUG-002 above are the original entries, with their evidence, from the original

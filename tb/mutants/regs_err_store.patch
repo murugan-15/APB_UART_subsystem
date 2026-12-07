@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_err_store (tb/mutants/mutants.txt): applied by make sim MUT=regs_err_store to a copy of rtl/ in build/mut/.
+# Planted: a BAUDDIV write of 0 gets PSLVERR but is stored and set pending (D-044, REQ-ERR-007).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -172,7 +172,7 @@
+       if (wr_ok && sel_ctrl) ctrl_q <= pwdata[$bits(ctrl_q)-1:0] & uart_regs_pkg::CTRL_MASK[$bits(ctrl_q)-1:0];
+       if (wr_ok && sel_en)   inten_q <= pwdata[7:0];
+       if (ld)                div_q <= baud_q;                                             // the value held before
+-      if (wr_ok && sel_baud) begin                                                        // this cycle's write
++      if (done && pwrite && sel_baud) begin
+         baud_q <= pwdata[15:0];
+         pend_q <= 1'b1;
+       end else if (ld) begin
