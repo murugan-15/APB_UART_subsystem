@@ -151,3 +151,27 @@ regs_live_stuck     patch                apb_uart      REQ-FUNC-019 caught
 regs_version_depth  patch                apb_uart      REQ-FUNC-023 caught
 twin_wrong_row      patch                apb_uart      REQ-FUNC-001 caught-other
 regs_load_now       patch                apb_uart      REQ-FUNC-004 caught
+# The FUNC-a concurrent SVA (assertions/row_sva_func_a.svh, proposal 4): each row's twin again with plant "sva",
+# the procedural checks silenced (SVA_ONLY), so the row's assertion is seen failing alone (conventions rule 18).
+# top_done_early fires the irq property of REQ-FUNC-007, as REQ-FUNC-013's cell names. regs_stall's sva row is the
+# planted error of the plant: REQ-IF-001 has no SVA here, so other rows' [sva] lines must not count it (caught-other).
+regs_w1c_dead       sva                  apb_uart      REQ-FUNC-001 caught
+regs_w1c_zero       sva                  apb_uart      REQ-FUNC-001 caught
+fifo_full_pop_drop  sva                  apb_uart      REQ-FUNC-002 caught
+top_errbits_lost    sva                  apb_uart      REQ-FUNC-003 caught
+regs_baud_now       sva                  apb_uart      REQ-FUNC-004 caught
+regs_load_now       sva                  apb_uart      REQ-FUNC-004 caught
+regs_read_active    sva                  apb_uart      REQ-FUNC-005 caught
+regs_pend_dead      sva                  apb_uart      REQ-FUNC-006 caught
+regs_irq_mask       sva                  apb_uart      REQ-FUNC-007 caught
+regs_thr_gt         sva                  apb_uart      REQ-FUNC-007 caught
+tx_txen_ignored     sva                  apb_uart      REQ-FUNC-008 caught
+tx_txen_abort       sva                  apb_uart      REQ-FUNC-009 caught
+top_done_early      sva                  apb_uart      REQ-FUNC-013 caught REQ-FUNC-007
+top_full_early      sva                  apb_uart      REQ-FUNC-017 caught
+regs_idle_fifo      sva                  apb_uart      REQ-FUNC-018 caught
+regs_idle_fsm       sva                  apb_uart      REQ-FUNC-018 caught
+regs_live_missing   sva                  apb_uart      REQ-FUNC-019 caught
+regs_live_stuck     sva                  apb_uart      REQ-FUNC-019 caught
+regs_version_depth  sva                  apb_uart      REQ-FUNC-023 caught
+regs_stall          sva                  apb_uart      REQ-IF-001 caught-other
