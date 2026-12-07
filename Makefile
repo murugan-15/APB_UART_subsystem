@@ -69,18 +69,18 @@ DEFS     ?=
 MUT      ?=
 M        ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
-COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
+COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb assertions scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
 # 1: apb_uart.sv, the FIFO levels left unconnected (PINCONNECTEMPTY), planned by D-092 (architecture.md, FIFO interface);
 #    approved by the owner 2026-12-07.
 LINT_WAIVERS_MAX := 1
 SIM_TAG   = $(TEST)$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
-# MUT=<name>: a copy of rtl/ in build/mut/<name>/ with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
-SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(MUT)/rtl/%,$(RTL_SRCS)),$(RTL_SRCS))
+# MUT=<name>: a copy of rtl/ in build/mut/<tag>/ (one per build, so two rows of one mutant run in parallel) with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
+SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(SIM_TAG)/rtl/%,$(RTL_SRCS)),$(RTL_SRCS))
 SIM_DIR   = build/sim/$(SIM_TAG)
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
-VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert --trace-fst -Wall -Itb/common tb/common/tb.vlt
+VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert --trace-fst -Wall -Itb/common -Iassertions tb/common/tb.vlt
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
@@ -135,8 +135,8 @@ sim:
 	@test -f tb/tests/tb_$(TEST).sv || { echo "no test tb/tests/tb_$(TEST).sv"; exit 2; }
 	@mkdir -p $(SIM_DIR) build/reports
 	$(if $(filter apb_uart,$(TEST)),@python3 scripts/apb_slave_model.py --export build/vectors > /dev/null)
-	$(if $(MUT),@mkdir -p build/mut/$(MUT) && cp -r rtl build/mut/$(MUT)/ && \
-	  patch -s -p1 --fuzz=0 --no-backup-if-mismatch -d build/mut/$(MUT) < tb/mutants/$(MUT).patch)
+	$(if $(MUT),@rm -rf build/mut/$(SIM_TAG) && mkdir -p build/mut/$(SIM_TAG) && cp -r rtl build/mut/$(SIM_TAG)/ && \
+	  patch -s -p1 --fuzz=0 --no-backup-if-mismatch -d build/mut/$(SIM_TAG) < tb/mutants/$(MUT).patch)
 ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
@@ -155,7 +155,8 @@ endif
 # Rule 21 and D-095: each row of tb/mutants/mutants.txt (name, plant, test, row, expect) must give its
 # expected outcome: "caught" = it built, ran, and a behaviour check failed (a FAIL line other than "scenario not
 # reached"); "not-run" = its build must fail (the target's own twin, BUG-003). Plant "patch" applies
-# tb/mutants/<name>.patch to a copy of rtl/ (D-099); any other plant is a testbench define.
+# tb/mutants/<name>.patch to a copy of rtl/ (D-099); plant "sva" applies it too and defines SVA_ONLY, so the row's
+# concurrent SVA (assertions/) must fire with the procedural checks silenced; any other plant is a testbench define.
 mutants:
 	@mkdir -p build/reports build/mutrows && rm -f build/mutrows/*.txt
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS)"; echo "# commit: $(COMMIT)"; \

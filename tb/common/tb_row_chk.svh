@@ -35,6 +35,8 @@
 // each monitor decodes a frame from its pin alone. In runs A and B the line is the model's (run B's uart_tx is
 // compared cycle by cycle with the model by the bench).
 // Covers count DUT-observed events (AGENTS.md section 8); report() prints them and fails a cover at 0 hits.
+// The concurrent SVA the FUNC-a cells name (Verilator only, rule 9) is assertions/row_sva_func_a.svh, included at the
+// end of this module; it reads the x_* expectations the model sets each cycle.
 // Rows with their whole sim cell here: REQ-IF-001 to -009, -011 to -013 (REQ-IF-010 has no sim method); REQ-FUNC-001
 // to -009, -013, -017 to -019 (the FUNC-a part of docs/gate6/v01_rows_progress.md, notes repository).
 
@@ -75,6 +77,13 @@ module tb_row_chk #(
   input  logic              lc_stop2
 );
   int unsigned n_chk = 0, n_err = 0;
+  // SVA_ONLY (make mutants, plant "sva"): the procedural checks count but report no failure, so a twin is seen to fire
+  // the concurrent SVA of assertions/ alone (conventions rule 18)
+`ifdef SVA_ONLY
+  localparam bit PROC_ON = 1'b0;
+`else
+  localparam bit PROC_ON = 1'b1;
+`endif
   string       err_row[$];        // each row with a failure, and its count, printed whole by report() (queues:
   int unsigned err_n[$];          // Icarus 13.0 has no string-keyed associative array)
   function automatic void row_fail(input string row);
@@ -85,7 +94,7 @@ module tb_row_chk #(
 `define R_CHECK(ROW, COND, MSG) \
   begin \
     n_chk = n_chk + 1; \
-    if (!(COND)) begin \
+    if (!(COND) && PROC_ON) begin \
       n_err = n_err + 1; \
       row_fail(ROW); \
       if (n_err <= 30) $display("FAIL %0t %s: [D%0d] %s", $time, ROW, DEPTH, MSG); \
@@ -219,6 +228,18 @@ module tb_row_chk #(
   bit          baud_wr = 0, baud_zero = 0, ver_wr = 0, live_w1 = 0;
   int unsigned m_prev2 = 0;     // masked irq sources in the previous cycle (REQ-FUNC-007)
 
+  // the model's expectations for the cycle, set at its falling edge from the state as the cycle starts and read by the
+  // concurrent SVA of assertions/row_sva_func_a.svh at the next rising edge (proposal 4, 2026-12-07)
+  bit          x_ok = 0;        // out of reset
+  bit          x_trk = 0;       // the TX frame tracker is on (not run A)
+  logic [7:0]  x_int = '0, x_en = '0;
+  logic [5:0]  x_st = '0;
+  logic [31:0] x_baud = '0;
+  logic [15:0] x_div = '0;
+  bit          x_txen = 0, x_tfon = 0, x_tfbit = 1, x_tfen = 0, x_tffmt = 0, x_fp = 0;
+  int unsigned x_rxlvl = 0;
+  logic [9:0]  x_head = '0;
+
   function automatic int unsigned tmo_lim(input logic [31:0] c);   // four character times in ticks (D-061)
     return (c[uart_regs_pkg::CTRL_PARITY_EN_LSB] && c[uart_regs_pkg::CTRL_STOP2_LSB]) ? 768
          : (c[uart_regs_pkg::CTRL_PARITY_EN_LSB] || c[uart_regs_pkg::CTRL_STOP2_LSB]) ? 704 : 640;
@@ -237,7 +258,7 @@ module tb_row_chk #(
 
   always @(negedge pclk) begin : cycle
     int          r, p, lvl, tlvl, thr, bi;
-    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en0, tf_end, done_ev, en_clr, fmt_chg;
+    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg;
     logic [9:0]  head;
     logic [7:0]  nxt, msk;
     logic [7:3]  sets;        // TX_DONE, PE, FE, RX_OVR, TX_OVF set this cycle
@@ -252,6 +273,7 @@ module tb_row_chk #(
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
+      x_ok = 0;
     end else begin
       acc   = psel && penable;
       done  = acc && pready;
@@ -266,12 +288,15 @@ module tb_row_chk #(
       rd_rx = done && !pwrite && r == R_RX;
       wr_tx = done && pwrite && r == R_TX;
       thr   = int'(m_ctrl[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]);
-      tx_en0 = m_ctrl[uart_regs_pkg::CTRL_TX_EN_LSB];
+      tx_en_m = m_ctrl[uart_regs_pkg::CTRL_TX_EN_LSB];
       ld    = m_pend && tx_idle && rx_idle;                 // the load cycle (D-081)
       // the registers as the cycle starts (the model of REQ-FUNC-001, -006, -017 to -019)
       int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, tlvl == 0});
       st_exp  = 32'({m_pend, tlvl == 0 && tx_idle, lvl == DEPTH, lvl == 0, tlvl == DEPTH, tlvl == 0});
       msk     = int_exp[7:0] & m_en[7:0];
+      x_ok = 1; x_trk = !strobe_run; x_int = int_exp[7:0]; x_en = m_en[7:0]; x_st = st_exp[5:0]; x_baud = m_baud;
+      x_div = m_div; x_txen = tx_en_m; x_tfon = tf_on; x_tfbit = tf_on ? tf_bits[int'(tf_nt / 16)] : 1'b1;
+      x_tfen = tf_en; x_tffmt = tf_fmt; x_fp = fp_left > 0; x_rxlvl = lvl; x_head = (lvl > 0) ? rxq[0] : 10'h0;
 
       // REQ-FUNC-007: irq is the OR of the eight sources, each masked by its INT_EN bit
       `R_CHECK("REQ-FUNC-007", irq === |msk, $sformatf("irq %b, sources %b, INT_EN %b", irq, int_exp[7:0], m_en[7:0]))
@@ -387,12 +412,12 @@ module tb_row_chk #(
           tq.push_back(pwdata[7:0]);
           c7_lvl[tlvl]++;
           if (tlvl == DEPTH - 1 && tx_pop) c7_pop++;
-          if (tlvl == DEPTH - 1 && !tx_en0 && !strobe_run) f8_arm = 1;   // the TX FIFO filled with TX_EN 0
+          if (tlvl == DEPTH - 1 && !tx_en_m && !strobe_run) f8_arm = 1;   // the TX FIFO filled with TX_EN 0
         end
       end
 
       // the TX frame tracker (REQ-FUNC-008, -009, -012, -013, -015)
-      en_clr  = done && legal && pwrite && r == R_CTRL && tx_en0 && !pwdata[uart_regs_pkg::CTRL_TX_EN_LSB];
+      en_clr  = done && legal && pwrite && r == R_CTRL && tx_en_m && !pwdata[uart_regs_pkg::CTRL_TX_EN_LSB];
       fmt_chg = done && legal && pwrite && r == R_CTRL
                 && ((pwdata ^ m_ctrl) & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_PARITY_ODD_MSK
                                          | uart_regs_pkg::CTRL_STOP2_MSK)) != 0;
@@ -416,8 +441,8 @@ module tb_row_chk #(
             if (tf_nt == 16 * tf_nb) tf_end = 1'b1;
           end
         end else begin
-          `R_CHECK((!tx_en0 && !tx_pop) ? "REQ-FUNC-008" : "REQ-FUNC-015", uart_tx === 1'b1,
-                   $sformatf("uart_tx %b with no frame in flight (TX_EN %b)", uart_tx, tx_en0))
+          `R_CHECK((!tx_en_m && !tx_pop) ? "REQ-FUNC-008" : "REQ-FUNC-015", uart_tx === 1'b1,
+                   $sformatf("uart_tx %b with no frame in flight (TX_EN %b)", uart_tx, tx_en_m))
         end
         if (tf_end) begin                                   // the frame's last cycle (D-020)
           done_ev = (tlvl == 0);
@@ -430,7 +455,7 @@ module tb_row_chk #(
         if (tx_pop) begin
           `R_CHECK((tf_fmt && !tf_en) ? "REQ-FUNC-012" : "REQ-FUNC-009", !tf_on, "shifter pop while a frame is in flight")
           `R_CHECK("REQ-FUNC-015", tick === 1'b1, "shifter pop in a cycle with no baud tick")
-          `R_CHECK("REQ-FUNC-008", tx_en0 === 1'b1, "shifter pop with TX_EN 0")
+          `R_CHECK("REQ-FUNC-008", tx_en_m === 1'b1, "shifter pop with TX_EN 0")
           if (tlvl == 1) f13[3]++;
           if (tlvl == 1 && f8_arm && !wr_tx) begin f8_fill++; f8_arm = 0; end   // the last filled byte leaves (in order: the tracker)
           if (en_clr) f9_clr[0]++;
@@ -472,7 +497,8 @@ module tb_row_chk #(
       if (ld) m_div = m_baud[15:0];
       if (done && legal && pwrite && r == R_BAUD) m_pend = 1;
       else if (ld) m_pend = 0;
-      if (wr_tx && tx_en0) f8_arm = 0;                     // a write with TX_EN 1: not the cell's fill-then-enable
+      if ((wr_tx && tx_en_m) || en_clr) f8_arm = 0;        // a write with TX_EN 1, or TX_EN cleared: not the cell's
+                                                           // fill, enable and drain (FAF-01)
       if (done && legal && pwrite) begin
         if (r == R_CTRL) m_ctrl = pwdata & uart_regs_pkg::CTRL_MASK;
         if (r == R_BAUD) m_baud = {16'h0, pwdata[15:0]};
@@ -499,7 +525,7 @@ module tb_row_chk #(
         if (lvl == 0) f17_rd[4]++;
         if (tlvl == 0 && !tx_idle) f18_rd[0]++;
         if (tlvl == 0 && tx_idle) f18_rd[1]++;
-        if (tlvl > 0 && tx_idle && !tx_en0) f18_rd[2]++;
+        if (tlvl > 0 && tx_idle && !tx_en_m) f18_rd[2]++;
         if (m_pend && !ld && !(tx_idle && rx_idle)) f6_rd[0]++;
         if (ld) f6_rd[1]++;
         if (!m_pend && baud_wr && !baud_zero) f6_rd[2]++;
@@ -752,4 +778,8 @@ module tb_row_chk #(
     cov("line", "frames decoded on uart_rx", n_frames_rx);
   endtask
 `undef R_CHECK
+`ifdef VERILATOR
+`include "row_sva_func_a.svh"
+`endif
+
 endmodule
