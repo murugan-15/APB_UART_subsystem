@@ -4,12 +4,12 @@
 # Planted: the bits assembled MSB first (REQ-FUNC-016's twin rx_msb).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -81,7 +81,7 @@
+@@ -79,7 +79,7 @@
    assign start_det  = start_edge || rearm;
    assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
    assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one
 -  assign shift_in   = {maj, shift_q[7:1]};
 +  assign shift_in   = {shift_q[6:0], maj};
-   assign push       = stop_dec;
+   assign push       = (state_q == STOP) && decide;   // the first stop bit's tick 9 (D-062)
    assign push_data  = {pe_q, !maj, shift_q};
    assign idle       = (state_q == IDLE);

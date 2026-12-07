@@ -37,7 +37,7 @@ Model conventions (Gate 3 fixes each; the Gate 3 receiver): field and bit positi
 of D-071 (rdl/uart_regs.rdl); a CTRL, INT_EN or BAUDDIV write stores PWDATA masked to its fields; BAUDDIV resets
 to 54 (D-071); the transmitter starts a frame in
 the cycle it pops; the receiver takes each bit as the majority of its samples at ticks 7, 8 and 9 after the tick that
-saw the start edge, pushes at the first stop bit's tick 9, re-arms in STOP when that tick's sample is already 0, and
+saw the start edge, pushes at the first stop bit's tick 9, re-arms in STOP or START (a false start) when that tick's sample is already 0 (D-078, D-106), and
 returns to IDLE with no push when the start bit's majority is 1 (D-073, D-078); a load of BAUDDIV
 keeps the tick counter counting, the next tick once it reaches the new divisor minus 1 (D-074). Not reachable: the PREADY-low clause of REQ-IF-012 (D-028). REQ-PAR-001 is
 modelled as the parameter check alone (a sweep of DEPTH 0 to 1024). Not modelled: REQ-NF-001/002 (structure, review). Runs: A strobe mode (shifter pops and
@@ -906,7 +906,7 @@ class Checker:
             elif r is not None and after['rx_idle']:
                 self.fail('REQ-FUNC-011' if r['off'] else 'REQ-FUNC-016', 'the receiver left its frame without a push')
                 self.rxm = r = None
-            if out['rx_start']:                          # a frame starts: from IDLE, or by the re-arm in STOP (D-078)
+            if out['rx_start']:                          # a frame starts: from IDLE, or by the re-arm in STOP or START (D-078, D-106)
                 if not ctrl0 & RX_EN:
                     self.fail('REQ-FUNC-010', 'the receiver started a frame with RX_EN 0')
                 fr = self.line[-1] if self.line else None
