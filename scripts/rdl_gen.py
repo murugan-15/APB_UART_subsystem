@@ -15,7 +15,7 @@ Usage:  python3 scripts/rdl_gen.py            write rdl/gen/uart_regs.h, rdl/gen
 The self-test plants one error of each kind (one changed character in a generated file; one model constant off
 by one bit; one model reset value; the checkout path, and an absolute .rdl path of another checkout, in a generated file; a REQ-RST-001 reset value that differs from the map) and must see each refused before the real
 check runs. rdl/gen/uart_regs_pkg.sv (D-108) is this script's own text from the compiled map, the constants the RTL
-and the checkers import (offsets, field masks and positions, reset values), so R1 and R3 cover it as well. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
+names package-qualified (conventions rule 1) and the testbenches import (offsets, field masks and positions, reset values), so R1 and R3 cover it as well. PeakRDL runs in the repository root on the relative path rdl/uart_regs.rdl.
 """
 import re
 import subprocess

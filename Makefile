@@ -108,8 +108,10 @@ lint:
 	  echo "self-test: $$n of 3 readers reject the planted file $$t for its planted fault"; [ $$n -eq 3 ] || rc=1; \
 	  if yosys -q -p "read_verilog -sv $(PKG_SRCS) $(RTL_SRCS)" > /dev/null 2>&1; then echo "yosys read (rule 1): every rtl/ file parses"; \
 	  else echo "yosys read (rule 1): FAIL"; yosys -q -p "read_verilog -sv $(PKG_SRCS) $(RTL_SRCS)" 2>&1 | grep -m3 ERROR; rc=1; fi; \
-	  if yosys -q -p "read_verilog -sv tb/mutants/yosys_twin.sv" > /dev/null 2>&1; then echo "self-test: yosys accepts tb/mutants/yosys_twin.sv: FAIL"; rc=1; \
-	  else echo "self-test: yosys refuses tb/mutants/yosys_twin.sv (a header import, rule 1)"; fi; \
+	  o=$$(yosys -q -p "read_verilog -sv tb/mutants/yosys_twin.sv" 2>&1); \
+	  if grep -q 'yosys_twin.sv:10: ERROR: syntax error, unexpected TOK_IMPORT' <<< "$$o"; \
+	  then echo "self-test: yosys refuses tb/mutants/yosys_twin.sv for its planted header import (rule 1)"; \
+	  else echo "self-test: yosys does not refuse tb/mutants/yosys_twin.sv for its header import: FAIL (M156-07)"; rc=1; fi; \
 	  python3 scripts/reg_out_check.py || rc=1; \
 	  mkdir -p build/mut/tx_comb && cp -r rtl build/mut/tx_comb/ && \
 	    patch -s -p1 --fuzz=0 -d build/mut/tx_comb < tb/mutants/tx_comb.patch; \

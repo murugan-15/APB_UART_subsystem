@@ -90,6 +90,7 @@ module tb_uart_receiver;
   // ---- RX timeout (D-107): reference count and its covers ----
   int unsigned r_tmo = 0;                     // ticks since the last push or rx_read, saturating at 1023
   bit          hit_was = 1'b0;                // the expected tmo_hit of the previous cycle
+  bit          rd_was = 1'b0, push_was = 1'b0; // the previous cycle restarted a count at its limit (read, push)
   int unsigned n_tmo_lim[3], n_tmo_read = 0, n_tmo_push = 0, n_tmo_sat = 0;
   bit          rd_on = 1'b0;                  // rx_read pulses from the LFSR
   bit          rd_force = 1'b0;               // one rx_read pulse on demand
@@ -166,10 +167,14 @@ module tb_uart_receiver;
         lim = (parity_en && stop2) ? 768 : (parity_en || stop2) ? 704 : 640;
         exp_hit = (r_tmo >= lim);
         `TB_CHECK(tmo_hit === exp_hit, $sformatf("tmo_hit %b, expected %b (count %0d, limit %0d)", tmo_hit, exp_hit, r_tmo, lim))
-        if (exp_hit && !hit_was) n_tmo_lim[(lim - 640) / 64] += 1;
-        if (exp_hit && rx_read) n_tmo_read = n_tmo_read + 1;
-        if (exp_hit && exp_push) n_tmo_push = n_tmo_push + 1;
-        if (r_tmo == 1023 && tick) n_tmo_sat = n_tmo_sat + 1;
+        // covers on what the DUT showed (M156-08): tmo_hit rising at the limit, falling after a read or a push,
+        // and high while saturated
+        if (exp_hit && !hit_was && tmo_hit === 1'b1) n_tmo_lim[(lim - 640) / 64] += 1;
+        if (rd_was && tmo_hit === 1'b0) n_tmo_read = n_tmo_read + 1;
+        if (push_was && tmo_hit === 1'b0) n_tmo_push = n_tmo_push + 1;
+        if (r_tmo == 1023 && tick && tmo_hit === 1'b1) n_tmo_sat = n_tmo_sat + 1;
+        rd_was = exp_hit && rx_read;
+        push_was = exp_hit && exp_push;
         hit_was = exp_hit;
         if (exp_push || rx_read)    r_tmo = 0;
         else if (tick && r_tmo < 1023) r_tmo = r_tmo + 1;

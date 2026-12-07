@@ -20,7 +20,7 @@
 # M1.6 (2026-12-07): the whole-block replay (tb_apb_uart, runs A and B of the cycle model) was run once on every patch
 # mutant. It catches every fifo_*, tx_* and regs_* mutant that builds, tick_off, load_restart, sync_1flop, and every
 # rx_* but rx_no_rearm and rx_prev_every_clk (the replay's stimulus never puts a start edge on a stop bit's tick 9,
-# nor a line change between ticks, so uart_receiver's own test stays their check) and rx_tmo_wrap and rx_tmo_no_read
+# nor a line change between ticks, so uart_receiver's own test stays their check) and rx_tmo_wrap and rx_tmo_read_stop2
 # (no run reaches 1024 idle ticks, nor a read in a format other than STOP2's while the count is at its limit). The
 # *_sync_rst mutants and rst_1flop do not build at the top (Verilator refuses a reset used both ways), rst_sync_assert
 # is missed (the replay asserts presetn only at the start). The five fifo_* rows below with test apb_uart are that
@@ -32,7 +32,7 @@
 # ports; the rows that carry them (REQ-FUNC-016, -020, -021, REQ-ERR-011, -012, REQ-TIM-004, REQ-RST-001) are checked
 # on the whole block at M1.6, so until then the directed test catching them is a rule-18 result. RTL forms of the
 # rows' named twins: rx_no_vote and rx_msb (no_vote, rx_msb: REQ-FUNC-016), rx_late (REQ-TIM-004), rx_no_false_start
-# (no_false_start: REQ-FUNC-020; its fs_late has no patch yet: an M1.6 item), rx_no_rearm, rx_rearm_fe and
+# and rx_fs_late (no_false_start, fs_late: REQ-FUNC-020; rx_fs_late added at M1.6, M156-04), rx_no_rearm, rx_rearm_fe and
 # rx_no_rearm_start (no_rearm, rearm_fe, no_rearm_start: REQ-FUNC-021), tx_pop_any_phase (pop_any_phase:
 # REQ-FUNC-015; its msb_first is not tx_rotate, M134-13);
 # their row checks come at M1.6. tb/mutants/tx_comb.patch is not a row: no simulation sees a combinational tx
@@ -81,7 +81,8 @@ rx_fmt_live         patch                uart_receiver rule-18  caught
 rx_sync_rst         patch                uart_receiver rule-18  caught
 rx_tmo_wrap         patch                uart_receiver rule-18  caught
 rx_tmo_768          patch                uart_receiver rule-18  caught
-rx_tmo_no_read      patch                uart_receiver rule-18  caught
+rx_tmo_read_stop2   patch                uart_receiver rule-18  caught
+rx_fs_late          patch                uart_receiver rule-18  caught
 regs_partial_decode patch                uart_regs     rule-18  caught
 regs_ovf_pop        patch                uart_regs     rule-18  caught
 regs_clear_wins     patch                uart_regs     rule-18  caught
@@ -95,6 +96,7 @@ regs_idle_fifo      patch                uart_regs     rule-18  caught
 regs_thr_edge       patch                uart_regs     rule-18  caught
 regs_loop_ok        patch                uart_regs     rule-18  caught
 regs_sync_rst       patch                uart_regs     rule-18  caught
+regs_no_psel        patch                uart_regs     rule-18  caught
 fifo_push_full      patch                apb_uart      replay   caught
 fifo_full_pop_drop  patch                apb_uart      replay   caught
 fifo_pop_empty      patch                apb_uart      replay   caught

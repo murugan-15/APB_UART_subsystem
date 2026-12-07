@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
-# Named mutant rx_tmo_no_read (tb/mutants/mutants.txt): applied by make sim MUT=rx_tmo_no_read to a copy of rtl/ in build/mut/.
+# Named mutant rx_tmo_read_stop2 (tb/mutants/mutants.txt): applied by make sim MUT=rx_tmo_read_stop2 to a copy of rtl/ in build/mut/.
 # Planted: a RXDATA read restarts the RX timeout count only with STOP2 1, not in the other formats (D-047).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv

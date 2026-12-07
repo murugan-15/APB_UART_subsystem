@@ -96,20 +96,20 @@ module uart_transmitter (
           if (bit_idx_q == BIDX_W'(BITS - 1)) begin
             if (par_en_q) state_d = PARITY;               // if/else, not ?: (Icarus needs a cast on an enum ?:)
             else          state_d = STOP;
-            stop_idx_d = 1'b0;
           end
         end
       end
       PARITY: begin
-        if (bit_end) begin
-          state_d    = STOP;
-          stop_idx_d = 1'b0;
-        end
+        if (bit_end) state_d = STOP;
       end
       STOP: begin
         if (bit_end) begin
-          if (stop_idx_q == stop2_q) state_d = IDLE;   // the last stop bit: the first, or the second with STOP2
-          else                       stop_idx_d = 1'b1;
+          if (stop_idx_q == stop2_q) begin              // the last stop bit: the first, or the second with STOP2
+            state_d    = IDLE;
+            stop_idx_d = 1'b0;                          // 0 outside STOP, as from reset: the one clear (M156-03)
+          end else begin
+            stop_idx_d = 1'b1;
+          end
         end
       end
       default: begin

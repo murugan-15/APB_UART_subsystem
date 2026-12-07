@@ -4,12 +4,12 @@
 # Planted: STOP2 read live at the frame end, not taken at the pop (D-065).
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -108,7 +108,7 @@
+@@ -104,7 +104,7 @@
        end
        STOP: begin
          if (bit_end) begin
--          if (stop_idx_q == stop2_q) state_d = IDLE;   // the last stop bit: the first, or the second with STOP2
-+          if (stop_idx_q == stop2) state_d = IDLE;   // the last stop bit: the first, or the second with STOP2
-           else                       stop_idx_d = 1'b1;
-         end
-       end
+-          if (stop_idx_q == stop2_q) begin              // the last stop bit: the first, or the second with STOP2
++          if (stop_idx_q == stop2) begin                // the last stop bit: the first, or the second with STOP2
+             state_d    = IDLE;
+             stop_idx_d = 1'b0;                          // 0 outside STOP, as from reset: the one clear (M156-03)
+           end else begin

@@ -51,6 +51,8 @@ module tb_apb_uart_bench #(
   task automatic replay(input int unsigned r);
     int          fd, n;
     string       fname, line;
+    string       s_run, s_mode;
+    int          h_depth, h_seed, n_hdr;
     logic [31:0] v[14];
     fname = $sformatf("build/vectors/run_%s_d%0d.vec", (r == 0) ? "a" : "b", DEPTH);
     fd = $fopen(fname, "r");
@@ -58,7 +60,10 @@ module tb_apb_uart_bench #(
     if (fd == 0) return;
     f_sp = 1'b0; f_rpv = 1'b0; f_rp = '0;
     reset_block();
+    n_hdr = 0;
     while ($fgets(line, fd) != 0) begin
+      if (line.substr(0, 1) == "# " && $sscanf(line, "# run %s (%s mode), DEPTH %d, seed %d, %d cycles", s_run, s_mode,
+                                                 h_depth, h_seed, n_hdr) == 5) continue;   // the export's length
       if (line.len() == 0 || line.substr(0, 0) == "#") continue;
       n = $sscanf(line, "%h %h %h %h %h %h %h %h %h %h %h %h %h %h", v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7],
                   v[8], v[9], v[10], v[11], v[12], v[13]);
@@ -82,6 +87,9 @@ module tb_apb_uart_bench #(
       @(posedge pclk); #1;
     end
     $fclose(fd);
+    `B_CHECK(n_hdr != 0 && n_cyc[r] == n_hdr && h_depth == DEPTH && h_seed == 1,
+             $sformatf("%s: replayed %0d cycles at DEPTH %0d; its header says run %s (%s mode), DEPTH %0d, seed %0d, %0d cycles",
+                       fname, n_cyc[r], DEPTH, s_run, s_mode, h_depth, h_seed, n_hdr))
   endtask
 
   // Run A's forces are in this initial block, not in a task: Icarus 13.0 rejects force in a task (p30).

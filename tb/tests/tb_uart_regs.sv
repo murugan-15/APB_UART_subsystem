@@ -6,11 +6,13 @@
 // Rows at block level: REQ-IF-001 to -013, REQ-FUNC-001, -004 to -007, -013 (TX_DONE set), -017 to -019, -023,
 // REQ-ERR-001, -002, -004 to -010, -013 to -016, REQ-RST-001 (registers), REQ-PAR-001 (DEPTH_LOG2).
 // The bench drives APB3 transfers (Setup, then Access; random idle gaps; every offset, misaligned offsets, an offset
-// with a high paddr bit set, the window above the map) and plays the FIFOs and engines at the ports: a TX FIFO
+// with a high paddr bit set, the window above the map; ADDR_W 5, 12 and 32, D-079; PENABLE with PSEL low, another
+// slave's Access cycle, D-032) and plays the FIFOs and engines at the ports: a TX FIFO
 // (a queue: tx_full, tx_empty; tx_push stores, a random transmitter pop removes), an RX FIFO (a queue: rx_rdata 0
 // when empty, rx_level, rx_full; rx_rd pops; a random receiver push is stored when not full or beside a pop), and
 // random tx_idle, rx_idle, tx_done, rx_tmo_hit and rx_push with its error bits. All inputs change 1 ns after a rising
-// edge. One check, written from the rows and decisions, not from the RTL:
+// edge. The reference takes every field position from rdl/gen/uart_regs_pkg.sv (M156-01). Covers count what the DUT
+// showed: a sticky event when a later INT_STATUS read shows it, irq high, tx_push 0, rx_rd 1 (M156-08). One check, written from the rows and decisions, not from the RTL:
 //   reference   per cycle, at the falling edge, every output from the state as the cycle starts and the inputs:
 //               PSLVERR causes (D-027, D-030, D-033, D-044, D-048, D-057, D-079, D-104), pready 1 (D-028), prdata
 //               (0 unless a read completes without error; STATUS order of D-071; INT_STATUS live [2:0], D-047,
@@ -36,7 +38,7 @@ module tb_uart_regs;
   for (genvar g = 0; g < NB; g++) begin : g_bench
     localparam int unsigned DEPTH = (g == 0) ? 4 : (g == 1) ? 16 : 256;
     localparam int unsigned LVL_W = $clog2(DEPTH) + 1;
-    localparam int unsigned AW = 12;
+    localparam int unsigned AW = (g == 0) ? 5 : (g == 1) ? 12 : 32;   // D-079: both ends and the default
 
     logic clk = 1'b0, rst_n = 1'b0;
     always #5 clk = ~clk;
@@ -85,6 +87,10 @@ module tb_uart_regs;
       return st;
     endfunction
 
+    // INT_STATUS's sticky bits, from the map (the RTL writes [7:3] by hand: the reference takes the package, M156-01)
+    localparam logic [7:0] STICKY = 8'(INT_STATUS_TX_OVF_MSK | INT_STATUS_RX_OVR_MSK | INT_STATUS_FE_MSK
+                                       | INT_STATUS_PE_MSK | INT_STATUS_TX_DONE_MSK);
+
     // ---- reference state, from the rows ----
     logic [31:0] r_ctrl, r_inten;
     logic [15:0] r_baud, r_div;
@@ -98,28 +104,31 @@ module tb_uart_regs;
 
     task automatic ref_reset();
       r_ctrl = CTRL_RST; r_inten = INT_EN_RST; r_baud = BAUDDIV_RST[15:0]; r_div = BAUDDIV_RST[15:0];
-      r_pend = 1'b0; r_sticky = INT_STATUS_RST[7:0] & 8'hF8;
+      r_pend = 1'b0; r_sticky = INT_STATUS_RST[7:0] & STICKY;
     endtask
 
     // ---- coverage counters ----
     int unsigned n_err[12];     // 0 unmapped, 1 misaligned, 2 high paddr bit, 3 wr RXDATA, 4 wr STATUS, 5 wr VERSION,
                                 // 6 rd TXDATA, 7 BAUDDIV 0, 8 RX_THR 0, 9 RX_THR above DEPTH, 10 LOOPBACK 1, 11 RX_THR DEPTH ok
     int unsigned n_rd[8], n_wr[8];
-    int unsigned n_ovf = 0, n_ovf_pop = 0, n_ovr = 0, n_keep_full = 0, n_fe = 0, n_pe = 0, n_w1c = 0, n_setwin = 0;
+    int unsigned n_ovf_pop = 0, n_keep_full = 0, n_w1c = 0, n_setwin = 0;
     int unsigned n_irq[8], n_ld = 0, n_ld_wr = 0, n_pend_rd1 = 0, n_ld_wait = 0, n_tmo_empty = 0, n_rx_empty_rd = 0;
-    int unsigned n_thr_eq = 0, n_rst_mid = 0, n_txdone = 0;
+    int unsigned n_thr_eq = 0, n_rst_mid = 0, n_other = 0, n_seen_set[8];
+    logic [7:0]  pm_set = '0, pm_win = '0, pm_clr = '0;   // sticky events waiting for a read that shows them
 
     // ---- the per-cycle reference: called at the falling edge, before the inputs change ----
     task automatic check_cycle();
       logic        done, err, rd_ok, wr_ok, keep, sel_ok;
       logic [7:0]  off;
+      logic [31:0] base;
       logic [31:0] e_prdata, live, status, is_read;
       logic [8:0]  thr;
       logic [7:0]  sets, clr;
       logic        e_push, e_rd, e_irq, ld;
       done = psel && penable;
-      off = paddr[7:0];
-      sel_ok = (paddr[AW-1:8] == '0) && (off[1:0] == 2'b00) && (off <= VERSION_OFF);
+      base = 32'(paddr);
+      off = base[7:0];
+      sel_ok = (base <= 32'(VERSION_OFF)) && (base[1:0] == 2'b00);           // every paddr bit decoded (D-079)
       thr = pwdata[CTRL_RX_THR_LSB +: 9];
       if (pwrite)
         err = !sel_ok || off == RXDATA_OFF || off == STATUS_OFF || off == VERSION_OFF
@@ -129,8 +138,17 @@ module tb_uart_regs;
         err = !sel_ok || off == TXDATA_OFF;
       rd_ok = done && !pwrite && !err;
       wr_ok = done && pwrite && !err;
-      live = {29'h0, rx_tmo_hit && !rx_empty, 32'(rxq.size()) >= 32'(r_ctrl[CTRL_RX_THR_LSB +: 9]), tx_empty};
-      status = {26'h0, r_pend, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty};
+      live = '0;
+      live[INT_STATUS_TX_EMPTY_LSB]   = tx_empty;
+      live[INT_STATUS_RX_THR_LSB]     = 32'(rxq.size()) >= 32'(r_ctrl[CTRL_RX_THR_LSB +: 9]);
+      live[INT_STATUS_RX_TIMEOUT_LSB] = rx_tmo_hit && !rx_empty;
+      status = '0;
+      status[STATUS_TX_EMPTY_LSB]  = tx_empty;
+      status[STATUS_TX_FULL_LSB]   = tx_full;
+      status[STATUS_RX_EMPTY_LSB]  = rx_empty;
+      status[STATUS_RX_FULL_LSB]   = rx_full;
+      status[STATUS_TX_IDLE_LSB]   = tx_empty && tx_idle;
+      status[STATUS_BAUD_PEND_LSB] = r_pend;
       is_read = 32'(r_sticky) | live;
       e_prdata = '0;
       if (rd_ok)
@@ -162,7 +180,7 @@ module tb_uart_regs;
       `TB_CHECK(div === r_div, $sformatf("[D%0d] div %0d, expected %0d", DEPTH, div, r_div))
       // covers of this cycle
       if (done && err) begin
-        if (!sel_ok) n_err[(off[1:0] != 0 && paddr[AW-1:8] == 0) ? 1 : (paddr[AW-1:8] != 0) ? 2 : 0] += 1;
+        if (!sel_ok) n_err[(base[1:0] != 0 && base < 32'h20) ? 1 : (base >= 32'h100) ? 2 : 0] += 1;
         else if (pwrite && off == RXDATA_OFF) n_err[3] += 1;
         else if (pwrite && off == STATUS_OFF) n_err[4] += 1;
         else if (pwrite && off == VERSION_OFF) n_err[5] += 1;
@@ -176,22 +194,36 @@ module tb_uart_regs;
       if (rd_ok) n_rd[off[4:2]] += 1;
       if (wr_ok) n_wr[off[4:2]] += 1;
       if (e_rd && rx_empty) n_rx_empty_rd += 1;
-      for (int i = 0; i < 8; i++) if (is_read[i] && r_inten[i]) n_irq[i] += 1;
+      for (int i = 0; i < 8; i++) if (is_read[i] && r_inten[i] && irq === 1'b1) n_irq[i] += 1;
+      if (penable && !psel) n_other += 1;
+      // DUT-observed covers (M156-08): a pending event counts when an INT_STATUS read shows it
+      if (rd_ok && off == INT_STATUS_OFF) begin
+        for (int b = 3; b < 8; b++) begin
+          if (pm_set[b] && prdata[b] === 1'b1) begin n_seen_set[b] += 1; pm_set[b] = 1'b0; end
+          if (pm_win[b] && prdata[b] === 1'b1) begin n_setwin += 1; pm_win[b] = 1'b0; end
+          if (pm_clr[b] && prdata[b] === 1'b0) begin n_w1c += 1; pm_clr[b] = 1'b0; end
+        end
+      end
       if (rx_tmo_hit && rx_empty && r_inten[2]) n_tmo_empty += 1;
       if (32'(rxq.size()) == 32'(r_ctrl[CTRL_RX_THR_LSB +: 9]) && is_read[1]) n_thr_eq += 1;
       if (rd_ok && off == STATUS_OFF && r_pend && tx_idle && rx_idle) n_pend_rd1 += 1;
       // state update, as at the coming rising edge
       keep = rx_push && (!rx_full || e_rd);
       sets = 8'h0;
-      if (wr_ok && off == TXDATA_OFF && tx_full) begin sets[3] = 1'b1; n_ovf += 1; if (tx_pop) n_ovf_pop += 1; end
-      if (rx_push && !keep) begin sets[4] = 1'b1; n_ovr += 1; end
-      if (keep && rx_full) n_keep_full += 1;
-      if (keep && rx_push_err[0]) begin sets[5] = 1'b1; n_fe += 1; end
-      if (keep && rx_push_err[1]) begin sets[6] = 1'b1; n_pe += 1; end
-      if (tx_done) begin sets[7] = 1'b1; n_txdone += 1; end
-      clr = (wr_ok && off == INT_STATUS_OFF) ? (pwdata[7:0] & 8'hF8) : 8'h0;
-      if (|(clr & r_sticky)) n_w1c += 1;
-      if (|(clr & sets)) n_setwin += 1;
+      if (wr_ok && off == TXDATA_OFF && tx_full) begin
+        sets[INT_STATUS_TX_OVF_LSB] = 1'b1;
+        if (tx_pop && tx_push === 1'b0) n_ovf_pop += 1;                   // the DUT refused the push beside a pop
+      end
+      if (rx_push && !keep) sets[INT_STATUS_RX_OVR_LSB] = 1'b1;
+      if (keep && rx_full && rx_rd === 1'b1) n_keep_full += 1;              // the DUT popped beside the kept push
+      if (keep && rx_push_err[0]) sets[INT_STATUS_FE_LSB] = 1'b1;
+      if (keep && rx_push_err[1]) sets[INT_STATUS_PE_LSB] = 1'b1;
+      if (tx_done) sets[INT_STATUS_TX_DONE_LSB] = 1'b1;
+      clr = (wr_ok && off == INT_STATUS_OFF) ? (pwdata[7:0] & STICKY) : 8'h0;
+      // pending observations: a set waits for a read showing 1, a clear (with no set) for a read showing 0
+      pm_set = (pm_set & ~(clr & ~sets)) | (sets & ~r_sticky);
+      pm_win = (pm_win & ~(clr & ~sets)) | (clr & sets);
+      pm_clr = (pm_clr & ~sets) | (clr & r_sticky & ~sets);
       r_sticky = (r_sticky & ~clr) | sets;
       ld = r_pend && tx_idle && rx_idle;
       if (r_pend && !ld) n_ld_wait += 1;
@@ -215,12 +247,13 @@ module tb_uart_regs;
 
     task automatic new_transfer();
       int unsigned r, k;
-      logic [7:0] off;
+      logic [4:0] off;                        // a register offset fits 5 bits (ADDR_W 5)
       r = rnd();
       k = r % 64;
-      off = 8'((r >> 8) % 8) << 2;            // a register offset
+      off = 5'((r >> 8) % 8) << 2;            // a register offset
       if (k == 0)      paddr = AW'(off) | AW'(1 + (r >> 12) % 3);      // misaligned
-      else if (k == 1) paddr = AW'(off) | AW'(1) << (8 + (r >> 12) % 4); // a high paddr bit
+      else if (k == 1) paddr = (AW > 5) ? AW'(off) | (AW'(1) << (5 + (r >> 12) % (AW - 5)))   // a high paddr bit
+                                         : AW'(off) | AW'(1 + (r >> 12) % 3);
       else if (k == 2) paddr = AW'(32'h20 + 4 * ((r >> 14) % 56));        // above the map, below 0x100
       else             paddr = AW'(off);
       pwrite = 1'(rnd());
@@ -248,11 +281,14 @@ module tb_uart_regs;
       // APB: Setup and Access each one cycle (no wait states)
       case (phase)
         0: if (rnd() % 3 != 0) begin new_transfer(); psel = 1'b1; penable = 1'b0; phase = 1; end
-           else begin psel = 1'b0; penable = 1'b0; end
+           else begin                         // idle here; one in four, another slave's Access cycle (D-032)
+             psel = 1'b0; penable = 1'(rnd() % 4 == 0);
+             if (penable) new_transfer();
+           end
         1: begin penable = 1'b1; phase = 2; end
         default: begin
           if (rnd() % 2 == 0) begin new_transfer(); psel = 1'b1; penable = 1'b0; phase = 1; end   // back to back
-          else begin psel = 1'b0; penable = 1'b0; phase = 0; end
+          else begin psel = 1'b0; penable = 1'b0; phase = 0; end                                   // idle
         end
       endcase
       // the ports' models
@@ -319,6 +355,7 @@ module tb_uart_regs;
           `TB_CHECK(irq === 1'b0, $sformatf("[D%0d] irq %b in reset with the FIFOs empty", DEPTH, irq))
           if (div === BAUDDIV_RST[15:0] && irq === 1'b0) n_rst_mid += 1;
           ref_reset();
+          pm_set = '0; pm_win = '0; pm_clr = '0;
           @(posedge clk); @(posedge clk); rst_n <= 1'b1;
           @(posedge clk); #1;
         end
@@ -358,16 +395,15 @@ module tb_uart_regs;
         if (i != 1 && i != 2 && i != 7)
           tb_cover($sformatf("write %s", nm(i)), g_bench[0].n_wr[i] + g_bench[1].n_wr[i] + g_bench[2].n_wr[i]);
       for (int i = 0; i < 8; i++)
-        tb_cover($sformatf("irq from INT_STATUS bit %0d", i), g_bench[0].n_irq[i] + g_bench[1].n_irq[i] + g_bench[2].n_irq[i]);
-      tb_cover("TX_OVF: write to a full TX FIFO (DEPTH 4)", g_bench[0].n_ovf);
-      tb_cover("TX_OVF beside a transmitter pop (D-029)", g_bench[0].n_ovf_pop + g_bench[1].n_ovf_pop);
-      tb_cover("RX_OVR: push to a full RX FIFO (DEPTH 4)", g_bench[0].n_ovr);
+        tb_cover($sformatf("irq high from INT_STATUS bit %0d", i), g_bench[0].n_irq[i] + g_bench[1].n_irq[i] + g_bench[2].n_irq[i]);
+      for (int b = 3; b < 8; b++)
+        tb_cover($sformatf("INT_STATUS bit %0d set, then read as 1", b),
+                 g_bench[0].n_seen_set[b] + g_bench[1].n_seen_set[b] + g_bench[2].n_seen_set[b]);
+      tb_cover("TX_OVF beside a transmitter pop: tx_push 0 (D-029)", g_bench[0].n_ovf_pop + g_bench[1].n_ovf_pop);
       tb_cover("RX push stored beside a read of a full RX FIFO (D-036)", g_bench[0].n_keep_full + g_bench[1].n_keep_full);
-      tb_cover("FE set by a stored push", g_bench[0].n_fe + g_bench[1].n_fe + g_bench[2].n_fe);
-      tb_cover("PE set by a stored push", g_bench[0].n_pe + g_bench[1].n_pe + g_bench[2].n_pe);
-      tb_cover("TX_DONE set", g_bench[0].n_txdone + g_bench[1].n_txdone + g_bench[2].n_txdone);
-      tb_cover("W1C clears a set bit", g_bench[0].n_w1c + g_bench[1].n_w1c + g_bench[2].n_w1c);
-      tb_cover("W1C and a set of the same bit: the set wins", g_bench[0].n_setwin + g_bench[1].n_setwin + g_bench[2].n_setwin);
+      tb_cover("W1C clears a set bit: read as 0", g_bench[0].n_w1c + g_bench[1].n_w1c + g_bench[2].n_w1c);
+      tb_cover("W1C and a set of the same bit: read as 1 (the set wins)", g_bench[0].n_setwin + g_bench[1].n_setwin + g_bench[2].n_setwin);
+      tb_cover("PENABLE with PSEL low (another slave's Access): no effect", g_bench[0].n_other + g_bench[1].n_other + g_bench[2].n_other);
       tb_cover("BAUDDIV load", g_bench[0].n_ld + g_bench[1].n_ld + g_bench[2].n_ld);
       tb_cover("BAUDDIV pending while a state machine is busy", g_bench[0].n_ld_wait + g_bench[1].n_ld_wait + g_bench[2].n_ld_wait);
       tb_cover("BAUDDIV write in the load cycle stays pending", g_bench[0].n_ld_wr + g_bench[1].n_ld_wr + g_bench[2].n_ld_wr);
