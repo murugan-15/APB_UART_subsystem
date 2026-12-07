@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant top_errbits_lost (tb/mutants/mutants.txt): applied by make sim MUT=top_errbits_lost to a copy of rtl/ in build/mut/.
+# Planted: the RX FIFO stores each byte without its error bits (REQ-FUNC-003, errbits_lost).
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -70,7 +70,7 @@
+   );
+ 
+   uart_fifo #(.DEPTH(DEPTH), .WIDTH(10)) u_rx_fifo (
+-    .clk(pclk), .rst_n(rst_n), .push(rx_push), .wdata(rx_wdata), .full(rx_full), .wlevel(),
++    .clk(pclk), .rst_n(rst_n), .push(rx_push), .wdata({2'b00, rx_wdata[7:0]}), .full(rx_full), .wlevel(),
+     .pop(rx_rd), .rdata(rx_rdata), .empty(rx_empty), .rlevel(rx_level)
+   );
+   /* verilator lint_on PINCONNECTEMPTY */

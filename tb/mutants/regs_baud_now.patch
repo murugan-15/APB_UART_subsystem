@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_baud_now (tb/mutants/mutants.txt): applied by make sim MUT=regs_baud_now to a copy of rtl/ in build/mut/.
+# Planted: a written BAUDDIV value applies at once, during a frame (REQ-FUNC-004, baud_now).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -158,7 +158,7 @@
+     end
+   end
+ 
+-  assign ld = pend_q && tx_idle && rx_idle;                                               // D-060, D-081
++  assign ld = pend_q && (tx_idle || !tx_idle) && (rx_idle || !rx_idle);                                               // D-060, D-081
+ 
+   always_ff @(posedge clk or negedge rst_n) begin
+     if (!rst_n) begin

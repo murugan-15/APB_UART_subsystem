@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_live_stuck (tb/mutants/mutants.txt): applied by make sim MUT=regs_live_stuck to a copy of rtl/ in build/mut/.
+# Planted: a write of 1 to INT_STATUS[2:0] is stored (REQ-FUNC-019, live_stuck).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -137,7 +137,11 @@
+   assign sets[5]  = rx_keep && rx_push_err[0];                                            // FE
+   assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
+   assign sets[7]  = tx_done;                                                              // TX_DONE
+-  assign int_status = 32'({sticky_q, live});
++  logic [2:0] stuck_q;
++  always_ff @(posedge clk or negedge rst_n)
++    if (!rst_n) stuck_q <= '0;
++    else if (wr_ok && sel_int) stuck_q <= stuck_q | pwdata[2:0];
++  assign int_status = 32'({sticky_q, live | stuck_q});
+   assign irq      = |(int_status[7:0] & inten_q);
+ 
+   assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order

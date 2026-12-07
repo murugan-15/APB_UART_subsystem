@@ -60,6 +60,10 @@
   task send(input logic bad_par, input logic bad_stop);
     logic [7:0] b;
     do b = 8'(rnd()); while (b == 8'h0 || b == h_rx[0] || b == h_rx[1]);
+    send_b(b, bad_par, bad_stop);
+  endtask
+
+  task send_b(input logic [7:0] b, input logic bad_par, input logic bad_stop);
     h_rx[1] = h_rx[0]; h_rx[0] = b;
     uart_rx = 1'b0; cycles(lc_bit);
     for (int i = 0; i < 8; i++) begin uart_rx = b[i]; cycles(lc_bit); end
