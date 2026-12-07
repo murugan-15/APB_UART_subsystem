@@ -18,6 +18,7 @@ help:
 	@echo "make rdl           generate the C header and register docs from rdl/uart_regs.rdl"
 	@echo "make lint          the three RTL readers (verilator -Wall, slang, svlint): build/reports/lint.txt"
 	@echo "make sim TEST=<t> SEED=<n> [SIM=icarus|both] [DEFS=<define>] [MUT=<name>]  one directed test"
+	@echo "make sim-sweep    every test on both simulators, a passing report reused when its inputs are unchanged"
 	@echo "make mutants [M=<name>]  each row of tb/mutants/mutants.txt must give its expected outcome"
 	@echo "make cut CUT=v0.1  rerun every check, then scripts/cut_check.py; on a pass copy the reports to release/"
 	@echo "make clean         remove build/"
@@ -123,7 +124,10 @@ lint:
 	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
 
-# One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst; report build/reports/sim_<tag>.txt,
+# WAVE=0: no waveform; the default for apb_uart_rx (12 M cycles, owner 2026-12-07), WAVE=1 to debug a failure there.
+WAVE     ?= $(if $(filter apb_uart_rx,$(TEST)),0,1)
+WAVE_ARG  = $(if $(filter 1,$(WAVE)),+wave=$(SIM_DIR)/wave.fst)
+# One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst (WAVE=1); report build/reports/sim_<tag>.txt,
 # <tag> = <test>[_<MUT>][_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
 ifeq ($(SIM),both)
 sim:
@@ -142,15 +146,18 @@ ifeq ($(SIM),icarus)
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; } > $(SIM_RPT); \
-	  vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst -fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
+	  vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) -fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 else
 	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
 	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; } > $(SIM_RPT); \
-	  $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) +wave=$(SIM_DIR)/wave.fst >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
+	  $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) >> $(SIM_RPT) 2>&1; rc=$$?; $(VERDICT)
 endif
 endif
+
+sim-sweep:
+	@bash scripts/sim_sweep.sh
 
 # Rule 21 and D-095: each row of tb/mutants/mutants.txt (name, plant, test, row, expect) must give its
 # expected outcome: "caught" = it built, ran, and a behaviour check failed (a FAIL line other than "scenario not
