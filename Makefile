@@ -70,7 +70,8 @@ M        ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
 COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
-# 1: apb_uart.sv, the FIFO levels left unconnected (PINCONNECTEMPTY), planned by D-092 (architecture.md, FIFO interface).
+# 1: apb_uart.sv, the FIFO levels left unconnected (PINCONNECTEMPTY), planned by D-092 (architecture.md, FIFO interface);
+#    approved by the owner 2026-12-07.
 LINT_WAIVERS_MAX := 1
 SIM_TAG   = $(TEST)$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
 # MUT=<name>: a copy of rtl/ in build/mut/<name>/ with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
