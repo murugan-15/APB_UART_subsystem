@@ -4,7 +4,7 @@
 # Planted: the control flops reset synchronously instead of asynchronously (D-001, D-093).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -144,7 +144,7 @@
+@@ -142,7 +142,7 @@
      end
    end
  

@@ -4,7 +4,7 @@
 # Planted: RX_EN 0 sends the receiver to IDLE mid-frame (D-050: a frame in flight finishes).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -136,6 +136,7 @@
+@@ -134,6 +134,7 @@
          state_d = IDLE;                                        // an unused code (D-090)
        end
      endcase

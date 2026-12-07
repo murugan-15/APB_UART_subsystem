@@ -1817,7 +1817,7 @@ Impact:        probe p28 (baseline 52 / 20 / 0 over 72 checks); conventions sect
 Decided by:    me (2026-12-02, "I accept all proposals for 5 cells, strobe access and usage waste")
 Supersedes:    none
 
-### D-106 — The re-arm extends to START: a false start whose tick-9 sample is 0 starts the next frame (M134-03; adds to D-078)
+### D-106 — The re-arm extends to START: a false start whose tick-9 sample is 0 starts the next frame (M134-03; supersedes D-078 and D-073 in part)
 Date:          2026-12-07
 Phase:         5
 Decision:      When the start bit's majority is 1 (a false start, D-073) and its tick-9 sample is 0, with RX_EN 1, the
@@ -1839,7 +1839,8 @@ Impact:        rtl/uart_receiver.sv (the re-arm term); tb/tests/tb_uart_receiver
                whose next start edge falls at its tick 9); scripts/rx_model.py part 6 (labels); docs/spec.md
                REQ-FUNC-020 and REQ-FUNC-021 and their cells (the owner agrees the cells); docs/architecture.md
                (receiver rows).
-Decided by:    me (2026-12-07, M134-03: "the START re-arm accepted", after rx_model.py part 6 on both options)
+Decided by:    me (2026-12-07, M134-03, the START re-arm, accepted at the end of session 6 after rx_model.py part 6 on
+               both options; no verbatim words recorded; the cells agreed 2026-12-07, "Agree both")
 Supersedes:    D-078 in part (its re-arm covered STOP only); D-073 in part (a false start's return to IDLE)
 
 ## Errata

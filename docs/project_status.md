@@ -4,7 +4,7 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 5 — Stage 1 RTL, M1.1 to M1.4 done (M1.3+M1.4 batch read fixed 2026-12-07; M134-03 decided: the START re-arm, to build) (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
+Current phase/gate: 5 — Stage 1 RTL, M1.1 to M1.4 done (M1.3+M1.4 batch read fixed 2026-12-07; M134-03 decided and built as D-106) (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
 Last updated:       2026-12-07
@@ -84,7 +84,9 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-M1.1 to M1.4 built; the M1.3+M1.4 batch read is fixed (2026-12-07). M134-03 decided by the owner (2026-12-07): extend
-D-078's re-arm to START's false-start decision (`scripts/rx_model.py` part 6: 0 lost bursts, limits unchanged). Next:
-record it as a new decision and build it (RTL, model, test, mutant, spec row and verify cell), the M1.3+M1.4 checkpoint round (private m1_3_explained.md section 8, m1_4_explained.md section
-9), then M1.5 (uart_regs with VERSION) and M1.6, read as one batch. Finished history: `docs/project_history.md`.
+M1.1 to M1.4 built; the M1.3+M1.4 batch read is fixed (2026-12-07). D-106 (the re-arm extends to START, M134-03) built
+2026-12-07: `rtl/uart_receiver.sv` re-arm term, receiver test (part-6 positions, RX_EN 0 refusal; 2214761 checks on
+both simulators), mutant rx_no_rearm_start, model 92 of 92, REQ-FUNC-020 and -021 with cells agreed by the owner; second
+read 0 ERROR, all fixed (private d106_read.md). Next: the M1.3+M1.4 checkpoint round (private m1_3_explained.md section
+8, m1_4_explained.md section 9), then M1.5 (uart_regs with VERSION) and M1.6, read as one batch. Finished history:
+`docs/project_history.md`.

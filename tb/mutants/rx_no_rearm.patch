@@ -4,10 +4,10 @@
 # Planted: no re-arm in STOP: the receiver returns to IDLE after every first stop bit (D-078).
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
-@@ -77,7 +77,7 @@
+@@ -75,7 +75,7 @@
+   assign decide     = tick && in_frame && (tick_nxt == TCNT_W'(9));
    assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
    assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
-   assign stop_dec   = (state_q == STOP) && decide;
 -  assign rearm      = ((state_q == START) || (state_q == STOP)) && decide && maj && !rx_s && rx_en;
 +  assign rearm      = (state_q == START) && decide && maj && !rx_s && rx_en;
    assign start_det  = start_edge || rearm;

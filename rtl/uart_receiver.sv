@@ -63,7 +63,6 @@ module uart_receiver (
   logic              decide;                  // a tick that decides a bit: tick 9 of a bit
   logic              maj;                     // the bit's majority: samples of ticks 7, 8 and rx_s now (tick 9)
   logic              start_edge;              // IDLE sees a falling edge on a tick with rx_en 1 (D-017)
-  logic              stop_dec;                // the first stop bit's tick 9: the push
   logic              rearm;                   // re-arm into START at a start or first stop bit's tick 9 (D-078, D-106)
   logic              start_det;               // the detecting tick: start_edge or rearm (D-066)
   logic              par_calc;                // the parity error of the data in shift_q with parity bit maj
@@ -76,13 +75,12 @@ module uart_receiver (
   assign decide     = tick && in_frame && (tick_nxt == TCNT_W'(9));
   assign maj        = (vote_q[1] & vote_q[0]) | (vote_q[1] & rx_s) | (vote_q[0] & rx_s);
   assign start_edge = (state_q == IDLE) && tick && prev_q && !rx_s && rx_en;
-  assign stop_dec   = (state_q == STOP) && decide;
   assign rearm      = ((state_q == START) || (state_q == STOP)) && decide && maj && !rx_s && rx_en;
   assign start_det  = start_edge || rearm;
   assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
   assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one
   assign shift_in   = {maj, shift_q[7:1]};
-  assign push       = stop_dec;
+  assign push       = (state_q == STOP) && decide;   // the first stop bit's tick 9 (D-062)
   assign push_data  = {pe_q, !maj, shift_q};
   assign idle       = (state_q == IDLE);
 
