@@ -102,7 +102,23 @@ module tb_row_chk #(
 `endif
   string       err_row[$];        // each row with a failure, and its count, printed whole by report() (queues:
   int unsigned err_n[$];          // Icarus 13.0 has no string-keyed associative array)
+  // +stop_row=<row>[,<row>...] (make mutants, cut 2 of 2026-12-08): the run ends at the first failure of a named row,
+  // which is all a mutant row expecting "caught" needs; a run with no such failure runs whole, so every outcome is the
+  // one the whole run gives (caught-other, cover-only, MISSED)
+  string stop_rows = "";
+  initial if ($value$plusargs("stop_row=%s", stop_rows)) stop_rows = {",", stop_rows, ","};
+  function automatic bit stop_on(input string row);
+    string r = {",", row, ","};
+    for (int i = 0; i + r.len() <= stop_rows.len(); i++) if (stop_rows.substr(i, i + r.len() - 1) == r) return 1'b1;
+    return 1'b0;
+  endfunction
   function automatic void row_fail(input string row);
+    if (stop_on(row)) begin
+      if (PROC_ON || !SVA_ON) $display("FAIL %0t %s: [D%0d] first failure of this row: run stopped (+stop_row)", $time,
+                                       row, DEPTH);
+      else $display("FAIL %0t %s: [D%0d] [sva] first failure of this row: run stopped (+stop_row)", $time, row, DEPTH);
+      $fatal(1, "stop_row");
+    end
     foreach (err_row[i]) if (err_row[i] == row) begin err_n[i] = err_n[i] + 1; return; end
     err_row.push_back(row);
     err_n.push_back(1);
@@ -278,6 +294,7 @@ module tb_row_chk #(
   int unsigned t4_pos[9];     // 230400 at 8N1 and 8E1: the first edge at every third cycle position between two ticks
   bit          t4_on = 0;     // REQ-TIM-004's matrix ran in this bench (its covers are reported)
   bit          rx_only = 0;   // run E alone ran in this bench (test apb_uart_rx): only its covers are reported
+  bit          shard_on = 0;  // one shard of run E (+shard=k/n): raw bins (COVERBIN), judged on the union by shard_merge.py
 
   // cover bookkeeping across cycles
   bit          tag_head = 0;    // the head entry was pushed beside an empty read (REQ-IF-003)
@@ -942,6 +959,7 @@ module tb_row_chk #(
 
   // ---- report ------------------------------------------------------------------------------------------------------
   task automatic cov(input string row, input string name, input int unsigned n);
+    if (shard_on) begin $display("COVERBIN %s D%0d - %0d %s", row, DEPTH, n, name); return; end
     $display("COVER %-12s D%-3d %-52s %0d", row, DEPTH, name, n);
     n_chk++;
     if (n == 0) begin
@@ -953,6 +971,10 @@ module tb_row_chk #(
   task automatic cov_bins(input string row, input string name, input int unsigned lo, input int unsigned hi);
     int unsigned k = 0;
     string miss = "";
+    if (shard_on) begin
+      for (int unsigned i = lo; i <= hi; i++) $display("COVERBIN %s D%0d %0d %0d %s", row, DEPTH, i, sb[i], name);
+      return;
+    end
     for (int unsigned i = lo; i <= hi; i++) if (sb[i] != 0) k++; else miss = {miss, $sformatf(" %0d", i)};
     if (miss != "") miss = {" missing:", miss};
     $display("COVER %-12s D%-3d %-52s %0d of %0d%s", row, DEPTH, name, k, hi - lo + 1, miss);

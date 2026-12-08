@@ -142,20 +142,11 @@
     sb_done("REQ-TIM-004 burst");
   endtask
 
-  task run_e(input bit full);
+  // the directed part of run E (REQ-FUNC-016, REQ-ERR-011, -012, REQ-FUNC-010 to -012, -020): BAUDDIV 4, 8N1 on entry
+  task e_directed();
     int unsigned c0;
     logic [7:0]  bl[12];
     bit          pen, podd, two;
-    real         own;
-    reset_block();
-    lc_on = 1'b0;
-    u_chk.sb_on = 1'b1;
-    u_chk.rx_only = full;
-    if (!$value$plusargs("seed=%d", c0)) c0 = 1;
-    rs = c0 * 32'h2545F491 + DEPTH;
-    apb(1'b1, A_EN, 32'h0);
-    e_div(4);
-    e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
     bl = '{8'h00, 8'hFF, 8'h55, 8'hAA, 8'h01, 8'h02, 8'h04, 8'h08, 8'h10, 8'h20, 8'h40, 8'h80};
 
     // REQ-FUNC-016: every format, the byte classes, back to back (each start bit right after the last stop bit)
@@ -352,6 +343,35 @@
     e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
     drain();
     sb_done("REQ-FUNC-020");
+  endtask
+
+  // +shard=k/n (test apb_uart_rx, full = 1): run E split n ways for parallel runs; shard k runs the directed part when
+  // k is 1 and every n-th burst of the swept parts, from the (k-1)-th; with no plusarg, one shard runs all of run E
+  int unsigned sh_k = 1, sh_n = 1;
+  function automatic bit sh_sel(input int unsigned j);   // burst j of a swept part runs in this shard
+    return j % sh_n == sh_k - 1;
+  endfunction
+
+  task run_e(input bit full);
+    int unsigned c0, j;
+    string       sh;
+    real         own;
+    reset_block();
+    lc_on = 1'b0;
+    u_chk.sb_on = 1'b1;
+    u_chk.rx_only = full;
+    if (!$value$plusargs("seed=%d", c0)) c0 = 1;
+    if (full && $value$plusargs("shard=%s", sh)) begin
+      if ($sscanf(sh, "%d/%d", sh_k, sh_n) != 2 || sh_n == 0 || sh_k == 0 || sh_k > sh_n)
+        $fatal(1, "+shard=%s: k/n with 1 <= k <= n", sh);
+      u_chk.shard_on = 1'b1;
+      $display("SHARD %0d/%0d", sh_k, sh_n);
+    end
+    rs = c0 * 32'h2545F491 + DEPTH;
+    apb(1'b1, A_EN, 32'h0);
+    e_div(4);
+    e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
+    if (sh_sel(0)) e_directed();
 
     // REQ-FUNC-021: back-to-back bursts at 57600 (BAUDDIV 109) from a far end 4.2 % faster than the block's own rate
     // (100 MHz / (16 x 109)) at 8N1 and 3.8 % at 8E1 (between the limits without and with the re-arm in STOP,
@@ -359,9 +379,11 @@
     // ticks (three positions unless full); then a burst whose first stop bit is 0 (no re-arm after it)
     e_div(109);
     own = 100.0e6 / (16.0 * 109.0);
+    j = 0;
     for (int f = 0; f < 2; f++) begin
       e_ctrl(1'b1, f == 1, 1'b0, 1'b0);
       for (int p = 0; p < 109; p += full ? 4 : 52) begin
+        if (!sh_sel(j++)) continue;
         do @(negedge pclk); while (u_dut.tick !== 1'b1);
         @(posedge pclk); #1;
         cycles(p);
@@ -369,6 +391,7 @@
         quiet(2);
         drain();
       end
+      if (!sh_sel(j++)) continue;
       send_far(8'h5C, 8'hC5, 8'h00, 2, f == 1, 1'b0, 1'b0, own, (f == 0) ? 0.042 : 0.038, 0, 1'b1);
       quiet(13);
       u_chk.sb_mute = 1'b0;
@@ -380,12 +403,12 @@
     // promised rate, and at 230400 the first edge at every third cycle position for 8N1 and 8E1, both limits)
     for (int ri = full ? 0 : 5; ri < 6; ri++)
       for (int fi = 0; fi < 6; fi++)
-        for (int li = 0; li < 2; li++) tim_burst(ri, fi, li, (7 * (fi + 2 * li + ri)) % 27, -1);
+        for (int li = 0; li < 2; li++) if (sh_sel(j++)) tim_burst(ri, fi, li, (7 * (fi + 2 * li + ri)) % 27, -1);
     if (full) begin
       u_chk.t4_on = 1'b1;
       for (int pi = 0; pi < 9; pi++)
         for (int fi = 0; fi < 2; fi++)
-          for (int li = 0; li < 2; li++) tim_burst(5, fi, li, 3 * pi, pi);
+          for (int li = 0; li < 2; li++) if (sh_sel(j++)) tim_burst(5, fi, li, 3 * pi, pi);
     end
     u_chk.sb_on = 1'b0;
     n_cyc[4] = cyc;
