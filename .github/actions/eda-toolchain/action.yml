@@ -32,9 +32,16 @@ runs:
       shell: bash
       run: |
         sudo mkdir -p /opt/eda && sudo chown "$USER" /opt/eda
+        # sudo drops the runner's PATH, so the installer would not see the runner's rustup cargo and would
+        # apt-install Ubuntu's cargo 1.75, too old for svlint (first bootstrap, run 48064631941): pass it through.
+        echo "cargo: $(command -v cargo) $(cargo --version)"
         # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
-        sudo SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
-          || { tail -n 60 /var/tmp/install_toolchain.log; exit 1; }
+        sudo env "PATH=$PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+          SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
+          || { tail -n 60 /var/tmp/install_toolchain.log
+               grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
+                 while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
+               exit 1; }
         sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
     - name: Save the cache (bootstrap, cache miss)
       if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
@@ -57,9 +64,16 @@ runs:
       if: inputs.bootstrap != 'true'
       shell: bash
       run: |
+        # sudo drops the runner's PATH, so the installer would not see the runner's rustup cargo and would
+        # apt-install Ubuntu's cargo 1.75, too old for svlint (first bootstrap, run 48064631941): pass it through.
+        echo "cargo: $(command -v cargo) $(cargo --version)"
         # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
-        sudo SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
-          || { tail -n 60 /var/tmp/install_toolchain.log; exit 1; }
+        sudo env "PATH=$PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+          SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
+          || { tail -n 60 /var/tmp/install_toolchain.log
+               grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
+                 while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
+               exit 1; }
         if grep -E '^(OK|FAIL) ' /var/tmp/eda-build/status.txt | grep -v -E '^OK +pytools'; then
           echo "a restored tool was rebuilt or failed: the cache does not hold the pinned versions"; exit 1
         fi
