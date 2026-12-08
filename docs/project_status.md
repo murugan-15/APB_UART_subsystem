@@ -58,7 +58,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | License headers | pass — every file, 2026-11-15 | `make license` | `reuse lint` output; `REUSE.toml` (D-014) |
 | Documents agree with each other and the repository | pass (2026-12-07), self-test 50 of 50 (check 8, the spec basis rule of D-021 and the layout of D-023, added 2026-11-27 and shown failing on 31 planted errors in a fixture, whose correct form must pass; check 9, every open item names its decider and gate, added 2026-11-30 with 2 planted errors; the script method of D-067 added 2026-11-30 with 1), 2026-11-30 | `make check-docs` | `scripts/check_docs.py` output |
 | Lint | pass — 6 files, 0 warnings, 0 waivers in rtl/ (8 testbench waivers in tb/, each with its reason); twin rejected by 3 of 3 readers for their planted codes; uart_tx driven by a flop (`scripts/reg_out_check.py`, Yosys 0.69), its twin `tx_comb.patch` rejected, 2026-12-07, cloud host, pinned tools | `make lint` | `build/reports/lint.txt` |
-| Directed tests (M1) | pass — uart_sync2, uart_rst_sync, uart_baud at seed 1 on Verilator 5.050 and Icarus 13.0; Verilator seed sweeps 1 to 200 (sync2, rst_sync) and 1 to 50 (baud) all pass; `make mutants` 40 of 40 rows as expected (33 RTL mutants caught by a behaviour check, 7 planted twins), 2026-12-07; uart_fifo added 2026-12-02 (DEPTH 4, 16, 256: seed 1 both simulators, Verilator seeds 1 to 50); uart_transmitter and uart_receiver at seed 1 on both simulators, 2026-12-07 | `make sim TEST=<t> SEED=<n> SIM=both`; `make mutants` | `build/reports/sim_<tag>.txt`, `build/reports/mutants.txt` |
+| Directed tests (M1) | pass — uart_sync2, uart_rst_sync, uart_baud at seed 1 on Verilator 5.050 and Icarus 13.0; Verilator seed sweeps 1 to 200 (sync2, rst_sync) and 1 to 50 (baud) all pass; `make mutants` 40 of 40 rows as expected (33 RTL mutants caught by a behaviour check, 7 planted twins), 2026-12-07 (apb_uart's whole-block rows: `make mutants` 207 of 207 rows as expected and `make sim-sweep` pass at d753c3e, 2026-12-08; `make elab` 126 runs and `make clk-check` pass, build/reports/elab.txt, clk.txt); uart_fifo added 2026-12-02 (DEPTH 4, 16, 256: seed 1 both simulators, Verilator seeds 1 to 50); uart_transmitter and uart_receiver at seed 1 on both simulators, 2026-12-07 | `make sim TEST=<t> SEED=<n> SIM=both`; `make mutants` | `build/reports/sim_<tag>.txt`, `build/reports/mutants.txt` |
 | Regression | not run | `make regression` (not implemented) | |
 | Formal | not run | `make formal` (not implemented) | |
 | Synthesis | not run | `make synth` (not implemented) | |
@@ -86,8 +86,10 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-M1.1 to M1.6 built (2026-12-07): `rtl/uart_regs.sv` (D-108 constants), the RX timeout count in `rtl/uart_receiver.sv`
-(D-107), `rtl/apb_uart.sv`; `tb_uart_regs` (DEPTH 4/16/256, ADDR_W 5/12/32) and `tb_apb_uart` (the cycle model's runs A
-and B replayed at DEPTH 4 and 16, D-094, D-109) PASS on both simulators; `make mutants` as expected. The M1.5+M1.6 read is
-fixed; its ERROR fix's re-read closes the chain. Next: Gate 5's exit items and the v0.1 cut checks (`make cut CUT=v0.1`,
-D-101); the checkpoint rounds of M1.3 to M1.6 stay deferred by the owner. Finished history: `docs/project_history.md`.
+v0.1 cut, item 1 (row evidence, D-094): IF, FUNC-a, FUNC-b, FUNC-015, ERR + TIM (ef35959) and RST, PAR, FUNC-023 and the
+NF script rows (d753c3e: `tb_row_chk` and run G, the DEPTH 256 / ADDR_W 5 bench, `tb_apb_uart_legal`, `make elab`,
+`make clk-check`; `make mutants` 207 rows as expected) are built. Left: the gaps file for the non-defining methods
+(`docs/cut_gaps.md`, generated from spec.md, read once), one second read of item 1 (changed lines only), the limitation for
+the ADDR_W values simulated only at 5, 12 and 32, Gate 5's exit items (the owner's block rounds), the CHANGELOG `## v0.1`,
+then `make cut CUT=v0.1` (D-101). D-110 (mutant schemata) is proposed and waits for the owner. Finished history:
+`docs/project_history.md`.
