@@ -42,7 +42,6 @@ runs:
         sudo env "PATH=$SUDO_PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
           SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
           || { tail -n 60 /var/tmp/install_toolchain.log
-               sudo env "PATH=$SUDO_PATH" sh -c 'command -v python3 pip3 peakrdl reuse fusesoc svlint cargo'
                grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
@@ -78,7 +77,6 @@ runs:
         sudo env "PATH=$SUDO_PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
           SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
           || { tail -n 60 /var/tmp/install_toolchain.log
-               sudo env "PATH=$SUDO_PATH" sh -c 'command -v python3 pip3 peakrdl reuse fusesoc svlint cargo'
                grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
@@ -87,3 +85,41 @@ runs:
         fi
         sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
         echo /opt/eda/bin >> "$GITHUB_PATH"
+    - name: Diagnose the Python tools (only when a step above failed; reads only, installs nothing)
+      if: failure()
+      shell: bash
+      run: |
+        # D-111 diagnostics (runs 48069072135 and 48075576072: every installer step OK, yet peakrdl, reuse,
+        # fusesoc and pyslang were missing afterwards). The installer's own view: sudo's PATH plus cargo's directory.
+        # Only named variables and files are printed, never the environment.
+        SUDO_PATH="$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')"
+        echo "== installer step log for pytools (pip's own output; /var/tmp/eda-build/pytools.log)"
+        sudo tail -n 80 /var/tmp/eda-build/pytools.log 2>&1 || echo "(no pytools.log)"
+        echo "== status.txt"; sudo cat /var/tmp/eda-build/status.txt 2>&1 || true
+        echo "== requirements-tools.txt lines for the four tools"
+        grep -iE 'peakrdl|reuse|fusesoc|pyslang' requirements-tools.txt || true
+        cat > /tmp/diag_python.sh <<'DIAG'
+        echo "PATH (installer's view): $PATH"
+        for t in python3 pip3 peakrdl reuse fusesoc svlint cargo; do
+          p=$(command -v "$t" || true); echo "$t: ${p:-NOT FOUND}"
+        done
+        python3 --version
+        pip3 --version || echo "pip3 --version failed"
+        python3 -m pip --version || echo "python3 -m pip --version failed"
+        echo "-- python3 -m site"; python3 -m site
+        for d in peakrdl reuse fusesoc pyslang; do
+          echo "-- pip show -f $d"
+          python3 -m pip show -f "$d" 2>&1 | grep -E '^(Name|Version|Location|WARNING)|bin/' | head -12 || true
+        done
+        echo "-- pip list (the four tools)"
+        python3 -m pip list 2>&1 | grep -iE 'peakrdl|reuse|fusesoc|pyslang' || echo "none listed"
+        echo "-- executables named peakrdl, reuse or fusesoc anywhere"
+        find / -xdev -type f \( -name peakrdl -o -name reuse -o -name fusesoc \) 2>/dev/null | head -10
+        echo "-- pyslang files"
+        find / -xdev -name 'pyslang*' -not -path '/proc/*' 2>/dev/null | head -10
+        echo "-- /usr/local/bin"; ls -l /usr/local/bin 2>&1 | head -30
+        DIAG
+        echo "== as the installer ran it (root, sudo's PATH plus cargo)"
+        sudo env "PATH=$SUDO_PATH" bash /tmp/diag_python.sh
+        echo "== as the runner user"
+        bash /tmp/diag_python.sh
