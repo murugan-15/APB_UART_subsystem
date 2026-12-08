@@ -118,6 +118,9 @@ lint:
 	  o=$$(python3 scripts/slang_check.py $$t 2>&1); grep -q 'mixed-var-assigns' <<< "$$o" && n=$$((n+1)); \
 	  o=$$(svlint -c .svlint.toml $$t 2>&1); grep -q 'blocking_assignment_in_always_ff' <<< "$$o" && n=$$((n+1)); \
 	  echo "self-test: $$n of 3 readers reject the planted file $$t for its planted fault"; [ $$n -eq 3 ] || rc=1; \
+	  o=$$(verilator --lint-only -Wall tb/mutants/lint_latch.sv 2>&1); \
+	  if grep -q 'Warning-LATCH' <<< "$$o"; then echo "self-test: verilator -Wall rejects tb/mutants/lint_latch.sv for its inferred latch (REQ-NF-004)"; \
+	  else echo "self-test: verilator -Wall accepts tb/mutants/lint_latch.sv: FAIL (REQ-NF-004)"; rc=1; fi; \
 	  if yosys -q -p "read_verilog -sv $(PKG_SRCS) $(RTL_SRCS)" > /dev/null 2>&1; then echo "yosys read (rule 1): every rtl/ file parses"; \
 	  else echo "yosys read (rule 1): FAIL"; yosys -q -p "read_verilog -sv $(PKG_SRCS) $(RTL_SRCS)" 2>&1 | grep -m3 ERROR; rc=1; fi; \
 	  o=$$(yosys -q -p "read_verilog -sv tb/mutants/yosys_twin.sv" 2>&1); \
@@ -132,6 +135,40 @@ lint:
 	  else echo "self-test: reg_out_check accepts tb/mutants/tx_comb.patch: FAIL"; rc=1; fi; \
 	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
+
+# REQ-PAR-001, REQ-PAR-002, REQ-NF-004 (elaboration half), Gate 6 item 3: every legal DEPTH and ADDR_W elaborates and
+# every illegal one stops, on Verilator, Icarus and Yosys (scripts/elab_check.py); then each must-fail twin (the check
+# built with its upper bound off by one, tb/mutants/depth_any.patch, addrw_any.patch) must make the script fail on the
+# value its bound lets through. The report carries the evidence lines scripts/cut_check.py reads.
+elab:
+	@mkdir -p build/reports build/mut
+	@set -o pipefail; { rc=0; \
+	  echo "# command: make elab"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
+	  echo "# tools: $$(verilator --version); $$(iverilog -V 2>&1 | head -1); $$(yosys -V)"; \
+	  python3 scripts/elab_check.py || rc=1; \
+	  for tw in depth_any:DEPTH addrw_any:ADDR_W; do t=$${tw%%:*}; n=$${tw##*:}; \
+	    mkdir -p build/mut/$$t && cp -r rtl build/mut/$$t/ && patch -s -p1 --fuzz=0 -d build/mut/$$t < tb/mutants/$$t.patch; \
+	    o=$$(python3 scripts/elab_check.py --rtl build/mut/$$t/rtl --work build/elab_$$t 2>&1); \
+	    if grep -q "^FAIL: .* $$n " <<< "$$o"; then echo "self-test: elab_check refuses tb/mutants/$$t.patch on $$n"; \
+	    else echo "self-test: elab_check accepts tb/mutants/$$t.patch: FAIL"; rc=1; fi; \
+	  done; \
+	  if [ $$rc -eq 0 ]; then echo "# evidence: sim REQ-PAR-001, REQ-PAR-002"; echo "# evidence: script REQ-NF-004"; fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/elab.txt
+
+# REQ-NF-001: every flop and memory port of the v0.1 block is clocked by pclk alone (scripts/clk_check.py, Yosys); its
+# must-fail twin tb/mutants/clk_two.sv (a flop on a second clock) must be refused.
+clk-check:
+	@mkdir -p build/reports
+	@set -o pipefail; { rc=0; \
+	  echo "# command: make clk-check"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(yosys -V)"; \
+	  python3 scripts/clk_check.py || rc=1; \
+	  if python3 scripts/clk_check.py --top clk_two --clock clk_a tb/mutants/clk_two.sv > /dev/null; \
+	  then echo "self-test: clk_check accepts tb/mutants/clk_two.sv: FAIL"; rc=1; \
+	  else echo "self-test: clk_check refuses tb/mutants/clk_two.sv (a flop on a second clock)"; fi; \
+	  if [ $$rc -eq 0 ]; then echo "# evidence: script REQ-NF-001"; fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/clk.txt
 
 # WAVE=0: no waveform and no trace code in the Verilator build; the default for apb_uart_rx (12 M cycles, owner
 # 2026-12-07) and what make sim-sweep and make mutants pass (owner, 2026-12-07); WAVE=1 to debug a failure.
@@ -207,6 +244,8 @@ cut:
 	$(MAKE) --no-print-directory check-docs
 	$(MAKE) --no-print-directory license
 	$(MAKE) --no-print-directory lint
+	$(MAKE) --no-print-directory elab
+	$(MAKE) --no-print-directory clk-check
 	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants

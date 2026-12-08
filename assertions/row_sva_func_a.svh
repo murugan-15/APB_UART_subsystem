@@ -26,63 +26,63 @@
   default clocking s_cb @(posedge pclk); endclocking
 
   // REQ-FUNC-001: each INT_STATUS read returns the model's sticky bits [7:3] (W1C clear before the set, D-042, D-049)
-  a_f001: assert property (x_ok && s_rd_in |-> prdata[7:3] == x_int[7:3])
+  a_f001: assert property (x_run && s_rd_in |-> prdata[7:3] == x_int[7:3])
     else sva_fail("REQ-FUNC-001", $sformatf("INT_STATUS[7:3] %b, model %b", prdata[7:3], x_int[7:3]));
   // REQ-FUNC-002: during the drain after a push beside a read at full, each RXDATA read returns the model head
-  a_f002: assert property (x_ok && s_rd_rx && x_fp && x_rxlvl > 0 |-> prdata[7:0] == x_head[7:0])
+  a_f002: assert property (x_run && s_rd_rx && x_fp && x_rxlvl > 0 |-> prdata[7:0] == x_head[7:0])
     else sva_fail("REQ-FUNC-002", $sformatf("RXDATA %h in the drain, model head %h", prdata[7:0], x_head[7:0]));
   // REQ-FUNC-003: a RXDATA read with the model queue not empty returns the head entry, error bits included
-  a_f003: assert property (x_ok && s_rd_rx && x_rxlvl > 0 |-> prdata[9:0] == x_head)
+  a_f003: assert property (x_run && s_rd_rx && x_rxlvl > 0 |-> prdata[9:0] == x_head)
     else sva_fail("REQ-FUNC-003", $sformatf("RXDATA[9:0] %h, model head %h", prdata[9:0], x_head));
   // REQ-FUNC-004: the divisor in use is the model's: the held value from the cycle after each load cycle, else unchanged
-  a_f004: assert property (x_ok |-> div_use == x_div)
+  a_f004: assert property (x_run |-> div_use == x_div)
     else sva_fail("REQ-FUNC-004", $sformatf("divisor in use %0d, model %0d", div_use, x_div));
   // REQ-FUNC-005: a BAUDDIV read returns the last legal write
-  a_f005: assert property (x_ok && s_rd && paddr == ADDR_W'(uart_regs_pkg::BAUDDIV_OFF) |-> prdata == x_baud)
+  a_f005: assert property (x_run && s_rd && paddr == ADDR_W'(uart_regs_pkg::BAUDDIV_OFF) |-> prdata == x_baud)
     else sva_fail("REQ-FUNC-005", $sformatf("BAUDDIV read %h, last legal write %h", prdata, x_baud));
   // REQ-FUNC-006: STATUS.BAUD_PEND is the model's pending flag as the cycle starts
-  a_f006: assert property (x_ok && s_rd_st |-> prdata[5] == x_st[5])
+  a_f006: assert property (x_run && s_rd_st |-> prdata[5] == x_st[5])
     else sva_fail("REQ-FUNC-006", $sformatf("STATUS.BAUD_PEND %b, model %b", prdata[5], x_st[5]));
   // REQ-FUNC-007: irq is the OR of the eight sources, each masked by its INT_EN bit, every cycle
-  a_f007: assert property (x_ok |-> irq == |(x_int & x_en))
+  a_f007: assert property (x_run |-> irq == |(x_int & x_en))
     else sva_fail("REQ-FUNC-007", $sformatf("irq %b, sources %b, INT_EN %b", irq, x_int, x_en));
   // REQ-FUNC-008: no pop with TX_EN 0; uart_tx high with TX_EN 0 and no frame in flight
-  a_f008_pop:  assert property (x_ok && x_trk && tx_pop |-> x_txen)
+  a_f008_pop:  assert property (x_run && x_trk && tx_pop |-> x_txen)
     else sva_fail("REQ-FUNC-008", "shifter pop with TX_EN 0");
-  a_f008_line: assert property (x_ok && x_trk && !x_txen && !x_tfon |-> uart_tx)
+  a_f008_line: assert property (x_run && x_trk && !x_txen && !x_tfon |-> uart_tx)
     else sva_fail("REQ-FUNC-008", "uart_tx 0 with TX_EN 0 and no frame in flight");
   // REQ-FUNC-009: the frame in flight is sent whole whatever TX_EN does; no pop while a frame is in flight. The uart_tx
   // compare and the pop check name the row whose condition holds (TX_EN cleared since the pop: -009; a format field
   // written: -012; after a TXDATA write at full until the queue gains a byte: REQ-ERR-001, row_sva_err_tim.svh; else
   // -015, or -009 for the pop), as the procedural checks do.
-  a_f009_bit:  assert property (x_ok && x_trk && x_tfon && x_tfen |-> uart_tx == x_tfbit)
+  a_f009_bit:  assert property (x_run && x_trk && x_tfon && x_tfen |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-009", $sformatf("uart_tx %b, expected %b (TX_EN cleared since the pop)", uart_tx, x_tfbit));
-  a_f012_bit:  assert property (x_ok && x_trk && x_tfon && !x_tfen && x_tffmt |-> uart_tx == x_tfbit)
+  a_f012_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && x_tffmt |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-012", $sformatf("uart_tx %b, expected %b (format written since the pop)", uart_tx, x_tfbit));
-  a_f015_bit:  assert property (x_ok && x_trk && x_tfon && !x_tfen && !x_tffmt && !x_e1 |-> uart_tx == x_tfbit)
+  a_f015_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && !x_tffmt && !x_e1 |-> uart_tx == x_tfbit)
     else sva_fail("REQ-FUNC-015", $sformatf("uart_tx %b, expected %b", uart_tx, x_tfbit));
   // REQ-FUNC-015: every pop strobe comes in a cycle with a baud tick (D-082); uart_tx is 1 with no frame in flight
   // (with TX_EN 0 and no pop that is REQ-FUNC-008's a_f008_line)
-  a_f015_pop:  assert property (x_ok && x_trk && tx_pop |-> tick)
+  a_f015_pop:  assert property (x_run && x_trk && tx_pop |-> tick)
     else sva_fail("REQ-FUNC-015", "shifter pop in a cycle with no baud tick");
-  a_f015_line: assert property (x_ok && x_trk && !x_tfon && (x_txen || tx_pop) && !x_e1 |-> uart_tx)
+  a_f015_line: assert property (x_run && x_trk && !x_tfon && (x_txen || tx_pop) && !x_e1 |-> uart_tx)
     else sva_fail("REQ-FUNC-015", "uart_tx 0 with no frame in flight");
-  a_f009_pop:  assert property (x_ok && x_trk && tx_pop && !(x_tffmt && !x_tfen) |-> !x_tfon)
+  a_f009_pop:  assert property (x_run && x_trk && tx_pop && !(x_tffmt && !x_tfen) |-> !x_tfon)
     else sva_fail("REQ-FUNC-009", "shifter pop while a frame is in flight");
-  a_f012_pop:  assert property (x_ok && x_trk && tx_pop && x_tffmt && !x_tfen |-> !x_tfon)
+  a_f012_pop:  assert property (x_run && x_trk && tx_pop && x_tffmt && !x_tfen |-> !x_tfon)
     else sva_fail("REQ-FUNC-012", "shifter pop while a frame is in flight (format written since its pop)");
   // REQ-FUNC-013: INT_STATUS.TX_DONE as the model sets it (the irq property of REQ-FUNC-007 gives the cycle of the set)
-  a_f013: assert property (x_ok && s_rd_in |-> prdata[7] == x_int[7])
+  a_f013: assert property (x_run && s_rd_in |-> prdata[7] == x_int[7])
     else sva_fail("REQ-FUNC-013", $sformatf("INT_STATUS.TX_DONE %b, model %b", prdata[7], x_int[7]));
   // REQ-FUNC-017: STATUS[3:0] from the model levels, never the DUT's flags (D-066)
-  a_f017: assert property (x_ok && s_rd_st |-> prdata[3:0] == x_st[3:0])
+  a_f017: assert property (x_run && s_rd_st |-> prdata[3:0] == x_st[3:0])
     else sva_fail("REQ-FUNC-017", $sformatf("STATUS[3:0] %b, model %b", prdata[3:0], x_st[3:0]));
   // REQ-FUNC-018: STATUS.TX_IDLE is the model TX level 0 and the transmitter's IDLE (D-066, D-105)
-  a_f018: assert property (x_ok && s_rd_st |-> prdata[4] == x_st[4])
+  a_f018: assert property (x_run && s_rd_st |-> prdata[4] == x_st[4])
     else sva_fail("REQ-FUNC-018", $sformatf("STATUS.TX_IDLE %b, model %b", prdata[4], x_st[4]));
   // REQ-FUNC-019: INT_STATUS[2:0] are the live sources of the model
-  a_f019: assert property (x_ok && s_rd_in |-> prdata[2:0] == x_int[2:0])
+  a_f019: assert property (x_run && s_rd_in |-> prdata[2:0] == x_int[2:0])
     else sva_fail("REQ-FUNC-019", $sformatf("INT_STATUS[2:0] %b, model %b", prdata[2:0], x_int[2:0]));
   // REQ-FUNC-023: VERSION from the testbench's DEPTH and the RDL reset values, never read from the DUT
-  a_f023: assert property (x_ok && s_rd && paddr == ADDR_W'(uart_regs_pkg::VERSION_OFF) |-> prdata == VER_EXP)
+  a_f023: assert property (x_run && s_rd && paddr == ADDR_W'(uart_regs_pkg::VERSION_OFF) |-> prdata == VER_EXP)
     else sva_fail("REQ-FUNC-023", $sformatf("VERSION %h, expected %h", prdata, VER_EXP));

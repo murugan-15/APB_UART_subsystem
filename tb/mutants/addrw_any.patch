@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant addrw_any (tb/mutants/mutants.txt): applied by make sim MUT=addrw_any to a copy of rtl/ in build/mut/.
+# Planted: the ADDR_W check of uart_regs accepts 33 (REQ-PAR-002, addrw_any).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -70,7 +70,7 @@
+   if (DEPTH < 4 || DEPTH > 256 || (DEPTH & (DEPTH - 1)) != 0) begin : g_chk_depth
+     $error("uart_regs: DEPTH must be a power of two from 4 to 256 (D-040)");
+   end
+-  if (ADDR_W < 5 || ADDR_W > 32) begin : g_chk_addr_w
++  if (ADDR_W < 5 || ADDR_W > 33) begin : g_chk_addr_w
+     $error("uart_regs: ADDR_W must be 5 to 32 (D-079)");
+   end
+ 

@@ -67,12 +67,14 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-109).
+See `docs/decisions.md` (D-001 to D-110).
 
 ## Open decisions (mine to make)
 
 Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-loaded file short).
 
+- [ ] Mutant schemata (D-110, proposed: one build per test, a run-time mutant select; amends D-099): the owner chooses
+      between it and one build per row (D-099 as is) — owner, Gate 8 entry (before the v0.5 cut)
 - [ ] Soft CPU running the C driver on the board — owner, revisit after v1.0
 - [ ] Clock-domain crossings at v1.0 (D-051): every rule written for one clock that compares a PCLK event with a
       transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL,

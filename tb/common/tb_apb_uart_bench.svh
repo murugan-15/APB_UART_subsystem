@@ -6,7 +6,9 @@
 
 module tb_apb_uart_bench #(
   parameter int unsigned DEPTH   = 16,
-  parameter bit          RX_FULL = 1'b0   // 1: run E alone, whole (test apb_uart_rx); 0: runs A to E, run E short
+  parameter int unsigned ADDR_W  = 12,
+  parameter bit          RX_FULL = 1'b0,  // 1: run E alone, whole (test apb_uart_rx); 0: runs A to E, run E short
+  parameter bit          LITE    = 1'b0   // 1: the DEPTH 256, ADDR_W 5 bench: runs G's reset and VERSION and the unmapped sweep only
 );
   int unsigned n_chk = 0, n_err = 0;
   bit          done = 1'b0;
@@ -35,8 +37,8 @@ module tb_apb_uart_bench #(
   logic [9:0]  f_rp = '0;
   logic        f_one = 1'b1, f_zero = 1'b0;   // forced values held in variables (as in p30)
 
-  apb_uart #(.DEPTH(DEPTH), .ADDR_W(12)) u_dut (
-    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
+  apb_uart #(.DEPTH(DEPTH), .ADDR_W(ADDR_W)) u_dut (
+    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_rx(uart_rx), .uart_tx(uart_tx), .irq(irq)
   );
 
@@ -46,8 +48,8 @@ module tb_apb_uart_bench #(
   logic        strobe_run = 1'b0;   // run A: the pop and push strobes are the model's stimulus, not the engines'
   logic        lc_on = 1'b0, lc_par_en = 1'b0, lc_par_odd = 1'b0, lc_stop2 = 1'b0;
   int unsigned lc_bit = 16;
-  tb_row_chk #(.DEPTH(DEPTH), .ADDR_W(12)) u_chk (
-    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
+  tb_row_chk #(.DEPTH(DEPTH), .ADDR_W(ADDR_W), .LITE(LITE)) u_chk (
+    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .uart_rx(uart_rx), .irq(irq),
     .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
     .tx_pop(u_dut.tx_pop), .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata), .rx_s(u_dut.rx_s),
@@ -112,7 +114,11 @@ module tb_apb_uart_bench #(
 
   // Run A's forces are in this initial block, not in a task: Icarus 13.0 rejects force in a task (p30).
   initial begin : run
+   if (LITE) begin
+    run_lite();
+   end else begin
    if (!RX_FULL) begin
+    run_g();                        // first: REQ-RST-001's twins stop early (make mutants)
     run_f();                        // first: its rows' twins stop early (make mutants); its 65535 tail runs last
     force u_dut.tx_pop = f_sp;      force u_dut.u_tx.pop = f_sp;
     force u_dut.rx_push = f_rpv;    force u_dut.u_rx.push = f_rpv;
@@ -135,6 +141,7 @@ module tb_apb_uart_bench #(
    end
     run_e(RX_FULL);
     if (!RX_FULL) run_f_tail();
+   end
     u_chk.report();
     n_chk = n_chk + u_chk.n_chk;
     n_err = n_err + u_chk.n_err;
@@ -144,4 +151,5 @@ module tb_apb_uart_bench #(
 `include "tb_apb_uart_run_d.svh"
 `include "tb_apb_uart_run_e.svh"
 `include "tb_apb_uart_run_f.svh"
+`include "tb_apb_uart_run_g.svh"
 endmodule

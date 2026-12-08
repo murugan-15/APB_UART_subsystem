@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rst_baud (tb/mutants/mutants.txt): applied by make sim MUT=rst_baud to a copy of rtl/ in build/mut/.
+# Planted: BAUDDIV resets to 2, held and in use (REQ-RST-001, rst_baud).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -163,9 +163,9 @@
+   always_ff @(posedge clk or negedge rst_n) begin
+     if (!rst_n) begin
+       ctrl_q   <= uart_regs_pkg::CTRL_RST[$bits(ctrl_q)-1:0];
+-      baud_q   <= uart_regs_pkg::BAUDDIV_RST[15:0];
++      baud_q   <= 16'd2;
+       pend_q   <= 1'b0;
+-      div_q    <= uart_regs_pkg::BAUDDIV_RST[15:0];
++      div_q    <= 16'd2;
+       inten_q  <= uart_regs_pkg::INT_EN_RST[7:0];
+       sticky_q <= uart_regs_pkg::INT_STATUS_RST[7:3];
+     end else begin

@@ -1896,6 +1896,39 @@ Impact:        tb/tests/tb_apb_uart.sv, tb/common/tb_apb_uart_bench.svh, tb/prob
 Decided by:    me (2026-12-07, "Force strobes + probe (Recommended)")
 Supersedes:    none
 
+### D-110 — Mutant schemata: one build per test with a run-time mutant select (PROPOSED; amends D-099 if chosen)
+Date:          2026-12-08
+Phase:         5
+Decision:      PROPOSED, not yet chosen. `make mutants` builds a test once for every patch mutant and selects the mutant at run
+               time (plusarg `+mut=<id>`), instead of one build per row. A generator, `scripts/mut_union.py`, reads the
+               `tb/mutants/<name>.patch` files and writes `build/mut/union/rtl/`, a copy of rtl/ in which each hunk's
+               changed statement sits in an `if (mut_pkg::sel == ID) ... else ...` beside the original; `rtl/` itself stays
+               free of mutant code (D-099's reason stands), and the patch files stay the single source of each mutant. The
+               generator accepts the hunk shapes it can mux exactly (a changed statement, a changed right-hand side, a
+               changed reset value); a patch it cannot express stays a per-row build (D-099 unchanged for it). Three
+               checks come with it, each shown failing on a planted error first: (1) the union at select 0 is equivalent to
+               rtl/ (eqy, or a generator self-test that strips every select and diffs against rtl/); (2) each migrated row
+               gives the same outcome as its per-row build did (the whole of tb/mutants/mutants.txt, once, at migration);
+               (3) a patch whose context drifts still makes its row not-run (stale_patch, stale_context).
+Alternatives:  (a) Keep one build per row (D-099 as is); the build is the cost: the rst_ctrl patch row of 2026-12-08 took 19.2 s
+               from the patched copy to its report, 0.1 s of it the run after the build (it stops at its first failure, cut
+               b of 2026-12-08), and a chain's mutants take 19.7 min beside the sweep (2026-12-08, 200 rows, 4 cores).
+               (b) More cores or a larger ccache: reduces the wait, not the growth with the row count (45 rows were added
+               in that one batch). (c) Mutant code under `ifdef` in rtl/ (rule 21's wording before D-099): reverses D-099,
+               which the owner decided on 2026-12-01.
+Reason:        The build cost grows with the number of rows, and the remaining row groups and the v0.5 and v1.0 passes add
+               more; a union build costs one build per test and one run per row. The saving is not measured: it is
+               stated by the migration run (check 2), which prints the build and run time of both forms; it is not claimed
+               before then.
+Impact:        scripts/mut_union.py (new), scripts/mutant_row.sh, the Makefile's sim and mutants targets, tb/mutants/mutants.txt
+               (a column or marker for the patch rows that stay per-row), docs/conventions.md rule 21 and section 7, the
+               inputs hash of scripts/inputs_hash.sh (a row's inputs become its patch plus the union), `make cut` (D-101: every
+               row reruns). Not before the v0.1 cut: it changes how the cut's own evidence is produced.
+Decided by:    OPEN: the owner chooses between (a) and the proposal, by the v0.5 cut (Gate 8 entry). The owner asked on
+               2026-12-08 for this record ("Yes, start the D-099 decision record") after accepting, for after v0.1, the
+               direction in the session handoff ("mutant schemata"); the generator's design above is the assistant's proposal.
+Supersedes:    none (amends D-099 only if chosen)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

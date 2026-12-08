@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rst_rxstate (tb/mutants/mutants.txt): applied by make sim MUT=rst_rxstate to a copy of rtl/ in build/mut/.
+# Planted: the receiver resets into START, not IDLE (REQ-RST-001: both state machines in IDLE in reset).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -168,7 +168,7 @@
+ 
+   always_ff @(posedge clk or negedge rst_n) begin
+     if (!rst_n) begin
+-      state_q    <= IDLE;
++      state_q    <= START;
+       tick_cnt_q <= '0;
+       bit_idx_q  <= '0;
+       prev_q     <= 1'b1;                                      // the idle line: no false start at release
