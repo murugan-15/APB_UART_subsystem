@@ -53,6 +53,7 @@ check-docs:
 	! python3 scripts/reset_release.py --plant > /dev/null
 	python3 scripts/rdl_gen.py --check
 	python3 scripts/cut_check.py --selftest
+	python3 scripts/cut_gaps.py --check
 
 # Generated files from the register map (D-007, D-071); check-docs refuses a stale one.
 rdl:

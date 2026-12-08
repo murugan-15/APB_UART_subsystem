@@ -85,13 +85,10 @@ def rdl_release(text):
     return tuple(got)
 
 
-def check(cut, root, head, clean):
-    probs = []
-    p = (lambda *a: os.path.join(root, *a))
-    if not clean:
-        probs.append('working tree not clean: a cut is made from a commit')
-    rows = {}
-    for line in rd(p('docs', 'spec.md')).splitlines():
+def spec_rows(text):
+    """({ID: (version, set of known methods)}, problems) from the rows of docs/spec.md, in file order."""
+    probs, rows = [], {}
+    for line in text.splitlines():
         m = ROW.match(line)
         if not m:
             if LOOSE.match(line):
@@ -108,6 +105,16 @@ def check(cut, root, head, clean):
         for x in sorted(meths - KNOWN):
             probs.append(f'{m.group(1)}: unknown method "{x}"')
         rows[m.group(1)] = (stage, meths & KNOWN)
+    return rows, probs
+
+
+def check(cut, root, head, clean):
+    probs = []
+    p = (lambda *a: os.path.join(root, *a))
+    if not clean:
+        probs.append('working tree not clean: a cut is made from a commit')
+    rows, sprobs = spec_rows(rd(p('docs', 'spec.md')))
+    probs += sprobs
     in_cut = {k: v for k, v in rows.items() if CUTS.index(v[0]) <= CUTS.index(cut)}
     if not in_cut:
         probs.append('no rows found in docs/spec.md for this cut')
