@@ -21,8 +21,12 @@ run() {   # one run: test simulator [shard]; a report left from an earlier run i
   tag=$t${k:+_s$k}$sfx
   rm -f "build/reports/sim_$tag.txt"
   if make --no-print-directory sim TEST="$t" SIM="$s" WAVE=0 ${k:+SHARD=$k/$NSH} > "build/sim_sweep_$tag.log" 2>&1; then
-    [ -z "$k" ] && mv "build/sim_sweep_$tag.hash" "build/reports/sim_$tag.txt.inputs"
-    echo "sim $tag: PASS"
+    if [ -n "$k" ]; then echo "sim $tag: PASS"
+    elif [ "$(scripts/inputs_hash.sh "$t" "$s")" = "$(cat "build/sim_sweep_$tag.hash")" ]; then   # unchanged since queued
+      mv "build/sim_sweep_$tag.hash" "build/reports/sim_$tag.txt.inputs"; echo "sim $tag: PASS"
+    else
+      rm -f "build/sim_sweep_$tag.hash"; echo "sim $tag: PASS (inputs changed during the run: not kept for reuse)"
+    fi
   else
     echo "sim $tag: FAIL (build/sim_sweep_$tag.log)"; return 1
   fi
@@ -61,8 +65,11 @@ sweep() {
     tag=apb_uart_rx$sfx
     sh=(); for k in $(seq 1 $NSH); do sh+=("build/reports/sim_apb_uart_rx_s$k$sfx.txt"); done
     if python3 scripts/shard_merge.py --out "build/reports/sim_$tag.txt" "${sh[@]}" > "build/sim_sweep_$tag.log" 2>&1; then
-      mv "build/sim_sweep_$tag.hash" "build/reports/sim_$tag.txt.inputs"
-      echo "sim $tag: PASS (shards merged)"
+      if [ "$(scripts/inputs_hash.sh apb_uart_rx "$s" scripts/shard_merge.py)" = "$(cat "build/sim_sweep_$tag.hash")" ]; then
+        mv "build/sim_sweep_$tag.hash" "build/reports/sim_$tag.txt.inputs"; echo "sim $tag: PASS (shards merged)"
+      else
+        rm -f "build/sim_sweep_$tag.hash"; echo "sim $tag: PASS (shards merged; inputs changed during the run: not kept for reuse)"
+      fi
     else
       echo "sim $tag: FAIL (build/sim_sweep_$tag.log)"; rc=1
     fi
@@ -71,4 +78,5 @@ sweep() {
 }
 
 mkdir -p build/reports
+bash scripts/inputs_hash_selftest.sh || exit 1   # the reuse decision is trusted only while it refuses planted changes
 sweep

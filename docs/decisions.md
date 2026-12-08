@@ -1912,8 +1912,8 @@ Decision:      PROPOSED, not yet chosen. `make mutants` builds a test once for e
                (3) a patch whose context drifts still makes its row not-run (stale_patch, stale_context).
 Alternatives:  (a) Keep one build per row (D-099 as is); the build is the cost: the rst_ctrl patch row of 2026-12-08 took 19.2 s
                from the patched copy to its report, 0.1 s of it the run after the build (it stops at its first failure, cut
-               b of 2026-12-08), and a chain's mutants take 19.7 min beside the sweep (2026-12-08, 200 rows, 4 cores).
-               (b) More cores or a larger ccache: reduces the wait, not the growth with the row count (45 rows were added
+               b of 2026-12-08), and a chain's mutants take 19.7 min beside the sweep (2026-12-08, 200 rows, 4 cores). These timings were read by hand from the chain's terminal output of 2026-12-08 and no report or log keeps them.
+               (b) More cores or a larger ccache: reduces the wait, not the growth with the row count (44 rows were added
                in that one batch). (c) Mutant code under `ifdef` in rtl/ (rule 21's wording before D-099): reverses D-099,
                which the owner decided on 2026-12-01.
 Reason:        The build cost grows with the number of rows, and the remaining row groups and the v0.5 and v1.0 passes add

@@ -147,10 +147,11 @@ elab:
 	  echo "# command: make elab"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
 	  echo "# tools: $$(verilator --version); $$(iverilog -V 2>&1 | head -1); $$(yosys -V)"; \
 	  python3 scripts/elab_check.py || rc=1; \
-	  for tw in depth_any:DEPTH addrw_any:ADDR_W; do t=$${tw%%:*}; n=$${tw##*:}; \
+	  for tw in depth_any:DEPTH:512 addrw_any:ADDR_W:33; do t=$${tw%%:*}; n=$${tw#*:}; v=$${n#*:}; n=$${n%%:*}; \
 	    mkdir -p build/mut/$$t && cp -r rtl build/mut/$$t/ && patch -s -p1 --fuzz=0 -d build/mut/$$t < tb/mutants/$$t.patch; \
 	    o=$$(python3 scripts/elab_check.py --rtl build/mut/$$t/rtl --work build/elab_$$t 2>&1); \
-	    if grep -q "^FAIL: .* $$n " <<< "$$o"; then echo "self-test: elab_check refuses tb/mutants/$$t.patch on $$n"; \
+	    if [ "$$(grep -cE "^FAIL: (verilator|icarus|yosys) $$n $$v: must stop" <<< "$$o")" -eq 3 ] && [ "$$(grep -c '^FAIL:' <<< "$$o")" -eq 3 ]; \
+	    then echo "self-test: elab_check refuses tb/mutants/$$t.patch on $$n $$v (3 tools, no other failure)"; \
 	    else echo "self-test: elab_check accepts tb/mutants/$$t.patch: FAIL"; rc=1; fi; \
 	  done; \
 	  if [ $$rc -eq 0 ]; then echo "# evidence: sim REQ-PAR-001, REQ-PAR-002#elab"; echo "# evidence: script REQ-NF-004"; fi; \
@@ -158,15 +159,24 @@ elab:
 	} 2>&1 | tee build/reports/elab.txt
 
 # REQ-NF-001: every flop and memory port of the v0.1 block is clocked by pclk alone (scripts/clk_check.py, Yosys); its
-# must-fail twin tb/mutants/clk_two.sv (a flop on a second clock) must be refused.
+# must-fail twins tb/mutants/clk_two.sv (a flop on a second clock) clk_latch.sv (a latch) and clk_comb_latch.sv (a latch from always_comb, which stops Yosys) must each be refused.
 clk-check:
 	@mkdir -p build/reports
 	@set -o pipefail; { rc=0; \
 	  echo "# command: make clk-check"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(yosys -V)"; \
 	  python3 scripts/clk_check.py || rc=1; \
-	  if python3 scripts/clk_check.py --top clk_two --clock clk_a tb/mutants/clk_two.sv > /dev/null; \
-	  then echo "self-test: clk_check accepts tb/mutants/clk_two.sv: FAIL"; rc=1; \
-	  else echo "self-test: clk_check refuses tb/mutants/clk_two.sv (a flop on a second clock)"; fi; \
+	  o=$$(python3 scripts/clk_check.py --top clk_two --clock clk_a tb/mutants/clk_two.sv 2>&1); \
+	  if grep -q '^FAIL: .* clocked by clk_b, not clk_a' <<< "$$o"; \
+	  then echo "self-test: clk_check refuses tb/mutants/clk_two.sv (a flop on a second clock)"; \
+	  else echo "self-test: clk_check does not refuse tb/mutants/clk_two.sv for its planted cause: FAIL"; rc=1; fi; \
+	  o=$$(python3 scripts/clk_check.py --top clk_latch --clock clk_a tb/mutants/clk_latch.sv 2>&1); \
+	  if grep -q '^FAIL: .* is a latch' <<< "$$o"; \
+	  then echo "self-test: clk_check refuses tb/mutants/clk_latch.sv (a latch)"; \
+	  else echo "self-test: clk_check does not refuse tb/mutants/clk_latch.sv for its planted cause: FAIL"; rc=1; fi; \
+	  o=$$(python3 scripts/clk_check.py --top clk_comb_latch --clock clk_a tb/mutants/clk_comb_latch.sv 2>&1); \
+	  if grep -q '^FAIL: yosys stopped on clk_comb_latch: .*Latch inferred' <<< "$$o"; \
+	  then echo "self-test: clk_check refuses tb/mutants/clk_comb_latch.sv (a latch from always_comb)"; \
+	  else echo "self-test: clk_check does not refuse tb/mutants/clk_comb_latch.sv for its planted cause: FAIL"; rc=1; fi; \
 	  if [ $$rc -eq 0 ]; then echo "# evidence: script REQ-NF-001"; fi; \
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee build/reports/clk.txt
@@ -198,14 +208,14 @@ sim:
 ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
-	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
+	@rm -f $(SIM_RPT).inputs; { echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; $(DEC_TOOL) } >$(SIM_RPT); \
 	  rm -f $(SIM_DIR)/tx_D*; vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) -fst >> $(SIM_RPT) 2>&1; rc=$$?; \
 	  $(DECODE) $(VERDICT)
 else
 	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
-	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
+	@rm -f $(SIM_RPT).inputs; { echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; $(DEC_TOOL) } >$(SIM_RPT); \
 	  rm -f $(SIM_DIR)/tx_D*; $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) >> $(SIM_RPT) 2>&1; rc=$$?; \
 	  $(DECODE) $(VERDICT)

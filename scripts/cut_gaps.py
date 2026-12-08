@@ -38,6 +38,9 @@ LIMITS = {   # cut: the limitations its CHANGELOG section states
         'REQ-PAR-002 (ADDR_W): every legal ADDR_W (5 to 32) elaborates on the three tools (`make elab`); simulation '
         'runs at 5 (the whole block, lite run with the unmapped-offset sweep), 12 (the whole block, every run) and 32 '
         '(uart_regs alone, `tb_uart_regs`). ADDR_W 6 to 11 and 13 to 31 are elaborated, not simulated.',
+        'REQ-NF-001 and REQ-NF-004: the clock check, the latch check and the elaboration half run by `make clk-check`, '
+        '`make lint`, `make elab` and `make cut` on the pinned tools; they are not claimed as CI evidence (the RTL '
+        'workflow of D-111 is not part of the cut\'s evidence, D-101, and the light CI of D-015 runs no EDA tool).',
     ],
 }
 HEAD = """<!-- SPDX-License-Identifier: Apache-2.0 -->

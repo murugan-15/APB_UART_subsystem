@@ -28,7 +28,7 @@ NO_EFFECT_FILE = {
     'scripts/clk_check.py', 'scripts/elab_check.py', 'scripts/reg_out_check.py', 'scripts/slang_check.py',
     'scripts/probe.sh', 'scripts/ci_mutant_rows.py',
     # the lint and clock checks' fixtures, which no row uses
-    'tb/mutants/lint_twin.sv', 'tb/mutants/lint_latch.sv', 'tb/mutants/clk_two.sv', 'tb/mutants/yosys_twin.sv',
+    'tb/mutants/lint_twin.sv', 'tb/mutants/lint_latch.sv', 'tb/mutants/clk_two.sv', 'tb/mutants/clk_latch.sv', 'tb/mutants/clk_comb_latch.sv', 'tb/mutants/yosys_twin.sv',
 }
 
 
