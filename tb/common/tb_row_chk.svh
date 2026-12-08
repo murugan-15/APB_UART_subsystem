@@ -46,11 +46,17 @@
 // each monitor decodes a frame from its pin alone. In runs A and B the line is the model's (run B's uart_tx is
 // compared cycle by cycle with the model by the bench).
 // Covers count DUT-observed events (AGENTS.md section 8); report() prints them and fails a cover at 0 hits.
-// The concurrent SVA the FUNC cells name (Verilator only, rule 9) is assertions/row_sva_func_a.svh and
-// row_sva_func_b.svh, included at the end of this module; they read the x_* expectations the model sets each cycle.
+// The concurrent SVA the FUNC, ERR and TIM cells name (Verilator only, rule 9) is assertions/row_sva_func_a.svh,
+// row_sva_func_b.svh and row_sva_err_tim.svh, included at the end of this module; they read the pins and the x_*
+// expectations the model sets each cycle.
 // Rows with their whole sim cell here: REQ-IF-001 to -009, -011 to -013 (REQ-IF-010 has no sim method); REQ-FUNC-001
 // to -013, -016 to -021 (FUNC-a and FUNC-b of docs/gate6/v01_rows_progress.md, notes repository; REQ-FUNC-015 with its
-// sigrok decode, scripts/tx_decode.py), REQ-ERR-011, -012, REQ-TIM-004.
+// sigrok decode, scripts/tx_decode.py), REQ-ERR-001 to -016, REQ-TIM-001 to -004.
+//   ERR and TIM (session 14): PSLVERR of each errored transfer under the row of its reason (-004 to -006, -014 to
+//       -016); the first read of each register and irq after an errored transfer (-007); irq under the row whose
+//       INT_EN bits alone are set; uart_tx and the pops after a TXDATA write at full until the queue gains a byte
+//       (-001); STATUS and the next byte after an empty read (-003); the DEPTH reads after an overrun (-008); the baud
+//       tick against the cycles since the last one and the divisor in use (REQ-TIM-003, D-074).
 
 module tb_row_chk #(
   parameter int unsigned DEPTH  = 16,
@@ -104,19 +110,22 @@ module tb_row_chk #(
   int unsigned err_n[$];          // Icarus 13.0 has no string-keyed associative array)
   // +stop_row=<row>[,<row>...] (make mutants, cut 2 of 2026-12-08): the run ends at the first failure of a named row,
   // which is all a mutant row expecting "caught" needs; a run with no such failure runs whole, so every outcome is the
-  // one the whole run gives (caught-other, cover-only, MISSED)
+  // one the whole run gives (caught-other, cover-only, MISSED). +stop_row=any (a row naming no spec row, cut b of
+  // 2026-12-08): the first failure of any row, the bench's replay compare included; a cover never stops the run.
   string stop_rows = "";
   initial if ($value$plusargs("stop_row=%s", stop_rows)) stop_rows = {",", stop_rows, ","};
   function automatic bit stop_on(input string row);
     string r = {",", row, ","};
+    if (stop_rows == ",any,") return 1'b1;
     for (int i = 0; i + r.len() <= stop_rows.len(); i++) if (stop_rows.substr(i, i + r.len() - 1) == r) return 1'b1;
     return 1'b0;
   endfunction
   function automatic void row_fail(input string row);
     if (stop_on(row)) begin
-      if (PROC_ON || !SVA_ON) $display("FAIL %0t %s: [D%0d] first failure of this row: run stopped (+stop_row)", $time,
-                                       row, DEPTH);
-      else $display("FAIL %0t %s: [D%0d] [sva] first failure of this row: run stopped (+stop_row)", $time, row, DEPTH);
+      if (PROC_ON || !SVA_ON) $display("FAIL %0t %s: [D%0d] first failure %s: run stopped (+stop_row)", $time, row,
+                                       DEPTH, (stop_rows == ",any,") ? "of any row" : "of this row");
+      else $display("FAIL %0t %s: [D%0d] [sva] first failure %s: run stopped (+stop_row)", $time, row, DEPTH,
+                    (stop_rows == ",any,") ? "of any row" : "of this row");
       $fatal(1, "stop_row");
     end
     foreach (err_row[i]) if (err_row[i] == row) begin err_n[i] = err_n[i] + 1; return; end
@@ -252,6 +261,32 @@ module tb_row_chk #(
   logic [9:0]  sbq[$];          // expected entries {PE, FE, byte}
   int unsigned sbt[$];          // per entry: bit 0 a far-end burst (REQ-TIM-004), bit 1 mute after it (UB-03)
   bit          sb_mute = 0;     // pushes not compared until the bench clears it: after a second stop bit of 0 (REQ-ERR-011)
+  // the ERR and TIM rows (session 14): what a later read, irq or tick is compared under
+  bit          e1_arm = 0;      // a TXDATA write at full since the model TX queue last gained a byte (REQ-ERR-001)
+  logic [1:0]  e1_kind = '0;    // the corners those writes met: [0] no shifter pop in the cycle, [1] a pop
+  bit          e2_pend = 0;     // a TXDATA write at full since the last INT_STATUS read (REQ-ERR-002)
+  bit          e2_clr = 0;      // TX_OVF cleared by a W1C write since it was last set
+  int          e2_kind = -1;    // a write at full after such a clear, by corner, waiting for the read that shows it
+  int          e3_kind = -1;    // an empty RXDATA read (0 no push, 1 a push in its cycle) waiting for its byte (REQ-ERR-003)
+  bit          e3_st = 0;       // a STATUS read came after that empty read
+  bit          e7_pend[9];      // an errored transfer since the last read of each register (REQ-ERR-007)
+  bit          e7_irq = 0;      // an errored transfer and no legal one since: irq compared under REQ-ERR-007
+  int unsigned e8_left = 0;     // reads left to the newest stored byte after an overrun (REQ-ERR-008)
+  bit          e8_chain = 0, e8_prev = 0, e8_fp = 0;
+  bit          e10_pend = 0;    // a dropped byte with an error bit since the last INT_STATUS read (REQ-ERR-010)
+  bit          e10_irq = 0;     // the same, since the last INT_STATUS write: irq with FE, PE enabled under REQ-ERR-010
+  int          e9_seq = 0;      // RX_OVR set, read, cleared, set again (REQ-ERR-009's cover)
+  int          e16_k = -1;      // a CTRL write with LOOPBACK 1 waiting for its CTRL read (REQ-ERR-016's cover)
+  int          t2_last = 0;     // the last restart of the RX timeout count: 0 a stored byte, 1 a dropped byte, 2 a read
+  bit          t1_fmt = 0;      // the limit changed by a CTRL write while counting (REQ-TIM-001's cover)
+  bit          t1_prev = 0;     // the timeout condition in the previous cycle
+  int unsigned t3_k = 0;        // cycles since the last baud tick (REQ-TIM-003)
+  bit          t3_on = 0;       // a tick seen since reset: the intervals are compared from there
+  bit          t3_int = 0;      // no load since the last tick: the interval is one divisor's
+  bit          t3_ldp = 0;      // the previous cycle was a load cycle
+  logic [15:0] t3_old = '0;     // the divisor in use before that load
+  localparam int unsigned E4_N = (ADDR_W < 12) ? (1 << ADDR_W) : 4096;   // REQ-ERR-004's swept window (D-079)
+  bit          e4_rd[E4_N], e4_wr[E4_N];
 
   // ---- covers -------------------------------------------------------------------------------------------------------
   int unsigned c1_txfull = 0, c1_rxempty = 0, c1_rxfull = 0;
@@ -295,6 +330,8 @@ module tb_row_chk #(
   bit          t4_on = 0;     // REQ-TIM-004's matrix ran in this bench (its covers are reported)
   bit          rx_only = 0;   // run E alone ran in this bench (test apb_uart_rx): only its covers are reported
   bit          shard_on = 0;  // one shard of run E (+shard=k/n): raw bins (COVERBIN), judged on the union by shard_merge.py
+  int unsigned ce1[2], ce2[2], ce3[2], ce5[6], ce6[2], ce7[12], ce8[6], ce9 = 0, ce10[3], ce13[4], ce14[4], ce15[3];
+  int unsigned ce16[2], ct1[3], ct1s[3], ct1_rd = 0, ct1_fmt = 0, ct2[5], ct3[5];
 
   // cover bookkeeping across cycles
   bit          tag_head = 0;    // the head entry was pushed beside an empty read (REQ-IF-003)
@@ -327,6 +364,10 @@ module tb_row_chk #(
   bit          x_rx = 0, x_rb = 0, x_rxen = 0, x_rprev = 1, x_rp = 0, x_sp = 0;   // receiver (FUNC-b): reference on,
   int          x_rc = 0, x_re = 0;                // busy, RX_EN, previous sample, expected push, scoreboard compares;
   logic [9:0]  x_rd = '0, x_se = '0;              // the frame's class (miss_row, extra_row); expected entry, driver's
+  bit          x_e1 = 0, x_e2 = 0, x_e3 = 0, x_e7 = 0, x_e7i = 0, x_e8 = 0, x_e10 = 0, x_e10i = 0, x_t2r = 0;   // ERR, TIM
+  bit          x_t3 = 0, x_tick = 0;
+  int unsigned x_txlvl = 0;
+  logic [31:0] x_rbx = '0;      // the read-back an errored transfer must not have changed (REQ-ERR-007)
 
   function automatic int unsigned tmo_lim(input logic [31:0] c);   // four character times in ticks (D-061)
     return (c[uart_regs_pkg::CTRL_PARITY_EN_LSB] && c[uart_regs_pkg::CTRL_STOP2_LSB]) ? 768
@@ -391,6 +432,9 @@ module tb_row_chk #(
     string       rrow;
     logic [31:0] exp, st_exp, int_exp;
     string       row;
+    logic        e_un, e_ro, e_wo, e_b0, e_thr, e_lb, e1_0, oth, rst_tmo;
+    int unsigned lim;
+    logic [31:0] rb_exp;
     if (presetn !== 1'b1) begin
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
       tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
@@ -401,6 +445,11 @@ module tb_row_chk #(
       x_ok = 0;
       rr_busy = 0; rr_prev = 1'b1; rr_last = 0; rr_en_on = 0; rs_d = 1'b1; rs_fall = 0; sbq.delete(); sbt.delete();
       sb_mute = 0;
+      e1_arm = 0; e1_kind = '0; e2_pend = 0; e2_clr = 0; e2_kind = -1; e3_kind = -1; e3_st = 0; e7_irq = 0; e8_left = 0;
+      e8_chain = 0; e8_prev = 0; e8_fp = 0; e10_pend = 0; e10_irq = 0; e9_seq = 0; e16_k = -1; t2_last = 0; t1_fmt = 0;
+      t1_prev = 0; t3_k = 0; t3_on = 0; t3_int = 0; t3_ldp = 0;
+      foreach (e7_pend[i]) e7_pend[i] = 0;
+      x_e1 = 0; x_e2 = 0; x_e3 = 0; x_e7 = 0; x_e7i = 0; x_e8 = 0; x_e10 = 0; x_e10i = 0; x_t2r = 0; x_t3 = 0;
     end else begin
       acc   = psel && penable;
       done  = acc && pready;
@@ -419,6 +468,7 @@ module tb_row_chk #(
       ld    = m_pend && tx_idle && rx_idle;                 // the load cycle (D-081)
       // the registers as the cycle starts (the model of REQ-FUNC-001, -006, -017 to -019)
       int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, tlvl == 0});
+      lim     = tmo_lim(m_ctrl);                            // the RX timeout limit as the cycle starts (D-061)
       st_exp  = 32'({m_pend, tlvl == 0 && tx_idle, lvl == DEPTH, lvl == 0, tlvl == DEPTH, tlvl == 0});
       msk     = int_exp[7:0] & m_en[7:0];
       x_ok = 1; x_trk = !strobe_run; x_int = int_exp[7:0]; x_en = m_en[7:0]; x_st = st_exp[5:0]; x_baud = m_baud;
@@ -430,6 +480,103 @@ module tb_row_chk #(
       // REQ-FUNC-004: the divisor in use is the held value from the cycle after each load cycle, and changes at no other
       `R_CHECK("REQ-FUNC-004", div_use === m_div, $sformatf("divisor in use %0d, model %0d (held %0d, pending %b)",
                div_use, m_div, m_baud[15:0], m_pend))
+
+      // ---- the ERR and TIM rows, from their cells (session 14) ----
+      // the reasons a completing transfer is errored, decoded from the pins; each one's PSLVERR under its own row
+      e_un  = done && r == R_NONE;                                          // REQ-ERR-004, offsets with PADDR[1:0] not 0 too
+      e_ro  = done && pwrite && (r == R_RX || r == R_ST || r == R_VER);    // REQ-ERR-005
+      e_wo  = done && !pwrite && r == R_TX;                                 // REQ-ERR-006
+      e_b0  = done && pwrite && r == R_BAUD && pwdata[15:0] == 16'h0;       // REQ-ERR-014
+      e_thr = done && pwrite && r == R_CTRL && (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0 || 32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) > DEPTH);   // REQ-ERR-015
+      e_lb  = done && pwrite && r == R_CTRL && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB];                  // REQ-ERR-016 (before v1.0)
+      if (e_un)  `R_CHECK("REQ-ERR-004", pslverr === 1'b1, $sformatf("PSLVERR %b on a %s of %h, an offset with no register",
+                          pslverr, pwrite ? "write" : "read", paddr))
+      if (e_ro)  `R_CHECK("REQ-ERR-005", pslverr === 1'b1, $sformatf("PSLVERR %b on a write to read-only %h", pslverr, paddr))
+      if (e_wo)  `R_CHECK("REQ-ERR-006", pslverr === 1'b1, $sformatf("PSLVERR %b on a TXDATA read", pslverr))
+      if (e_b0)  `R_CHECK("REQ-ERR-014", pslverr === 1'b1, $sformatf("PSLVERR %b on a BAUDDIV write of %h (DIV 0)", pslverr, pwdata))
+      if (e_thr) `R_CHECK("REQ-ERR-015", pslverr === 1'b1, $sformatf("PSLVERR %b on a CTRL write of %h (RX_THR %0d)", pslverr,
+                          pwdata, pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]))
+      if (e_lb)  `R_CHECK("REQ-ERR-016", pslverr === 1'b1, $sformatf("PSLVERR %b on a CTRL write of %h (LOOPBACK 1)", pslverr, pwdata))
+      if (done && !pwrite && legal && r == R_CTRL)
+        `R_CHECK("REQ-ERR-016", prdata[uart_regs_pkg::CTRL_LOOPBACK_LSB] === 1'b0, $sformatf("CTRL read %h: LOOPBACK 1", prdata))
+      // REQ-ERR-007: the first read of each register after an errored transfer returns what the model holds (the model
+      // makes no change for an errored transfer); irq likewise until the next legal transfer completes
+      case (r)
+        R_RX:   rb_exp = (lvl > 0) ? 32'(rxq[0]) : 32'h0;
+        R_ST:   rb_exp = st_exp;
+        R_CTRL: rb_exp = m_ctrl;
+        R_BAUD: rb_exp = m_baud;
+        R_EN:   rb_exp = m_en;
+        R_INT:  rb_exp = int_exp;
+        R_VER:  rb_exp = VER_EXP;
+        default: rb_exp = 32'h0;
+      endcase
+      x_e7 = done && !pwrite && legal && e7_pend[r]; x_rbx = rb_exp; x_e7i = e7_irq;
+      if (x_e7) `R_CHECK("REQ-ERR-007", prdata === rb_exp, $sformatf("read of %h after an errored transfer: %h, model %h",
+                         paddr, prdata, rb_exp))
+      if (done && !pwrite && legal) e7_pend[r] = 0;
+      if (e7_irq) `R_CHECK("REQ-ERR-007", irq === |msk, $sformatf("irq %b after an errored transfer, sources %b, INT_EN %b",
+                           irq, int_exp[7:0], m_en[7:0]))
+      // irq with only one row's INT_EN bits set, under that row (REQ-ERR-002, -009, -010, -013, REQ-TIM-001, -002)
+      x_e10i = m_en[7:0] == 8'h60 && e10_irq; x_t2r = t2_last != 0;
+      case (m_en[7:0])
+        8'h08: `R_CHECK("REQ-ERR-002", irq === int_exp[3], $sformatf("irq %b, TX_OVF %b (INT_EN 0x08)", irq, int_exp[3]))
+        8'h10: `R_CHECK("REQ-ERR-009", irq === int_exp[4], $sformatf("irq %b, RX_OVR %b (INT_EN 0x10)", irq, int_exp[4]))
+        8'h20, 8'h40, 8'h60:
+          if (x_e10i) `R_CHECK("REQ-ERR-010", irq === |msk, $sformatf("irq %b after a dropped byte with an error, FE PE %b",
+                                irq, int_exp[6:5]))
+          else `R_CHECK("REQ-ERR-013", irq === |msk, $sformatf("irq %b, FE PE %b, INT_EN %b", irq, int_exp[6:5], m_en[7:0]))
+        8'h04:
+          if (x_t2r) `R_CHECK("REQ-TIM-002", irq === int_exp[2], $sformatf("irq %b, timeout %b (count %0d of %0d, RX level %0d; last restart %s)",
+                               irq, int_exp[2], m_tmo, tmo_lim(m_ctrl), lvl, (t2_last == 1) ? "a dropped byte" : "a read"))
+          else `R_CHECK("REQ-TIM-001", irq === int_exp[2], $sformatf("irq %b, timeout %b (count %0d of %0d, RX level %0d)",
+                         irq, int_exp[2], m_tmo, tmo_lim(m_ctrl), lvl))
+        default: ;
+      endcase
+      // INT_STATUS reads: TX_OVF after a write at full, RX_OVR, and FE, PE (REQ-ERR-010 after a dropped byte with an
+      // error, else REQ-ERR-013)
+      x_e2 = e2_pend; x_e10 = e10_pend;
+      if (done && !pwrite && legal && r == R_INT) begin
+        if (e2_pend) `R_CHECK("REQ-ERR-002", prdata[3] === int_exp[3], $sformatf("INT_STATUS.TX_OVF %b after a write at full, model %b",
+                              prdata[3], int_exp[3]))
+        `R_CHECK("REQ-ERR-009", prdata[4] === int_exp[4], $sformatf("INT_STATUS.RX_OVR %b, model %b", prdata[4], int_exp[4]))
+        if (e10_pend) `R_CHECK("REQ-ERR-010", prdata[6:5] === int_exp[6:5], $sformatf("INT_STATUS PE FE %b after a dropped byte, model %b",
+                               prdata[6:5], int_exp[6:5]))
+        else `R_CHECK("REQ-ERR-013", prdata[6:5] === int_exp[6:5], $sformatf("INT_STATUS PE FE %b, model %b", prdata[6:5], int_exp[6:5]))
+        if (e2_kind >= 0 && int_exp[3]) begin ce2[e2_kind]++; e2_kind = -1; end
+        if (e9_seq == 1 && int_exp[4]) e9_seq = 2;
+        e2_pend = 0; e10_pend = 0;
+      end
+      // REQ-ERR-003: after an empty RXDATA read, the STATUS read's RX flags and the read of the next byte
+      x_e3 = e3_kind >= 0;
+      if (done && !pwrite && legal && r == R_ST && e3_kind >= 0) begin
+        `R_CHECK("REQ-ERR-003", prdata[3:2] === st_exp[3:2], $sformatf("STATUS RX full, empty %b after an empty read, model %b (RX level %0d)",
+                 prdata[3:2], st_exp[3:2], lvl))
+        e3_st = 1;
+      end
+      if (rd_rx && lvl > 0 && e3_kind >= 0) begin
+        `R_CHECK("REQ-ERR-003", prdata[9:0] === rxq[0], $sformatf("RXDATA %h after an empty read, model %h", prdata[9:0], rxq[0]))
+        if (e3_st) ce3[e3_kind]++;
+        e3_kind = -1;
+      end
+      // REQ-TIM-003: a tick when the cycles since the last tick reach the divisor in use (between loads every N cycles;
+      // across a load after max(N, c + 1), D-074), from the first tick after reset
+      x_t3 = t3_on; x_tick = t3_on && (t3_k + 1 >= 32'(m_div));
+      if (t3_on) `R_CHECK("REQ-TIM-003", tick === x_tick, $sformatf("baud tick %b, expected %b (cycle %0d since the last tick, divisor in use %0d)",
+                          tick, x_tick, t3_k + 1, m_div))
+      if (t3_ldp && m_div < t3_old && t3_k + 1 > 32'(m_div)) ct3[4]++;
+      if (tick) begin
+        if (t3_on && t3_int) begin
+          if (m_div == 16'd1) ct3[0]++;
+          if (m_div == 16'd2) ct3[1]++;
+          if (m_div >= 16'd1000 && m_div < 16'hFFFF) ct3[2]++;
+          if (m_div == 16'hFFFF) ct3[3]++;
+        end
+        t3_k = 0; t3_on = 1; t3_int = 1;
+      end else t3_k++;
+      t3_ldp = ld;
+      if (ld) begin t3_old = m_div; t3_int = 0; end
+      e1_0 = e1_arm; x_e1 = e1_arm; x_txlvl = tlvl;
 
       // REQ-IF-001: PREADY in every Access cycle
       if (acc) `R_CHECK("REQ-IF-001", pready === 1'b1, $sformatf("PREADY %b in an Access cycle (paddr %h)", pready, paddr))
@@ -477,7 +624,10 @@ module tb_row_chk #(
         end
       end
 
-      // RX: REQ-IF-003, -005, -006, REQ-FUNC-002, -003
+      // RX: REQ-IF-003, -005, -006, REQ-FUNC-002, -003, REQ-ERR-008
+      x_e8 = e8_left > 0;
+      if (rd_rx && lvl == 0) e3_kind = rx_push ? 1 : 0;      // REQ-ERR-003: an empty read (its STATUS read and byte follow)
+      if (rd_rx && lvl == 0) e3_st = 0;
       if (rd_rx) begin
         if (lvl == 0) begin
           `R_CHECK("REQ-IF-003", prdata === 32'h0, $sformatf("empty RXDATA read returned %h", prdata))
@@ -487,9 +637,11 @@ module tb_row_chk #(
         end else begin
           head = rxq[0];
           nxt  = (lvl >= 2) ? 8'(rxq[1]) : 8'h0;      // a cast, not a select: Icarus 13.0 selects no bits of an element
-          row  = (fp_left > 0) ? "REQ-FUNC-002" : "REQ-IF-005";
+          if (fp_left > 0) row = "REQ-FUNC-002";
+          else if (e8_left > 0) row = "REQ-ERR-008";             // the DEPTH reads after an overrun (REQ-ERR-008)
+          else row = "REQ-IF-005";
           if (prdata[7:0] === head[7:0]) `R_CHECK(row, 1'b1, "")
-          else if (fp_left == 0 && ((lvl >= 2 && prdata[7:0] === nxt) || (last_v && prdata[7:0] === last_rd)))
+          else if (fp_left == 0 && e8_left == 0 && ((lvl >= 2 && prdata[7:0] === nxt) || (last_v && prdata[7:0] === last_rd)))
             `R_CHECK("REQ-IF-006", 1'b0, $sformatf("RXDATA read at level %0d returned %h: the next entry %h or the previous byte %h (pop count)",
                      lvl, prdata[7:0], nxt, last_rd))
           else `R_CHECK(row, 1'b0, $sformatf("RXDATA read at level %0d returned %h, head %h", lvl, prdata[7:0], head[7:0]))
@@ -502,6 +654,7 @@ module tb_row_chk #(
           rd_err = (head[9:8] != 2'b00);
           if (lvl == DEPTH && rx_push) c4_fullpush++;
           last_rd = prdata[7:0]; last_v = 1;
+          if (e8_left > 0) e8_left--;
           void'(rxq.pop_front());
         end
         if (fp_left > 0) begin
@@ -515,6 +668,31 @@ module tb_row_chk #(
       end
       ovr  = rx_push && lvl == DEPTH && !rd_rx;
       keep = rx_push && !ovr;
+      // REQ-ERR-008 to -010, -013: an overrun (the next DEPTH reads are compared under REQ-ERR-008) and the stored errors
+      if (ovr) begin
+        ce8[0]++;
+        if (e8_chain) ce8[1]++;                               // several in a row: no read and no stored byte between
+        if (rx_push_data[7:0] != 8'(rxq[DEPTH-1])) ce8[2]++;  // a cast (Icarus 13.0)
+        if (e8_fp) ce8[4]++;                                  // the first completion after a read of a full FIFO with a push
+        e8_left = DEPTH; e8_chain = 1;
+        if (rx_push_data[9:8] != 2'b00) begin
+          e10_pend = 1; e10_irq = 1;
+          if (m_sticky[6:5] == 2'b00) ce10[int'(rx_push_data[9:8]) - 1]++;
+        end
+        if (e9_seq == 3) ce9++;
+        if (e9_seq == 0 || e9_seq == 3) e9_seq = 1;
+      end
+      if (e8_prev && rd_rx) ce8[3]++;                          // an overrun in the cycle before a completing read
+      e8_prev = ovr;
+      if (rx_push) e8_fp = 0;
+      if (rd_rx && lvl == DEPTH && rx_push) begin e8_fp = 1; ce8[5]++; end   // a push beside a read at full: no overrun
+      if (keep || rd_rx) e8_chain = 0;
+      if (keep && rx_push_data[9:8] != 2'b00) begin
+        if (rx_push_data[9:8] == 2'b01) ce13[0]++;
+        if (rx_push_data[9:8] == 2'b10) ce13[1]++;
+        if (rx_push_data[9:8] == 2'b11) ce13[2]++;
+        if ((rx_push_data[9:8] & {m_sticky[6], m_sticky[5]}) != 2'b00) ce13[3]++;   // a set while the bit is set
+      end
       if (rx_push && fp_left > 0) fp_push = 1;
       if (keep) begin
         // REQ-FUNC-002: a push beside a read at full, nonzero and unlike every entry: the next DEPTH reads drain to it
@@ -529,7 +707,8 @@ module tb_row_chk #(
       if (rx_push && lc_on) str_rx.push_back(rx_push_data[7:0]);
 
       // TX: REQ-IF-007
-      if (tx_pop && !strobe_run) `R_CHECK("REQ-IF-007", tlvl > 0, $sformatf("shifter pop at model TX level 0 (DUT level %0d)", dt))
+      if (e1_0) rrow = "REQ-ERR-001"; else rrow = "REQ-IF-007";
+      if (tx_pop && !strobe_run) `R_CHECK(rrow, tlvl > 0, $sformatf("shifter pop at model TX level 0 (DUT level %0d)", dt))
       if (wr_tx) begin
         c2_bin[(dt == 0) ? 0 : (dt < int'(DEPTH) - 1) ? 1 : (dt == DEPTH - 1) ? 2 : 3]++;
         if (dt == DEPTH) c1_txfull++;
@@ -550,7 +729,10 @@ module tb_row_chk #(
                                          | uart_regs_pkg::CTRL_STOP2_MSK)) != 0;
       tf_end  = 1'b0;
       done_ev = 1'b0;
-      row = tf_en ? "REQ-FUNC-009" : tf_fmt ? "REQ-FUNC-012" : "REQ-FUNC-015";
+      if (tf_en) row = "REQ-FUNC-009";
+      else if (tf_fmt) row = "REQ-FUNC-012";
+      else if (e1_0) row = "REQ-ERR-001";                    // after a write at full, before the queue gains a byte
+      else row = "REQ-FUNC-015";
       if (!strobe_run) begin
         if (tf_on) begin
           bi = int'(tf_nt / 16);
@@ -568,12 +750,18 @@ module tb_row_chk #(
             if (tf_nt == 16 * tf_nb) tf_end = 1'b1;
           end
         end else begin
-          `R_CHECK((!tx_en_m && !tx_pop) ? "REQ-FUNC-008" : "REQ-FUNC-015", uart_tx === 1'b1,
+          if (!tx_en_m && !tx_pop) rrow = "REQ-FUNC-008"; else if (e1_0) rrow = "REQ-ERR-001"; else rrow = "REQ-FUNC-015";
+          `R_CHECK(rrow, uart_tx === 1'b1,
                    $sformatf("uart_tx %b with no frame in flight (TX_EN %b)", uart_tx, tx_en_m))
         end
         if (tick && !tx_pop && !tf_on) f15_arm = 0;
         if (tf_end) begin                                   // the frame's last cycle (D-020)
           done_ev = (tlvl == 0);
+          if (tlvl == 0 && e1_arm) begin                    // REQ-ERR-001: the TX FIFO drained after writes at full
+            if (e1_kind[0]) ce1[0]++;
+            if (e1_kind[1]) ce1[1]++;
+            e1_kind = '0;
+          end
           if (tlvl == 0) f13[0]++; else f13[1]++;
           if (tlvl == 0 && wr_tx) f13[2]++;
           if (tlvl == 0 && tf_en) f13[4]++;
@@ -770,6 +958,12 @@ module tb_row_chk #(
       if (!strobe_run && fmt_chg && tx_pop) g12[2]++;
       rs_d = rx_s;
       tx_m = tx_m + ((wr_tx && tlvl < DEPTH) ? 1 : 0) - ((tx_pop && tlvl > 0) ? 1 : 0);
+      if (wr_tx && tlvl == DEPTH) begin                       // REQ-ERR-001, -002: a write at full, by corner
+        e1_arm = 1; e2_pend = 1;
+        if (tx_pop) e1_kind[1] = 1'b1; else e1_kind[0] = 1'b1;
+        if (e2_clr && !ovf0) begin e2_kind = tx_pop ? 1 : 0; e2_clr = 0; end
+      end
+      if (wr_tx && tlvl < DEPTH) begin e1_arm = 0; e1_kind = '0; end
 
       // registers: the clears of an INT_STATUS write, then the sets of the cycle (a set wins, D-042, D-049)
       sets = {done_ev, keep && rx_push_data[9], keep && rx_push_data[8], ovr, wr_tx && tlvl == DEPTH};
@@ -779,6 +973,11 @@ module tb_row_chk #(
           w1c_pend[i] = pwdata[i] ? (m_sticky[i] ? 0 : 2) : (m_sticky[i] ? 1 : -1);
           meet_pend[i] = pwdata[i] && sets[i];
         end
+      if (done && legal && pwrite && r == R_INT) begin
+        if (pwdata[3] && m_sticky[3]) e2_clr = 1;             // TX_OVF cleared (REQ-ERR-002's cover)
+        if (pwdata[4] && m_sticky[4] && e9_seq == 2) e9_seq = 3;
+        e10_irq = 0;
+      end
       m_sticky = (m_sticky & ~clr) | sets;
       // BAUDDIV: the load cycle moves the held value into use; a write in it stays held (the last write wins)
       if (ld) m_div = m_baud[15:0];
@@ -791,6 +990,62 @@ module tb_row_chk #(
         if (r == R_BAUD) m_baud = {16'h0, pwdata[15:0]};
         if (r == R_EN)   m_en   = {24'h0, pwdata[7:0]};
       end
+      // REQ-ERR-007: every register's next read and irq until the next legal transfer are compared under the row
+      if (done && !legal) begin
+        foreach (e7_pend[i]) e7_pend[i] = 1;
+        e7_irq = 1;
+      end else if (done) e7_irq = 0;
+      // covers of the errored transfers (REQ-ERR-004 to -007, -014 to -016)
+      oth = ((pwdata ^ m_ctrl) & 32'h1F) == 32'h1F;            // every CTRL field but RX_THR and LOOPBACK differs
+      if (e_un && 32'(paddr) < E4_N) begin
+        if (pwrite) e4_wr[int'(paddr)] = 1; else e4_rd[int'(paddr)] = 1;
+      end
+      if (e_ro) begin
+        bi = (r == R_RX) ? 0 : (r == R_ST) ? 1 : 2;
+        if (lvl == 0) ce5[bi]++;
+        if (lvl > 0 && tlvl == DEPTH) ce5[3 + bi]++;
+      end
+      if (e_wo && tlvl == 0) ce6[0]++;
+      if (e_wo && tlvl == DEPTH) ce6[1]++;
+      if (e_b0) begin
+        if (pwdata == 32'h0) ce14[0]++;
+        if (pwdata[31:16] != 16'h0) ce14[1]++;
+        if (m_pend) ce14[3]++;
+      end
+      if (e_thr && !e_lb && oth) begin
+        if (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ce15[0]++;
+        if (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ce15[1]++;
+        if (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'h1FF) ce15[2]++;
+      end
+      if (e_lb) e16_k = e_thr ? 1 : oth ? 0 : -1;
+      if (done && !pwrite && legal && r == R_CTRL && e16_k >= 0) begin ce16[e16_k]++; e16_k = -1; end
+      if (done && !legal && tlvl == DEPTH && lvl > 0 && !ovf0) begin
+        bi = -1;
+        if (e_un) bi = ((paddr[1:0] != 2'b00) ? 2 : 0) + (pwrite ? 1 : 0);
+        else if (e_ro) bi = (r == R_RX) ? 4 : (r == R_ST) ? 5 : 6;
+        else if (e_wo) bi = 7;
+        else if (e_b0) bi = 8;
+        else if (e_thr && !e_lb && oth) bi = (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ? 9 : (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ? 10 : -1;
+        else if (e_lb && !e_thr && oth) bi = 11;
+        if (bi >= 0) ce7[bi]++;
+      end
+      // REQ-TIM-001, -002: the timeout reached by counting, one tick short, emptied at the limit, the limit changed
+      rst_tmo = rx_push || rd_rx;
+      if (int_exp[2] && !t1_prev && m_tmo == lim) begin
+        ct1[(lim - 640) / 64]++;
+        ct2[t2_last]++;
+        if (t1_fmt) ct1_fmt++;
+      end
+      if (rst_tmo && lvl > 0 && m_tmo == lim - 1) ct1s[(lim - 640) / 64]++;
+      if (rd_rx && lvl == 1 && int_exp[2]) ct1_rd++;
+      if (rd_rx && lvl == 0 && !rx_push) ct2[3]++;
+      if (rd_rx && rx_push) ct2[4]++;
+      if (done && legal && pwrite && r == R_CTRL && lvl > 0 && m_tmo > 0 && tmo_lim(pwdata) != lim && m_tmo < lim
+          && m_tmo < tmo_lim(pwdata)) t1_fmt = 1;
+      if (rst_tmo) t1_fmt = 0;
+      if (rx_push) t2_last = ovr ? 1 : 0;
+      else if (rd_rx) t2_last = 2;
+      t1_prev = int_exp[2];
       // the RX timeout count: a push strobe or a completing RXDATA read restarts it; each tick adds one
       if (rx_push || rd_rx) m_tmo = 0;
       else if (tick && m_tmo < 100000) m_tmo++;
@@ -1083,6 +1338,56 @@ module tb_row_chk #(
     for (int i = 0; i < 4; i++) sb[i] = f19_rd[i];
     cov_bins("REQ-FUNC-019", "INT_STATUS read: each live bit, after a write of 1", 0, 3);
     cov("REQ-FUNC-023", "VERSION read after a write to VERSION", f23_ver);
+    // the ERR and TIM rows (session 14); a bin's count is of DUT-observed events (transfers completed at the pins,
+    // strobes, the tick), each cell's coverage list in order
+    for (int i = 0; i < 2; i++) sb[i] = ce1[i];
+    cov_bins("REQ-ERR-001", "write at full, no pop; with a pop; each then drained", 0, 1);
+    for (int i = 0; i < 2; i++) sb[i] = ce2[i];
+    cov_bins("REQ-ERR-002", "TX_OVF cleared, write at full (no pop, pop), read set", 0, 1);
+    for (int i = 0; i < 2; i++) sb[i] = ce3[i];
+    cov_bins("REQ-ERR-003", "empty read (no push, push), STATUS read, byte read", 0, 1);
+    begin : e4_cov
+      int unsigned n_un, k_rd, k_wr;
+      n_un = 0; k_rd = 0; k_wr = 0;
+      for (int i = 0; i < int'(E4_N); i++) if (reg_of(ADDR_W'(i)) == R_NONE) begin
+        n_un++;
+        if (e4_rd[i]) k_rd++;
+        if (e4_wr[i]) k_wr++;
+      end
+      cov("REQ-ERR-004", $sformatf("read of each offset with no register: %0d of %0d", k_rd, n_un), (k_rd == n_un) ? k_rd : 0);
+      cov("REQ-ERR-004", $sformatf("write of each offset with no register: %0d of %0d", k_wr, n_un), (k_wr == n_un) ? k_wr : 0);
+    end
+    for (int i = 0; i < 6; i++) sb[i] = ce5[i];
+    cov_bins("REQ-ERR-005", "write RX, STATUS, VERSION: RX empty; RX not, TX full", 0, 5);
+    for (int i = 0; i < 2; i++) sb[i] = ce6[i];
+    cov_bins("REQ-ERR-006", "TXDATA read: TX empty, TX full", 0, 1);
+    for (int i = 0; i < 12; i++) sb[i] = ce7[i];
+    cov_bins("REQ-ERR-007", "each error kind, TX full, RX not empty, TX_OVF 0", 0, 11);
+    for (int i = 0; i < 6; i++) sb[i] = ce8[i];
+    cov_bins("REQ-ERR-008", "one, in a row, new byte, before read, after rd+push; rd+push", 0, 5);
+    sb[0] = ce9; sb[1] = f1_meet[4];
+    cov_bins("REQ-ERR-009", "RX_OVR set, read, cleared, set again; set in its clear", 0, 1);
+    for (int i = 0; i < 3; i++) sb[i] = ce10[i];
+    cov_bins("REQ-ERR-010", "overrun of a byte with FE, PE, both (both bits 0 before)", 0, 2);
+    for (int i = 0; i < 4; i++) sb[i] = ce13[i];
+    sb[4] = f1_meet[5] + f1_meet[6];
+    cov_bins("REQ-ERR-013", "FE alone, PE alone, both, set while set, set in its clear", 0, 4);
+    for (int i = 0; i < 4; i++) sb[i] = ce14[i];
+    sb[2] = c9_baud1;
+    cov_bins("REQ-ERR-014", "BAUDDIV write of 0, DIV 0 high bits set, of 1, 0 held", 0, 3);
+    for (int i = 0; i < 3; i++) sb[i] = ce15[i];
+    cov_bins("REQ-ERR-015", "CTRL RX_THR 0, DEPTH + 1, 511, other fields differ", 0, 2);
+    for (int i = 0; i < 2; i++) sb[i] = ce16[i];
+    cov_bins("REQ-ERR-016", "LOOPBACK 1: legal fields differ; RX_THR bad; CTRL read", 0, 1);
+    for (int i = 0; i < 3; i++) sb[i] = ct1[i];
+    for (int i = 0; i < 3; i++) sb[3 + i] = ct1s[i];
+    sb[6] = ct1_rd; sb[7] = ct1_fmt;
+    cov_bins("REQ-TIM-001", "reached 640 704 768; one short of each; read at it; format", 0, 7);
+    for (int i = 0; i < 5; i++) sb[i] = ct2[i];
+    cov_bins("REQ-TIM-002", "restart: stored, dropped, read, then reached; empty rd; rd+push", 0, 4);
+    for (int i = 0; i < 4; i++) sb[i] = (ct3[i] >= 3) ? ct3[i] : 0;
+    sb[4] = ct3[4];
+    cov_bins("REQ-TIM-003", "3+ intervals at N 1, 2, 1000+, 65535; load below the count", 0, 4);
     cov("line", "frames decoded on uart_tx", n_frames_tx);
     cov("line", "frames decoded on uart_rx", n_frames_rx);
    end
@@ -1130,6 +1435,7 @@ module tb_row_chk #(
 `ifdef VERILATOR
 `include "row_sva_func_a.svh"
 `include "row_sva_func_b.svh"
+`include "row_sva_err_tim.svh"
 `endif
 
 endmodule

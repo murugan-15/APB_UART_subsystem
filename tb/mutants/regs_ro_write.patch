@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_ro_write (tb/mutants/mutants.txt): applied by make sim MUT=regs_ro_write to a copy of rtl/ in build/mut/.
+# Planted: a write to STATUS completes without PSLVERR (REQ-ERR-005, ro_write).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -114,7 +114,7 @@
+   assign thr_w    = pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: THR_W];
+ 
+   // Assigns, not always_comb: Icarus 13.0 does not support constant selects of pwdata in one (as in uart_receiver).
+-  assign err_wr = !(sel_tx || sel_ctrl || sel_baud || sel_en || sel_int)                  // D-027, D-033, D-104
++  assign err_wr = !(sel_tx || sel_ctrl || sel_baud || sel_en || sel_int || sel_st)                  // D-027, D-033, D-104
+                || (sel_baud && (pwdata[15:0] == '0))                                       // D-044
+                || (sel_ctrl && ((thr_w == '0) || (thr_w > THR_W'(DEPTH))                   // D-048
+                                 || pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB]));                            // D-057

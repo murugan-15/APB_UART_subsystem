@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_drop_sets_err (tb/mutants/mutants.txt): applied by make sim MUT=regs_drop_sets_err to a copy of rtl/ in build/mut/.
+# Planted: a dropped byte also sets its FE and PE (REQ-ERR-010, drop_sets_err).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -134,8 +134,8 @@
+   assign rx_keep  = rx_push && (!rx_full || rx_rd);                                       // D-036
+   assign sets[3]  = wr_ok && sel_tx && tx_full;                                           // TX_OVF
+   assign sets[4]  = rx_push && !rx_keep;                                                  // RX_OVR
+-  assign sets[5]  = rx_keep && rx_push_err[0];                                            // FE
+-  assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
++  assign sets[5]  = rx_push && rx_push_err[0];                                            // FE
++  assign sets[6]  = rx_push && rx_push_err[1];                                            // PE
+   assign sets[7]  = tx_done;                                                              // TX_DONE
+   assign int_status = 32'({sticky_q, live});
+   assign irq      = |(int_status[7:0] & inten_q);

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_tmo_drop (tb/mutants/mutants.txt): applied by make sim MUT=rx_tmo_drop to a copy of rtl/ in build/mut/.
+# Planted: a dropped byte (a push that meets the RX FIFO full with no read) does not restart the RX timeout count (REQ-TIM-002, tmo_drop).
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -83,7 +83,7 @@
+ 
+   uart_receiver u_rx (
+     .clk(pclk), .rst_n(rst_n), .tick(tick), .rx_en(rx_en), .parity_en(parity_en), .parity_odd(parity_odd),
+-    .stop2(stop2), .rx_s(rx_s), .rx_read(rx_rd), .push(rx_push), .push_data(rx_wdata), .idle(rx_idle),
++    .stop2(stop2), .rx_s(rx_s), .rx_read(rx_rd), .fifo_full(rx_full && !rx_rd), .push(rx_push), .push_data(rx_wdata), .idle(rx_idle),
+     .tmo_hit(rx_tmo_hit)
+   );
+ 
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -34,7 +34,8 @@
+   input  logic       parity_odd,  // CTRL.PARITY_ODD, taken at the detecting tick
+   input  logic       stop2,       // CTRL.STOP2, live: only the RX timeout's limit reads it (D-061, D-062)
+   input  logic       rx_s,        // the synchronized serial input
+-  input  logic       rx_read,     // a RXDATA read completes: restarts the RX timeout count (D-047)
++  input  logic       rx_read,
++  input  logic       fifo_full,     // a RXDATA read completes: restarts the RX timeout count (D-047)
+   output logic       push,        // RX FIFO push strobe, combinational: the first stop bit's tick 9
+   output logic [9:0] push_data,   // {parity error, framing error, byte}, valid with push (RX FIFO entry, D-071)
+   output logic       idle,        // the state machine is in IDLE (D-060)
+@@ -104,7 +105,7 @@
+   // A character (push) or a read restarts the count; otherwise each tick adds one up to the top (D-047, D-063).
+   always_ff @(posedge clk or negedge rst_n) begin
+     if (!rst_n)                       tmo_q <= '0;
+-    else if (push || rx_read)         tmo_q <= '0;
++    else if ((push && !fifo_full) || rx_read) tmo_q <= '0;
+     else if (tick && (tmo_q != '1))   tmo_q <= tmo_q + TMO_W'(1);
+   end
+ 

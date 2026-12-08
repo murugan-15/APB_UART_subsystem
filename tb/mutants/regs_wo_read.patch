@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_wo_read (tb/mutants/mutants.txt): applied by make sim MUT=regs_wo_read to a copy of rtl/ in build/mut/.
+# Planted: a TXDATA read completes without PSLVERR (REQ-ERR-006, wo_read).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -118,7 +118,7 @@
+                || (sel_baud && (pwdata[15:0] == '0))                                       // D-044
+                || (sel_ctrl && ((thr_w == '0) || (thr_w > THR_W'(DEPTH))                   // D-048
+                                 || pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB]));                            // D-057
+-  assign err_rd = !(sel_rx || sel_st || sel_ctrl || sel_baud || sel_en || sel_int || sel_ver);   // D-027, D-030
++  assign err_rd = !(sel_tx || sel_rx || sel_st || sel_ctrl || sel_baud || sel_en || sel_int || sel_ver);   // D-027, D-030
+   assign err    = pwrite ? err_wr : err_rd;
+ 
+   assign pslverr  = done && err;
