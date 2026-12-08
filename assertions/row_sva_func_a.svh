@@ -6,9 +6,11 @@
 // tb_row_chk (tb/common/tb_row_chk.svh) under VERILATOR; each property reads the block's pins and strobes and the
 // checker's x_* signals, which the reference model sets at the falling edge from the state as the cycle starts, so a
 // property sampled at the next rising edge sees the cycle's pins and the cycle's expectation together.
-// A failure prints "FAIL <time> <row>: [D<DEPTH>] [sva] ..." and counts in n_err like a procedural check. Each property
-// is seen failing on its row's must-fail twin with the procedural checks silenced (make mutants, plant "sva",
-// define SVA_ONLY: conventions rule 18). Defining from v0.5 (the assertion method, docs/cut_gaps.md).
+// A failure prints "FAIL <time> <row>: [D<DEPTH>] [sva] ..." and counts in n_err like a procedural check.
+// A row's properties are seen failing on the row's must-fail twins with the procedural checks silenced (make mutants,
+// plant "sva", define SVA_ONLY: conventions rule 18), per row: a twin's run stops at the first failure of its row, so
+// one property of the row is shown, and no report shows a_f008_line or a_f015_line failing (I1-701; a twin per property
+// comes with the v0.5 assertion batch). Defining from v0.5 (the assertion method, docs/cut_gaps.md).
 
   function automatic void sva_fail(input string row, input string msg);
     if (!SVA_ON) return;                      // SIGROK_ONLY: the decoder alone (make mutants, plant "sigrok")

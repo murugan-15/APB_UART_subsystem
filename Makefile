@@ -153,7 +153,7 @@ elab:
 	    if grep -q "^FAIL: .* $$n " <<< "$$o"; then echo "self-test: elab_check refuses tb/mutants/$$t.patch on $$n"; \
 	    else echo "self-test: elab_check accepts tb/mutants/$$t.patch: FAIL"; rc=1; fi; \
 	  done; \
-	  if [ $$rc -eq 0 ]; then echo "# evidence: sim REQ-PAR-001, REQ-PAR-002"; echo "# evidence: script REQ-NF-004"; fi; \
+	  if [ $$rc -eq 0 ]; then echo "# evidence: sim REQ-PAR-001, REQ-PAR-002#elab"; echo "# evidence: script REQ-NF-004"; fi; \
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee build/reports/elab.txt
 
