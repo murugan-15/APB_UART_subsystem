@@ -1969,6 +1969,48 @@ Decided by:    the owner, 2026-12-08 ("I approve the proposed GitHub Actions arc
                workflow design is the assistant's proposal.
 Supersedes:    D-010 in part (the push workflow for lint, simulation and mutants comes before Gate 9; the rest of D-010 stands)
 
+### D-112 — CI toolchain: verify every mandatory tool, no swallowed install failure, cache keyed on its Python inputs
+Date:          2026-12-08
+Phase:         5
+Decision:      (1) The cause of the failed bootstrap runs: fusesoc 2.4.7 needs pydantic, which needs typing-extensions
+               4.16 or later, while the runner's Ubuntu 24.04 ships a Debian-owned typing_extensions 4.10.0 without a
+               RECORD file, which pip cannot uninstall; the pip install of `requirements-tools.txt` failed, and the
+               installer's `step()` (a function called in an `elif`, where `set -e` is off) reported `OK pytools` all the
+               same. (2) Option B, an implementation choice for v0.1: `scripts/install_toolchain.sh` installs the pip tools
+               with `--ignore-installed`, so pip installs its own copy into /usr/local beside the Debian one and does not
+               try to remove it. A virtual environment (Option A) would isolate better but changes the interpreter that the
+               Makefile and every script use; it is a separate future decision, not taken here. (3) Every `step()` runs its
+               function in a child process (`install_toolchain.sh --fn <name>`), where `set -e` is on whatever context
+               `step()` is called from; after a success its skip-test must hold, so OK means verified at the pin. (4)
+               `install_toolchain.sh --verify` is strictly read-only: it checks every mandatory tool by its own command or
+               version file, every pip pin by `importlib.metadata` (exact version, import for pyslang and systemrdl, each
+               console script on PATH with a shebang on the running interpreter), and prints VERIFIED, SKIPPED (openXC7
+               with SKIP_OPENXC7=1) or MISSING / WRONG VERSION; any other line makes the exit nonzero. `--only <step>` runs
+               one step; a positional PREFIX still works, so the setup script of the `apb_uart` environment is unchanged.
+               (5) A Debian-file guard (python3-setuptools, -typing-extensions, -click, -yaml; SKIPPED when a package is not
+               installed) reads `dpkg --verify` whatever its exit status. It proves only that the files Debian owns under
+               /usr/lib/python3/ are unmodified: not the copies in /usr/local, not which copy is imported, not extension
+               compatibility. (6) The cache key adds the SHA-256 of `requirements-tools.txt` and the system Python
+               major.minor to the existing dimensions (runner OS, architecture, `noxc7`, the installer's hash); the runner
+               image version is not in the key (a reasoned choice, not shown by `ldd`). The bootstrap runs `--verify` before
+               it saves the cache, and every job runs it after a restore: a cache hit alone is never proof. Compiled tools
+               (in /opt/eda, cached) and the Python tools (in /usr/local, reinstalled each job) are separate components.
+               (7) `scripts/install_toolchain_selftest.sh` runs the real installer on ten planted cases (a missing
+               executable, a missing module, a wrong version, a failed pip, a failing command, a failure through a
+               conditional, a failing pipeline, SKIP_OPENXC7, a damaged Debian file); its test hooks work only under
+               INSTALL_TOOLCHAIN_TEST=1.
+Alternatives:  (a) A venv for the Python tools: isolates them, but the Makefile and the scripts call the system python3.
+               (b) Pin typing-extensions alone: fixes this one conflict, not the class (any Debian-owned module).
+               (c) Keep the pytools exemption in the restore check: a failed pip stays reported as OK.
+Reason:        A green step must mean the tool is present at its pin; before this a failed install printed OK and the job
+               failed later with a missing tool. Nothing here is proven on a runner yet: the cold bootstrap, an independent
+               restore, the RTL checks and the planted-failure run are all NOT RUN.
+Impact:        scripts/install_toolchain.sh, `.github/actions/eda-toolchain/action.yml`,
+               scripts/install_toolchain_selftest.sh (new), docs/conventions.md section 8. No RTL, testbench or pin changes.
+Decided by:    the owner, 2026-12-08 ("Approved: A, B, C1, C2 and D. Implement only. No commit or push."); the design is the
+               assistant's proposal.
+Supersedes:    D-111 in part (the installer's step handling and the cache key; D-111's three workflows stand)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

@@ -2,10 +2,11 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
 # The pinned EDA toolchain in /opt/eda, without openXC7 (D-111; openXC7 comes at Gate 10), from the Actions cache.
-# The cache holds only /opt/eda: the apt and pip tools are installed by scripts/install_toolchain.sh on every job,
-# and that run must skip every restored tool as already at its pinned version, or the job fails (a stale or damaged
-# cache is never used). Key: runner OS and architecture, the installer configuration (SKIP_OPENXC7) and the
-# installer's hash, so a changed pin builds a new cache.
+# The cache holds only /opt/eda (compiled tools): the Python tools (/usr/local) are installed by
+# scripts/install_toolchain.sh on every job, and every job then runs `install_toolchain.sh --verify`, which fails on a
+# missing tool or a wrong version. The bootstrap verifies before it saves, and a restore is verified after it: a cache
+# hit alone is never proof (D-112). Key: runner OS and architecture, the installer configuration (noxc7), the hashes of
+# the installer and of requirements-tools.txt, and the system Python major.minor, so a changed pin builds a new cache.
 name: eda-toolchain
 description: Restore (or, with bootstrap, build once and save) the pinned toolchain without openXC7
 inputs:
@@ -18,7 +19,10 @@ runs:
     - name: Cache key
       id: key
       shell: bash
-      run: echo "key=eda-${{ runner.os }}-${{ runner.arch }}-noxc7-${{ hashFiles('scripts/install_toolchain.sh') }}" >> "$GITHUB_OUTPUT"
+      run: |
+        # the installer runs under sudo, so /usr/bin/python3 (the distro's) is the Python that matters
+        PYMM=$(/usr/bin/python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
+        echo "key=eda-${{ runner.os }}-${{ runner.arch }}-noxc7-py${PYMM}-${{ hashFiles('scripts/install_toolchain.sh') }}-${{ hashFiles('requirements-tools.txt') }}" >> "$GITHUB_OUTPUT"
     - name: Look up the cache (bootstrap)
       id: lookup
       if: inputs.bootstrap == 'true'
@@ -46,6 +50,13 @@ runs:
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
         sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
+    - name: Verify the built toolchain before it is saved (bootstrap, cache miss)
+      if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        # read-only; a nonzero exit fails this step, and the save below runs only after it succeeded
+        sudo env "PATH=$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')" SKIP_OPENXC7=1 \
+          scripts/install_toolchain.sh --verify /opt/eda
     - name: Save the cache (bootstrap, cache miss)
       if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
@@ -80,9 +91,12 @@ runs:
                grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
-        if grep -E '^(OK|FAIL) ' /var/tmp/eda-build/status.txt | grep -v -E '^OK +pytools'; then
-          echo "a restored tool was rebuilt or failed: the cache does not hold the pinned versions"; exit 1
+        if grep -E '^(OK|FAIL) ' /var/tmp/eda-build/status.txt | grep -v -E '^(OK +pytools|FAIL)' ; then
+          echo "a restored tool was rebuilt: the cache does not hold the pinned versions"; exit 1
         fi
+        if grep -q '^FAIL' /var/tmp/eda-build/status.txt; then echo "a step failed"; exit 1; fi
+        # a restore is never proof by itself: verify every mandatory tool at its pin (read-only)
+        SKIP_OPENXC7=1 scripts/install_toolchain.sh --verify /opt/eda
         sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
         echo /opt/eda/bin >> "$GITHUB_PATH"
     - name: Diagnose the Python tools (only when a step above failed; reads only, installs nothing)
