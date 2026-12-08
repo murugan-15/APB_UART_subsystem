@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+#
+# The pinned EDA toolchain in /opt/eda, without openXC7 (D-111; openXC7 comes at Gate 10), from the Actions cache.
+# The cache holds only /opt/eda: the apt and pip tools are installed by scripts/install_toolchain.sh on every job,
+# and that run must skip every restored tool as already at its pinned version, or the job fails (a stale or damaged
+# cache is never used). Key: runner OS and architecture, the installer configuration (SKIP_OPENXC7) and the
+# installer's hash, so a changed pin builds a new cache.
+name: eda-toolchain
+description: Restore (or, with bootstrap, build once and save) the pinned toolchain without openXC7
+inputs:
+  bootstrap:
+    description: "true: on a cache miss build the toolchain and save it; false: restore it (a miss fails the job)"
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Cache key
+      id: key
+      shell: bash
+      run: echo "key=eda-${{ runner.os }}-${{ runner.arch }}-noxc7-${{ hashFiles('scripts/install_toolchain.sh') }}" >> "$GITHUB_OUTPUT"
+    - name: Look up the cache (bootstrap)
+      id: lookup
+      if: inputs.bootstrap == 'true'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+      with:
+        path: /opt/eda
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: true
+    - name: Build the toolchain once (bootstrap, cache miss)
+      if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo mkdir -p /opt/eda && sudo chown "$USER" /opt/eda
+        # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
+        sudo SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
+          || { tail -n 60 /var/tmp/install_toolchain.log; exit 1; }
+        sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
+    - name: Save the cache (bootstrap, cache miss)
+      if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+      with:
+        path: /opt/eda
+        key: ${{ steps.key.outputs.key }}
+    - name: Prepare /opt/eda
+      if: inputs.bootstrap != 'true'
+      shell: bash
+      run: sudo mkdir -p /opt/eda && sudo chown "$USER" /opt/eda
+    - name: Restore the cache
+      if: inputs.bootstrap != 'true'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
+      with:
+        path: /opt/eda
+        key: ${{ steps.key.outputs.key }}
+        fail-on-cache-miss: true
+    - name: Install the apt and pip tools; every restored tool must be skipped at its pin
+      if: inputs.bootstrap != 'true'
+      shell: bash
+      run: |
+        # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
+        sudo SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
+          || { tail -n 60 /var/tmp/install_toolchain.log; exit 1; }
+        if grep -E '^(OK|FAIL) ' /var/tmp/eda-build/status.txt | grep -v -E '^OK +pytools'; then
+          echo "a restored tool was rebuilt or failed: the cache does not hold the pinned versions"; exit 1
+        fi
+        sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
+        echo /opt/eda/bin >> "$GITHUB_PATH"

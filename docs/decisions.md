@@ -1929,6 +1929,46 @@ Decided by:    OPEN: the owner chooses between (a) and the proposal, by the v0.5
                direction in the session handoff ("mutant schemata"); the generator's design above is the assistant's proposal.
 Supersedes:    none (amends D-099 only if chosen)
 
+### D-111 — Push CI for the RTL brought forward from D-010 (GitHub-hosted runners, cached toolchain without openXC7)
+Date:          2026-12-08
+Phase:         5
+Decision:      Three workflows. (A) `.github/workflows/checks.yml` (D-015) stays as it is. (B) `.github/workflows/rtl.yml`
+               runs on every push and pull request that touches rtl/, tb/, assertions/, formal/, rdl/, scripts/, the
+               Makefile, `.svlint.toml` or the CI files: `make lint`, `make elab`, `make clk-check`, `make sim-sweep` (every
+               test on Verilator and Icarus, apb_uart_rx in its 4 shards merged by `scripts/shard_merge.py`) and the mutant
+               rows `scripts/ci_mutant_rows.py` selects from the changed files; the selector prints ALL whenever a changed
+               file has no known mapping, the base commit is unknown or a file cannot be read, so it never under-selects
+               (its self-test shows each case). A newer push to the same branch cancels the older run. (C)
+               `.github/workflows/full.yml` runs by hand, weekly and on a `v*` tag: `make probe`, the lint, elab and clock
+               checks, the sweep and every row of `tb/mutants/mutants.txt` (no count is written in the workflow); given a
+               cut name or a tag it runs `make cut CUT=<name>` (D-101) instead. Both B and C restore `/opt/eda` from the
+               GitHub Actions cache through `.github/actions/eda-toolchain/action.yml`; the cache key names the runner OS
+               and architecture, the installer's SHA-256 and the configuration `noxc7`. On a miss, one job (its
+               concurrency group never cancels) runs `SKIP_OPENXC7=1 scripts/install_toolchain.sh` and saves the cache; every
+               job then reruns the installer, which must report every compiled tool as SKIP (at its pin), so a restored
+               tool at another version fails the job. `SKIP_OPENXC7=1` skips only openXC7 (needed from Gate 10, D-035); the
+               installer's default is unchanged. Every run uploads build/reports and its logs as an artifact.
+Alternatives:  (a) Wait for Gate 9 (D-010): every lint, sweep and mutant run stays inside an assistant session, which
+               costs the weekly usage limit the sprint needs. (b) Build the GHCR image now (D-010's form): the image, its
+               registry and its version check are Gate 9 work and would take sprint days from v0.1. (c) A self-hosted
+               runner: not approved by the owner. (d) Every mutant row on every push: about 20 min per push with nothing
+               gained when the changed files map to a few rows; the full set runs weekly, by hand and at a tag.
+Reason:        The deterministic checks (lint, elaboration, the sweep, the mutant rows) need no judgment and run the same
+               on a hosted runner; moving them off the session saves usage, and a red run is seen on every push. It also
+               meets D-055's lint and regression on every push ahead of the v0.5 cut; D-055's formal jobs are added when
+               `formal/` has jobs (Gate 8). CI's own verdict is not evidence for a cut row: `make cut` (D-101) still reruns
+               every check at the commit, and a green run is never cited for a requirement.
+Impact:        scripts/install_toolchain.sh (SKIP_OPENXC7), the Makefile (`make mutants M=` takes a comma list),
+               scripts/ci_mutant_rows.py (new), `.github/actions/eda-toolchain/action.yml`, `.github/workflows/rtl.yml` and
+               `full.yml` (new), docs/conventions.md section 8, project_status.md (Gate 9 tools row). Stays at Gate 9 (D-010):
+               the GHCR image, `.devcontainer/` (Codespaces), `make ci`, `make probe` on every push, and the planted failing
+               test that turns the full workflow red before it is trusted (shown for B and C before they are relied on: a
+               planted failure on a temporary branch, at bootstrap).
+Decided by:    the owner, 2026-12-08 ("I approve the proposed GitHub Actions architecture, D-111 decision record,
+               SKIP_OPENXC7 installer switch and session_state.md changes"), with the refinements recorded above; the
+               workflow design is the assistant's proposal.
+Supersedes:    D-010 in part (the push workflow for lint, simulation and mutants comes before Gate 9; the rest of D-010 stands)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

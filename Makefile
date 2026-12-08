@@ -19,7 +19,7 @@ help:
 	@echo "make lint          the three RTL readers (verilator -Wall, slang, svlint): build/reports/lint.txt"
 	@echo "make sim TEST=<t> SEED=<n> [SIM=icarus|both] [DEFS=<define>] [MUT=<name>]  one directed test"
 	@echo "make sim-sweep    every test on both simulators, a passing report reused when its inputs are unchanged"
-	@echo "make mutants [M=<name>]  each row of tb/mutants/mutants.txt must give its expected outcome"
+	@echo "make mutants [M=<name>[,<name>...]]  each row of tb/mutants/mutants.txt (or the named ones) must give its expected outcome"
 	@echo "make cut CUT=v0.1  rerun every check, then scripts/cut_check.py; on a pass copy the reports to release/"
 	@echo "make clean         remove build/"
 
@@ -229,7 +229,7 @@ mutants:
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS) REUSE=$(REUSE)"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
 	  printf '%-19s %-14s %-14s %-12s %-12s %s\n' mutant plant test row expect result; \
-	  grep -v -E '^[[:space:]]*(#|$$)' tb/mutants/mutants.txt | awk -v m='$(M)' 'm == "" || $$1 == m { print NR, $$0 }' | \
+	  grep -v -E '^[[:space:]]*(#|$$)' tb/mutants/mutants.txt | awk -v m='$(M)' 'm == "" || index("," m ",", "," $$1 ",") { print NR, $$0 }' | \
 	    SEED=$(SEED) REUSE=$(REUSE) xargs -P $(JOBS) -L 1 sh -c 'n=$$0; scripts/mutant_row.sh "$$@" > build/mutrows/$$(printf %05d $$n).txt' \
 	    || rc=1; \
 	  cat build/mutrows/*.txt; \
