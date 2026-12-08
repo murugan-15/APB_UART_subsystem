@@ -7,9 +7,11 @@
 // each property reads the block's pins and strobes and the checker's x_r* signals, which its reference receiver sets
 // at the falling edge from the state as the cycle starts (x_rb the frame in flight, x_rc its class, x_re the class of
 // what came before when no frame is in flight, x_rp and x_rd the push and entry expected in the cycle), and x_sp, x_se
-// for the driver scoreboard's next entry (run E). Each property is seen failing on its row's must-fail twin with the
-// procedural checks silenced (make mutants, plant "sva", define SVA_ONLY: conventions rule 18). Defining from v0.5
-// (the assertion method, docs/cut_gaps.md).
+// for the driver scoreboard's next entry (run E). A row's properties are seen failing on the row's must-fail twins with
+// the procedural checks silenced (make mutants, plant "sva", define SVA_ONLY: conventions rule 18), per row: a twin's
+// run stops at the first failure of its row, so one property of the row is shown, and no report shows a_f016_edge
+// failing alone (I1-701; a twin per property comes with the v0.5 assertion batch). Defining from v0.5 (the assertion
+// method, docs/cut_gaps.md).
 
   // REQ-FUNC-010: the receiver leaves IDLE only in a cycle with RX_EN 1 (the CTRL value as the cycle starts)
   a_f010: assert property (x_run && x_rx && rx_idle && !x_rxen |=> rx_idle)

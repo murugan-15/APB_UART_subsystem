@@ -7,7 +7,8 @@
 // reset values and first-cycle pins; REQ-IF-011's read-back). With the elaboration sweep of every legal DEPTH and
 // ADDR_W (scripts/elab_check.py) and the three DEPTHs of tb_apb_uart this is Gate 6's "every legal DEPTH elaborates and
 // passes" for REQ-PAR-001. ADDR_W stays 12 here: ADDR_W 5 is the lite bench of tb_apb_uart, 12 and 32 are tb_uart_regs'.
-// Rows: REQ-PAR-001, REQ-FUNC-023
+// It carries no row tag: it is part of the evidence for REQ-PAR-001 and REQ-FUNC-023, never the whole cell (I1-301), so
+// cut_check takes REQ-PAR-001 from `make elab` and REQ-FUNC-023 from tb_apb_uart.
 `timescale 1ns / 1ps
 `default_nettype none
 
