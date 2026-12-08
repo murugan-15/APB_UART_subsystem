@@ -56,11 +56,15 @@
 //       -016); the first read of each register and irq after an errored transfer (-007); irq under the row whose
 //       INT_EN bits alone are set; uart_tx and the pops after a TXDATA write at full until the queue gains a byte
 //       (-001); STATUS and the next byte after an empty read (-003); the DEPTH reads after an overrun (-008); the baud
-//       tick against the cycles since the last one and the divisor in use (REQ-TIM-003, D-074).
+//       tick against the cycles since the last one and the divisor in use (REQ-TIM-003, D-074); uart_tx, irq and both
+//       state machines in reset and in the first cycle after it, and the first read of each register after a reset
+//       (REQ-RST-001, session 15); the PSLVERR of every unmapped offset of a 5-bit window (REQ-PAR-002); the VERSION
+//       read at this DEPTH (REQ-FUNC-023). Parameter LITE: the bench that runs only reset, VERSION and that sweep.
 
 module tb_row_chk #(
   parameter int unsigned DEPTH  = 16,
-  parameter int unsigned ADDR_W = 12
+  parameter int unsigned ADDR_W = 12,
+  parameter bit          LITE   = 1'b0     // the DEPTH 256, ADDR_W 5 bench: reset, VERSION and the unmapped sweep only (run_lite)
 ) (
   input  logic              pclk,
   input  logic              presetn,
@@ -315,7 +319,17 @@ module tb_row_chk #(
   int unsigned f17_rd[5];                                    // TX full, TX D-1, TX empty, RX full, RX empty
   int unsigned f18_rd[3];                                    // empty mid-frame, empty idle, bytes waiting TX_EN 0
   int unsigned f19_rd[4];                                    // each live bit, a write of 1 then a read with all low
-  int unsigned f23_ver = 0;
+  int unsigned f23_ver = 0, f23_rd = 0;
+  // REQ-RST-001 (session 15): the cycles after a release, the first read of each register, the state a reset came on
+  int          rs_age = 99;     // falling-edge samples with presetn high since the release; 0 in reset
+  bit [8:0]    rs_pend = '0;    // per register: its first read after the reset is not yet made (a write clears all)
+  bit          rs_xf = 1;       // the first Setup cycle after the release has been seen
+  bit          rs_run = 0;      // the last sample was out of reset: rs_sn is its state
+  bit [4:0]    rs_sn = '0;      // TX busy, RX busy, both FIFOs not empty, a sticky bit set, both lines high
+  int unsigned crs[13], crs_mid = 0;   // the cover bins of REQ-RST-001 and the resets that came between clock edges
+  bit [31:0]   p2_rd = '0, p2_wr = '0;   // REQ-PAR-002: the offsets (PADDR[4:0]) of errored reads and writes at no register
+  bit          x_rst0 = 0, x_rrd = 0;    // SVA: in reset or its first cycle after; a first read after reset completes now
+  logic [31:0] x_rexp = '0;              // and what it must return
   int unsigned g10[4];        // frame with RX_EN 0, drain read with RX_EN 0, cleared between edge and tick, set, received
   int unsigned g11[5];        // RX_EN cleared: cycle after the detecting tick, data, parity, stop bit, RX FIFO full
   int unsigned g12[5];        // TX frame, TX shortened with a byte queued, the pop cycle, RX frame, edge to tick
@@ -353,6 +367,7 @@ module tb_row_chk #(
   // the model's expectations for the cycle, set at its falling edge from the state as the cycle starts and read by the
   // concurrent SVA of assertions/row_sva_func_a.svh at the next rising edge (proposal 4, 2026-12-07)
   bit          x_ok = 0;        // out of reset
+  wire         x_run = x_ok && presetn;   // what the SVA read: x_ok holds until the next falling edge, a reset may come before it
   bit          x_trk = 0;       // the TX frame tracker is on (not run A)
   logic [7:0]  x_int = '0, x_en = '0;
   logic [5:0]  x_st = '0;
@@ -450,6 +465,19 @@ module tb_row_chk #(
       t1_prev = 0; t3_k = 0; t3_on = 0; t3_int = 0; t3_ldp = 0;
       foreach (e7_pend[i]) e7_pend[i] = 0;
       x_e1 = 0; x_e2 = 0; x_e3 = 0; x_e7 = 0; x_e7i = 0; x_e8 = 0; x_e10 = 0; x_e10i = 0; x_t2r = 0; x_t3 = 0;
+      // REQ-RST-001: in reset uart_tx is high, irq low and both state machines in IDLE; the state the reset came on
+      if (rs_run) begin
+        if (rs_sn[0]) crs[0]++;
+        if (rs_sn[1]) crs[1]++;
+        if (rs_sn[3]) crs[2]++;
+        if (rs_sn[2]) crs[3]++;
+        if (rs_sn[4] && !rs_sn[0] && !rs_sn[1] && rs_sn[2] && rs_sn[3]) crs[4]++;
+      end
+      rs_run = 0; rs_age = 0; rs_xf = 0; x_rst0 = 1; x_rrd = 0;
+      rs_pend = '0;
+      rs_pend[R_ST] = 1; rs_pend[R_CTRL] = 1; rs_pend[R_BAUD] = 1; rs_pend[R_EN] = 1; rs_pend[R_INT] = 1;
+      `R_CHECK("REQ-RST-001", uart_tx === 1'b1 && irq === 1'b0 && tx_idle === 1'b1 && rx_idle === 1'b1,
+               $sformatf("in reset: uart_tx %b, irq %b, TX IDLE %b, RX IDLE %b", uart_tx, irq, tx_idle, rx_idle))
     end else begin
       acc   = psel && penable;
       done  = acc && pready;
@@ -471,6 +499,40 @@ module tb_row_chk #(
       lim     = tmo_lim(m_ctrl);                            // the RX timeout limit as the cycle starts (D-061)
       st_exp  = 32'({m_pend, tlvl == 0 && tx_idle, lvl == DEPTH, lvl == 0, tlvl == DEPTH, tlvl == 0});
       msk     = int_exp[7:0] & m_en[7:0];
+      // REQ-RST-001: the first cycle after the release is still in reset; the first Setup cycle after it; the first
+      // read of each register returns its reset value (a write first ends the claim: the value is then the write's)
+      if (rs_age < 8) rs_age++;
+      x_rst0 = (rs_age == 1);
+      if (rs_age == 1)
+        `R_CHECK("REQ-RST-001", uart_tx === 1'b1 && irq === 1'b0 && tx_idle === 1'b1 && rx_idle === 1'b1,
+                 $sformatf("first cycle after reset: uart_tx %b, irq %b, TX IDLE %b, RX IDLE %b", uart_tx, irq, tx_idle, rx_idle))
+      if (psel && !penable && !rs_xf) begin
+        rs_xf = 1;
+        if (rs_age == 3) crs[pwrite ? 7 : 6]++;               // Setup at the second edge with presetn high (D-098)
+      end
+      x_rrd = 0;
+      if (done && pwrite) rs_pend = '0;
+      else if (done && !pwrite && r < R_NONE && rs_pend[r]) begin
+        rs_pend[r] = 1'b0;
+        case (r)
+          R_ST:    x_rexp = 32'h15;
+          R_CTRL:  x_rexp = 32'(1) << uart_regs_pkg::CTRL_RX_THR_LSB;
+          R_BAUD:  x_rexp = 32'd54;
+          R_EN:    x_rexp = 32'h0;
+          default: x_rexp = 32'h01;                              // INT_STATUS
+        endcase
+        x_rrd = 1;
+        crs[(r == R_ST) ? 8 : (r == R_CTRL) ? 9 : (r == R_BAUD) ? 10 : (r == R_EN) ? 11 : 12]++;
+        `R_CHECK("REQ-RST-001", prdata === x_rexp, $sformatf("first read of %h after reset: %h, expected %h", paddr, prdata, x_rexp))
+      end
+      rs_run = 1;
+      rs_sn = {uart_tx === 1'b1 && uart_rx === 1'b1, rxq.size() > 0 && int'(tx_m) > 0, |m_sticky, !rx_idle, !tx_idle};
+      // REQ-PAR-002: the offsets of PADDR[4:0] with no register, read and written, each errored
+      if (done && r == R_NONE && ADDR_W == 5) begin
+        if (pwrite) p2_wr[paddr[4:0]] = 1'b1; else p2_rd[paddr[4:0]] = 1'b1;
+        `R_CHECK("REQ-PAR-002", pslverr === 1'b1, $sformatf("PSLVERR %b at %h, an offset of 5 bits with no register", pslverr, paddr))
+      end
+      if (done && !pwrite && r == R_VER) f23_rd++;
       x_ok = 1; x_trk = !strobe_run; x_int = int_exp[7:0]; x_en = m_en[7:0]; x_st = st_exp[5:0]; x_baud = m_baud;
       x_div = m_div; x_txen = tx_en_m; x_tfon = tf_on; x_tfbit = tf_on ? tf_bits[int'(tf_nt / 16)] : 1'b1;
       x_tfen = tf_en; x_tffmt = tf_fmt; x_fp = fp_left > 0; x_rxlvl = lvl; x_head = (lvl > 0) ? rxq[0] : 10'h0;
@@ -1251,7 +1313,7 @@ module tb_row_chk #(
     // under SVA_ONLY every counted failure is a concurrent SVA's, so the summary carries its [sva] mark (make mutants)
     foreach (err_row[k]) $display("FAIL %0t %s: [D%0d]%s %0d failed checks of this row in all", $time, err_row[k], DEPTH,
                                   PROC_ON ? "" : SVA_ON ? " [sva]" : "", err_n[k]);
-   if (!rx_only) begin                                    // runs A to D's covers (test apb_uart_rx runs run E alone)
+   if (!rx_only && !LITE) begin                           // runs A to D's covers (test apb_uart_rx runs run E alone)
     cov("REQ-IF-001", "TXDATA write, TX FIFO full", c1_txfull);
     cov("REQ-IF-001", "transfer, RX FIFO empty", c1_rxempty);
     cov("REQ-IF-001", "transfer, RX FIFO full", c1_rxfull);
@@ -1337,7 +1399,6 @@ module tb_row_chk #(
     cov_bins("REQ-FUNC-018", "STATUS read: empty mid-frame, empty idle, waiting TX_EN 0", 0, 2);
     for (int i = 0; i < 4; i++) sb[i] = f19_rd[i];
     cov_bins("REQ-FUNC-019", "INT_STATUS read: each live bit, after a write of 1", 0, 3);
-    cov("REQ-FUNC-023", "VERSION read after a write to VERSION", f23_ver);
     // the ERR and TIM rows (session 14); a bin's count is of DUT-observed events (transfers completed at the pins,
     // strobes, the tick), each cell's coverage list in order
     for (int i = 0; i < 2; i++) sb[i] = ce1[i];
@@ -1391,6 +1452,17 @@ module tb_row_chk #(
     cov("line", "frames decoded on uart_tx", n_frames_tx);
     cov("line", "frames decoded on uart_rx", n_frames_rx);
    end
+   if (!rx_only) begin
+    cov("REQ-FUNC-023", "VERSION read, this build's DEPTH", f23_rd);
+    cov("REQ-FUNC-023", "VERSION read after a write to VERSION", f23_ver);
+    if (ADDR_W == 5) begin
+      for (int i = 0; i < 32; i++) sb[i] = (i % 4 != 0) ? 32'(p2_rd[i]) : 1;
+      cov_bins("REQ-PAR-002", "read at each offset of 5 bits with no register: PSLVERR", 0, 31);
+      for (int i = 0; i < 32; i++) sb[i] = (i % 4 != 0) ? 32'(p2_wr[i]) : 1;
+      cov_bins("REQ-PAR-002", "write at each offset of 5 bits with no register: PSLVERR", 0, 31);
+    end
+   end
+   if (!LITE) begin
     for (int i = 0; i < 4; i++) sb[i] = g10[i];
     cov_bins("REQ-FUNC-010", "RX_EN 0: frame, drain read, cleared edge to tick; set", 0, 3);
     for (int i = 0; i < 5; i++) sb[i] = g11[i];
@@ -1416,10 +1488,17 @@ module tb_row_chk #(
       for (int i = 0; i < 9; i++) sb[i] = t4_pos[i];
       cov_bins("REQ-TIM-004", "230400 8N1/8E1: first edge, every third position", 0, 8);
     end
+   end
+   if (!rx_only && !LITE) begin                           // REQ-RST-001 (session 15)
+    sb[0] = crs[0]; sb[1] = crs[1]; sb[2] = crs[2]; sb[3] = crs[3]; sb[4] = crs[4]; sb[5] = crs_mid;
+    for (int i = 6; i < 13; i++) sb[i] = crs[i];
+    cov_bins("REQ-RST-001", "reset in a TX frame, an RX frame, both FIFOs not empty, a sticky bit set, idle after traffic, between edges", 0, 5);
+    cov_bins("REQ-RST-001", "Setup at the second edge: read, write; first read of STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS", 6, 12);
+   end
   endtask
   initial begin : dec_open
     string d;
-    if ($value$plusargs("txdec=%s", d)) begin
+    if (!LITE && $value$plusargs("txdec=%s", d)) begin   // the lite bench sends no frame
       dec_vcd = $fopen($sformatf("%s/tx_D%0d.vcd", d, DEPTH), "w");
       dec_frm = $fopen($sformatf("%s/tx_D%0d.frames", d, DEPTH), "w");
       $fwrite(dec_vcd, "$timescale 1ns $end\n$scope module top $end\n$var wire 1 ! tx $end\n$upscope $end\n");
@@ -1427,6 +1506,7 @@ module tb_row_chk #(
     end
   end
   logic dec_prev = 1'b1;
+  always @(negedge presetn) if ($time % 10 != 0 && $time % 10 != 5) crs_mid++;   // between two clock edges
   always @(negedge pclk) if (dec_vcd != 0 && uart_tx !== dec_prev) begin   // uart_tx as each falling edge samples it
     $fwrite(dec_vcd, "#%0d\n%b!\n", $time, uart_tx);
     dec_prev = uart_tx;
@@ -1436,6 +1516,7 @@ module tb_row_chk #(
 `include "row_sva_func_a.svh"
 `include "row_sva_func_b.svh"
 `include "row_sva_err_tim.svh"
+`include "row_sva_rst.svh"
 `endif
 
 endmodule

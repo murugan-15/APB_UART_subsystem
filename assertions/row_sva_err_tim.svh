@@ -32,49 +32,49 @@
     else sva_fail("REQ-ERR-016", "CTRL read with LOOPBACK 1");
 
   // REQ-ERR-001: after a write at full, until the queue gains a byte, uart_tx and each pop follow the model's queue
-  a_e001_bit:  assert property (x_ok && x_trk && x_tfon && !x_tfen && !x_tffmt && x_e1 |-> uart_tx == x_tfbit)
+  a_e001_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && !x_tffmt && x_e1 |-> uart_tx == x_tfbit)
     else sva_fail("REQ-ERR-001", $sformatf("uart_tx %b, expected %b (after a write at full)", uart_tx, x_tfbit));
-  a_e001_line: assert property (x_ok && x_trk && !x_tfon && (x_txen || tx_pop) && x_e1 |-> uart_tx)
+  a_e001_line: assert property (x_run && x_trk && !x_tfon && (x_txen || tx_pop) && x_e1 |-> uart_tx)
     else sva_fail("REQ-ERR-001", "uart_tx 0 with no frame in flight (after a write at full)");
-  a_e001_pop:  assert property (x_ok && x_trk && x_e1 && tx_pop |-> x_txlvl > 0)
+  a_e001_pop:  assert property (x_run && x_trk && x_e1 && tx_pop |-> x_txlvl > 0)
     else sva_fail("REQ-ERR-001", "shifter pop at model TX level 0 (after a write at full)");
   // REQ-ERR-002, -009: the read after a write at full shows TX_OVF; each read shows RX_OVR; irq with only that bit enabled
-  a_e002_rd:  assert property (x_ok && s_rd_in && x_e2 |-> prdata[3] == x_int[3])
+  a_e002_rd:  assert property (x_run && s_rd_in && x_e2 |-> prdata[3] == x_int[3])
     else sva_fail("REQ-ERR-002", $sformatf("INT_STATUS.TX_OVF %b, model %b", prdata[3], x_int[3]));
-  a_e002_irq: assert property (x_ok && x_en == 8'h08 |-> irq == x_int[3])
+  a_e002_irq: assert property (x_run && x_en == 8'h08 |-> irq == x_int[3])
     else sva_fail("REQ-ERR-002", $sformatf("irq %b, TX_OVF %b", irq, x_int[3]));
-  a_e009_rd:  assert property (x_ok && s_rd_in |-> prdata[4] == x_int[4])
+  a_e009_rd:  assert property (x_run && s_rd_in |-> prdata[4] == x_int[4])
     else sva_fail("REQ-ERR-009", $sformatf("INT_STATUS.RX_OVR %b, model %b", prdata[4], x_int[4]));
-  a_e009_irq: assert property (x_ok && x_en == 8'h10 |-> irq == x_int[4])
+  a_e009_irq: assert property (x_run && x_en == 8'h10 |-> irq == x_int[4])
     else sva_fail("REQ-ERR-009", $sformatf("irq %b, RX_OVR %b", irq, x_int[4]));
   // REQ-ERR-010, -013: FE and PE at each read and at irq with only their enables set (-010 after a dropped byte)
-  a_e010_rd:  assert property (x_ok && s_rd_in && x_e10 |-> prdata[6:5] == x_int[6:5])
+  a_e010_rd:  assert property (x_run && s_rd_in && x_e10 |-> prdata[6:5] == x_int[6:5])
     else sva_fail("REQ-ERR-010", $sformatf("INT_STATUS PE FE %b after a dropped byte, model %b", prdata[6:5], x_int[6:5]));
-  a_e010_irq: assert property (x_ok && x_e10i |-> irq == |x_int[6:5])
+  a_e010_irq: assert property (x_run && x_e10i |-> irq == |x_int[6:5])
     else sva_fail("REQ-ERR-010", $sformatf("irq %b after a dropped byte, PE FE %b", irq, x_int[6:5]));
-  a_e013_rd:  assert property (x_ok && s_rd_in && !x_e10 |-> prdata[6:5] == x_int[6:5])
+  a_e013_rd:  assert property (x_run && s_rd_in && !x_e10 |-> prdata[6:5] == x_int[6:5])
     else sva_fail("REQ-ERR-013", $sformatf("INT_STATUS PE FE %b, model %b", prdata[6:5], x_int[6:5]));
-  a_e013_irq: assert property (x_ok && !x_e10i && (x_en == 8'h20 || x_en == 8'h40 || x_en == 8'h60) |-> irq == |(x_int & x_en))
+  a_e013_irq: assert property (x_run && !x_e10i && (x_en == 8'h20 || x_en == 8'h40 || x_en == 8'h60) |-> irq == |(x_int & x_en))
     else sva_fail("REQ-ERR-013", $sformatf("irq %b, PE FE %b, INT_EN %b", irq, x_int[6:5], x_en));
   // REQ-ERR-003: after an empty read, STATUS's RX flags and the next byte read follow the model level and queue
-  a_e003_st: assert property (x_ok && s_rd_st && x_e3 |-> prdata[3:2] == x_st[3:2])
+  a_e003_st: assert property (x_run && s_rd_st && x_e3 |-> prdata[3:2] == x_st[3:2])
     else sva_fail("REQ-ERR-003", $sformatf("STATUS RX full, empty %b after an empty read, model %b", prdata[3:2], x_st[3:2]));
-  a_e003_rx: assert property (x_ok && s_rd_rx && x_e3 && x_rxlvl > 0 |-> prdata[9:0] == x_head)
+  a_e003_rx: assert property (x_run && s_rd_rx && x_e3 && x_rxlvl > 0 |-> prdata[9:0] == x_head)
     else sva_fail("REQ-ERR-003", $sformatf("RXDATA %h after an empty read, model %h", prdata[9:0], x_head));
   // REQ-ERR-007: the first read of a register after an errored transfer, and irq until the next legal one
-  a_e007_rd:  assert property (x_ok && x_e7 |-> prdata == x_rbx)
+  a_e007_rd:  assert property (x_run && x_e7 |-> prdata == x_rbx)
     else sva_fail("REQ-ERR-007", $sformatf("read of %h after an errored transfer: %h, model %h", paddr, prdata, x_rbx));
-  a_e007_irq: assert property (x_ok && x_e7i |-> irq == |(x_int & x_en))
+  a_e007_irq: assert property (x_run && x_e7i |-> irq == |(x_int & x_en))
     else sva_fail("REQ-ERR-007", $sformatf("irq %b after an errored transfer", irq));
   // REQ-ERR-008: the DEPTH reads after an overrun return the stored bytes in order
-  a_e008: assert property (x_ok && s_rd_rx && x_e8 && x_rxlvl > 0 |-> prdata[7:0] == x_head[7:0])
+  a_e008: assert property (x_run && s_rd_rx && x_e8 && x_rxlvl > 0 |-> prdata[7:0] == x_head[7:0])
     else sva_fail("REQ-ERR-008", $sformatf("RXDATA %h after an overrun, model %h", prdata[7:0], x_head[7:0]));
   // REQ-TIM-001, -002: with only the timeout's INT_EN bit set, irq is the timeout condition (count at the limit of the
   // format in CTRL, RX level above 0); under -002 when the last restart was a dropped byte or a read
-  a_t001: assert property (x_ok && x_en == 8'h04 && !x_t2r |-> irq == x_int[2])
+  a_t001: assert property (x_run && x_en == 8'h04 && !x_t2r |-> irq == x_int[2])
     else sva_fail("REQ-TIM-001", $sformatf("irq %b, timeout %b", irq, x_int[2]));
-  a_t002: assert property (x_ok && x_en == 8'h04 && x_t2r |-> irq == x_int[2])
+  a_t002: assert property (x_run && x_en == 8'h04 && x_t2r |-> irq == x_int[2])
     else sva_fail("REQ-TIM-002", $sformatf("irq %b, timeout %b (last restart a dropped byte or a read)", irq, x_int[2]));
   // REQ-TIM-003: the tick when the cycles since the last tick reach the divisor in use (across a load, D-074)
-  a_t003: assert property (x_ok && x_t3 |-> tick == x_tick)
+  a_t003: assert property (x_run && x_t3 |-> tick == x_tick)
     else sva_fail("REQ-TIM-003", $sformatf("baud tick %b, expected %b", tick, x_tick));

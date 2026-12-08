@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant par_decode_4_2 (tb/mutants/mutants.txt): applied by make sim MUT=par_decode_4_2 to a copy of rtl/ in build/mut/.
+# Planted: every register decoded on PADDR[4:2] only (REQ-PAR-002: the 5-bit window's unmapped offsets answer without PSLVERR).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -103,14 +103,14 @@
+ 
+   assign done     = psel && penable;
+   assign pready   = 1'b1;
+-  assign sel_tx   = (paddr == ADDR_W'(uart_regs_pkg::TXDATA_OFF));
+-  assign sel_rx   = (paddr == ADDR_W'(uart_regs_pkg::RXDATA_OFF));
+-  assign sel_st   = (paddr == ADDR_W'(uart_regs_pkg::STATUS_OFF));
+-  assign sel_ctrl = (paddr == ADDR_W'(uart_regs_pkg::CTRL_OFF));
+-  assign sel_baud = (paddr == ADDR_W'(uart_regs_pkg::BAUDDIV_OFF));
+-  assign sel_en   = (paddr == ADDR_W'(uart_regs_pkg::INT_EN_OFF));
+-  assign sel_int  = (paddr == ADDR_W'(uart_regs_pkg::INT_STATUS_OFF));
+-  assign sel_ver  = (paddr == ADDR_W'(uart_regs_pkg::VERSION_OFF));
++  assign sel_tx   = (paddr[4:2] == 3'(uart_regs_pkg::TXDATA_OFF >> 2)) && (|paddr || !(|paddr));
++  assign sel_rx   = (paddr[4:2] == 3'(uart_regs_pkg::RXDATA_OFF >> 2));
++  assign sel_st   = (paddr[4:2] == 3'(uart_regs_pkg::STATUS_OFF >> 2));
++  assign sel_ctrl = (paddr[4:2] == 3'(uart_regs_pkg::CTRL_OFF >> 2));
++  assign sel_baud = (paddr[4:2] == 3'(uart_regs_pkg::BAUDDIV_OFF >> 2));
++  assign sel_en   = (paddr[4:2] == 3'(uart_regs_pkg::INT_EN_OFF >> 2));
++  assign sel_int  = (paddr[4:2] == 3'(uart_regs_pkg::INT_STATUS_OFF >> 2));
++  assign sel_ver  = (paddr[4:2] == 3'(uart_regs_pkg::VERSION_OFF >> 2));
+   assign thr_w    = pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: THR_W];
+ 
+   // Assigns, not always_comb: Icarus 13.0 does not support constant selects of pwdata in one (as in uart_receiver).

@@ -230,7 +230,7 @@ tx_pop_any_phase    sigrok               apb_uart      REQ-FUNC-015 cover-only
 fifo_tx_overwrite   patch                apb_uart      REQ-ERR-001  caught
 regs_ovf_pop        patch                apb_uart      REQ-ERR-001  caught
 regs_no_ovf         patch                apb_uart      REQ-ERR-002  caught
-fifo_pop_empty      patch                apb_uart      REQ-ERR-003  caught
+fifo_pop_ungated    patch                apb_uart      REQ-ERR-003  caught
 regs_decode_4_2     patch                apb_uart      REQ-ERR-004  caught
 regs_ro_write       patch                apb_uart      REQ-ERR-005  caught
 regs_version_write  patch                apb_uart      REQ-ERR-005  caught
@@ -271,3 +271,22 @@ rx_tmo_768          sva                  apb_uart      REQ-TIM-001  caught
 rx_tmo_drop         sva                  apb_uart      REQ-TIM-002  caught
 tick_off            sva                  apb_uart      REQ-TIM-003  caught
 load_restart        sva                  apb_uart      REQ-TIM-003  caught
+
+# REQ-RST-001 (session 15): the cell's five twins and two for its pin and state rule (docs/gate6/rst_twins.py in the
+# private repository makes the patches); REQ-PAR-002's unmapped-offset sweep at ADDR_W 5 (the DEPTH 256 bench).
+rst_ctrl            patch                apb_uart       REQ-RST-001  caught
+rst_ctrl            sva                  apb_uart       REQ-RST-001  caught
+rst_inten           patch                apb_uart       REQ-RST-001  caught
+rst_inten           sva                  apb_uart       REQ-RST-001  caught
+rst_baud            patch                apb_uart       REQ-RST-001  caught
+rst_baud            sva                  apb_uart       REQ-RST-001  caught
+rst_txdone          patch                apb_uart       REQ-RST-001  caught
+rst_txdone          sva                  apb_uart       REQ-RST-001  caught
+rst_rxptr           patch                apb_uart       REQ-RST-001  caught
+rst_rxptr           sva                  apb_uart       REQ-RST-001  caught
+rst_txlow           patch                apb_uart       REQ-RST-001  caught
+rst_txlow           sva                  apb_uart       REQ-RST-001  caught
+rst_rxstate         patch                apb_uart       REQ-RST-001  caught
+rst_rxstate         sva                  apb_uart       REQ-RST-001  caught
+par_decode_4_2      patch                apb_uart       REQ-PAR-002  caught
+regs_version_depth  patch                apb_uart_legal REQ-FUNC-023 caught
