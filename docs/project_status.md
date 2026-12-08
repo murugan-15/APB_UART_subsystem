@@ -45,7 +45,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 5 | RTL lint clean on three readers | `verilator --lint-only -Wall`; slang (`scripts/slang_check.py`, p22); svlint with `.svlint.toml` (p23). Verible is not used: its binaries are release downloads, which the cloud host blocks | pass on every rtl/ file, M1.1 to M1.6 (2026-12-07), with the Yosys read of rule 1 (BUG-009): `make lint`, `build/reports/lint.txt`; its twin `tb/mutants/lint_twin.sv` rejected by each reader (gate exit re-runs it on all of rtl/) |
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
-| 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | not run: the GHCR image and Codespaces stay at Gate 9; push CI for lint, elab, clk-check, the sweep and the selected mutant rows (`rtl.yml`) and the full weekly, manual and tag run (`full.yml`) brought forward by D-111 (2026-12-08), not yet run on GitHub (cache bootstrap and planted-failure run pending) |
+| 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | not run: the GHCR image and Codespaces stay at Gate 9; push CI for lint, elab, clk-check, the sweep and the selected mutant rows (`rtl.yml`) and the full weekly, manual and tag run (`full.yml`) brought forward by D-111 (2026-12-08), run on GitHub 2026-12-08 (run 48100850530, commit 68342a6): the cold bootstrap, `--verify` and the cache save passed, the warm `check` job failed at its rebuild check before any RTL step (cause and fix: D-113, implemented and tested locally, not yet run on GitHub); the warm restore and the planted-failure run are pending |
 | 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | not run (openXC7 pinned in `scripts/install_toolchain.sh` 2026-12-01, VP-04: builds, skips when current, made a bitstream; its probe, with a must-fail twin, is built at Gate 10 entry) |
 | 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | not run |
 
@@ -67,7 +67,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-112).
+See `docs/decisions.md` (D-001 to D-113).
 
 ## Open decisions (mine to make)
 

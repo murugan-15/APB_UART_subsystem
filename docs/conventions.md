@@ -387,18 +387,26 @@ Three workflows (D-015, D-111; D-010 sets the rest at Gate 9):
 | B `rtl.yml` (D-111) | a push or pull request touching rtl/, tb/, assertions/, formal/, rdl/, scripts/, the Makefile, `.svlint.toml` or the CI files; a newer push to the branch cancels the older run | `make lint`, `make elab`, `make clk-check`, `make sim-sweep` (both simulators, apb_uart_rx in 4 shards merged by `scripts/shard_merge.py`) and `make mutants M=<rows>` with the rows `scripts/ci_mutant_rows.py` selects (ALL when a changed file has no known mapping, the base is unknown or a file cannot be read; NONE only when every changed file is listed as having no effect on a mutant row) | cached `/opt/eda` |
 | C `full.yml` (D-111) | by hand, weekly (Monday 03:17 UTC) and on a `v*` tag | `make probe`, lint, elab, clk-check, the sweep and every row of `tb/mutants/mutants.txt`; with a cut name or a tag, `make cut CUT=<name>` (D-101) instead | cached `/opt/eda` |
 
-The toolchain cache (`.github/actions/eda-toolchain/action.yml`): `/opt/eda` built by
-`SKIP_OPENXC7=1 scripts/install_toolchain.sh` (openXC7 is needed from Gate 10 only), keyed by runner OS, architecture,
-the installer's SHA-256 and the configuration `noxc7`. One bootstrap job builds and saves it on a miss (its concurrency
-group never cancels); every job reruns the installer on the restored tree and fails unless every compiled tool reports
-SKIP at its pin. Every run uploads `build/reports` and its logs as an artifact. A green CI run is not evidence for a
+The toolchain cache (`.github/actions/eda-toolchain/action.yml`, D-113): `/opt/eda` holds the whole toolchain: the compiled
+tools built by `SKIP_OPENXC7=1 scripts/install_toolchain.sh` (openXC7 is needed from Gate 10 only), and, with
+`INSTALL_PYENV=1`, a venv `/opt/eda/py` with every pinned Python tool and z3, and `MANIFEST.json`. The key is the runner OS,
+the architecture, the system Python major.minor, the SHA-256 of the installer and of `requirements-tools.txt`, and the
+configuration `noxc7`. One bootstrap job builds on a miss (its concurrency group never cancels) and saves the cache only
+after `--verify`, `--manifest` and `--warm` of the built tree have passed. Every other job restores the cache and runs
+`scripts/install_toolchain.sh --warm`: read-only, nothing is installed, updated or built, and a missing or wrong tool,
+package, link, shared library or manifest entry (every file's size and SHA-256 included) fails by name; the way out is a cold bootstrap (a changed pin or installer
+makes a new key). The apt packages lcov, sigrok-cli, gawk, ccache, liblz4-dev and zlib1g-dev come from the runner, not the
+cache: a temporary exception of D-113 installs only the missing ones of exactly these six in a step before `--warm`
+(`install_toolchain.sh --runtime-apt`: `apt-get install -y --no-install-recommends`; one `apt-get update` and one retry
+only after a stale-index failure; never an upgrade), and `--warm` verifies each by package identity and a version policy
+(an upstream series, not an exact pin) and installs nothing; Gate 9 reviews the container image, which would end the
+exception. Every run uploads `build/reports` and its logs as an artifact. A green CI run is not evidence for a
 requirement row: `make cut` reruns every check at the commit (D-101).
 
-Pinned tools are verified, not assumed (D-112): `scripts/install_toolchain.sh --verify` (read-only) exits nonzero on a
-missing tool or a wrong version, and a cache restore is always followed by it; a cache hit alone is never proof. The
-compiled tools (`/opt/eda`, cached) and the Python tools (`/usr/local`, reinstalled every job) are separate components,
-and the cache key includes `requirements-tools.txt` and the Python major.minor. A failed install step is never reported
-as OK. `scripts/install_toolchain_selftest.sh` shows each failure path failing.
+Pinned tools are verified, not assumed (D-112, D-113): `--verify` and `--warm` are read-only and exit nonzero on a missing
+tool or a wrong version; a cache hit alone is never proof, and a symlink out of the cache, a missing shared library or a
+package imported from outside the venv is a failure. A failed install step is never reported as OK.
+`scripts/install_toolchain_selftest.sh` runs the installer on offline fixtures and shows each failure path failing.
 
 Still to come: before the v0.5 cut (D-055) the formal jobs join workflow B once `formal/` has jobs. From Gate 9 (D-010)
 the workflows run on the pinned GHCR image, also run `make probe` on every push, a tool version that differs from §1.1

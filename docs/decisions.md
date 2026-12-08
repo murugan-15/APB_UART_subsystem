@@ -2011,6 +2011,80 @@ Decided by:    the owner, 2026-12-08 ("Approved: A, B, C1, C2 and D. Implement o
                assistant's proposal.
 Supersedes:    D-111 in part (the installer's step handling and the cache key; D-111's three workflows stand)
 
+### D-113 — CI toolchain: one complete cache, a warm job that only verifies, a manifest of the verified facts
+Date:          2026-12-08
+Phase:         5
+Decision:      (1) Cause of the 22-minute warm setup of run 48100850530: the warm `check` job ran the installer in full
+               build mode, so it ran `apt-get update` and install of about 60 packages, then reinstalled z3 and every
+               pinned Python tool into /usr/local, outside the cache. The cache itself was healthy (hit, 163 MB, 2 s). The
+               cached `/opt/eda/bin/z3` was a link to `/usr/local/bin/z3`, outside the cache, so the cache was not complete
+               and would have dangled without the reinstall; exempting z3 from the rebuild check (the first idea) would have
+               hidden that, and is not done. (2) In the CI layout (`INSTALL_PYENV=1`) the Python tools and z3 are installed
+               into a venv inside the cache, `/opt/eda/py` (made with `--system-site-packages`, every pin installed with
+               `--ignore-installed`), so the pinned packages and pip's dependencies, typing_extensions and pydantic among
+               them, are found first in the venv and the distro's files are not touched. z3's binary is then a real file in
+               the venv and `/opt/eda/bin/z3` a relative link into it. The developer's layout (`INSTALL_PYENV` unset,
+               /usr/local) is unchanged. (3) Modes of `scripts/install_toolchain.sh`: the cold path (default mode), then
+               `--verify` (read-only), `--manifest` (writes `MANIFEST.json` only after a successful verification) and
+               `--warm` (verify, then compare with the manifest; installs, updates and builds nothing, and exits nonzero by
+               name on any gap). `--verify` also checks that every symlink of bin/ and py/bin/ resolves and, in the CI layout, stays inside the
+               prefix (the inventory records every link's target) (the venv's interpreter links may reach a system Python), that every executable and shared object of the cache has all its shared
+               libraries (ldd), that every compiled tool and z3 is the cache's own, that every pinned package and the
+               modules typing_extensions and pydantic are imported from the venv, and that each console script starts with
+               the venv's own interpreter. (4) The manifest records the installer's and the pin file's SHA-256, the system
+               and architecture, the Python major.minor, the verified tool lines, the pinned package versions and their
+               locations, every symlink with its target, and an inventory of every file of the cache (openXC7 apart):
+               executable bit, size and SHA-256 (the second read found that without it a restore missing sby, vvp or the
+               uvm sources passed); it holds no time or temporary path. A manifest that is
+               missing, malformed or different from the actual facts fails the warm job. The runner's apt packages (lcov,
+               sigrok-cli, gawk, ccache, liblz4-dev, zlib1g-dev) are verified by package identity and version policy on
+               every run (see (6)) and not recorded. (5) The action saves the cache only after
+               the build, `--verify`, `--manifest` and a `--warm` of the built toolchain have all passed (a failing step
+               stops the job before the save); a warm job restores, runs the six-package step of (6), then `--warm`, and nothing else; the failure
+               diagnostics read named files with time limits and search nothing. Step timings are printed. (6) Runtime apt
+               exception, temporary, approved by the owner 2026-12-08 for these six packages only: lcov, sigrok-cli, gawk,
+               ccache, liblz4-dev, zlib1g-dev. A warm job runs one step before `--warm`, `sudo
+               scripts/install_toolchain.sh --runtime-apt`: it asks dpkg for each package (status `install ok installed`),
+               installs only the missing ones with `apt-get install -y --no-install-recommends`, and only if that fails
+               with one of apt's stale-index messages (unable to locate package, no installation candidate, 404 Not
+               Found, "maybe run apt-get update") runs one `apt-get update` and retries once; any other failure is final,
+               and there is no unconditional update, no upgrade and no further retry. apt gives no machine-readable
+               reason, so an index failure worded otherwise is reported as a plain failure and never retried. Then each
+               package is verified by identity (dpkg database, not a command on PATH; the executables are checked as
+               well, never instead) and its installed version is printed and must match the compatibility policy, a
+               glob on the Debian version naming the major (lcov, gawk, ccache, zlib1g-dev) or major.minor (sigrok-cli, liblz4-dev)
+               version Ubuntu 24.04 ships: lcov `2.*`, sigrok-cli `0.7.*`,
+               gawk `1:5.*`, ccache `4.*`, liblz4-dev `1.9.*`, zlib1g-dev `1:1.*`. This is not an exact pin: it accepts any update inside the glob
+               and refuses a change outside it, and it does not pin Ubuntu's revision
+               or patches, so those packages are not reproducible to the byte. `--warm` itself stays install-free
+               (it verifies the six by the same policy). The seconds of the install and of the update are printed apart.
+               Gate 9 evaluates the GHCR image, which would end this exception.
+Alternatives:  (a) `pip install --target /opt/eda/py` with PYTHONPATH: its console scripts name the interpreter by its own
+               path and need PYTHONPATH set in every shell (not tested here); the venv carries its own interpreter path and
+               needs only PATH. (b) Keep the layout and exempt z3 and pytools from the rebuild check: the warm job keeps
+               installing, and an incomplete cache goes unnoticed. (c) A versioned GHCR image holding the compiled tools,
+               the Python tools and the apt packages: the complete answer, including lcov, sigrok-cli and the shared
+               libraries of the compiled tools, at the cost of building and publishing an image; it is Gate 9's work
+               (D-010) and is left there, to be decided with its schedule cost, not before v0.1.
+Reason:        The warm job should spend its time on RTL, and an incomplete or altered cache must fail by name, not be
+               repaired by an install that hides it. Measured locally, with the real pins installed into a scratch venv: the
+               venv, z3 and all thirteen Python pins take 12 s in all (2 s, 3 s, 7 s), the pins verify at their exact
+               versions, typing_extensions 4.16.0 and pydantic 2.14.4 are imported from the venv, z3 is a 25 MB file in the
+               venv, and the distro's setuptools, click and yaml files are unchanged (`dpkg --verify`); so the time of the
+               warm setup is probably apt's, which was not measured on the runner (the timings now printed will show it).
+               Not yet shown on a GitHub runner: the cold bootstrap and the independent warm restore of this layout.
+Impact:        scripts/install_toolchain.sh, scripts/install_toolchain_selftest.sh (offline fixture of the CI layout: a
+               round trip of the cold path, then 18 planted faults each refused by `--warm` (a missing or changed file included), a check that warm installs
+               and builds nothing and changes no file, and the action's order of steps), `.github/actions/eda-toolchain/action.yml`,
+               docs/conventions.md section 8. The six apt packages are outside the cache (see (6)). Measured locally with the
+               fake runner of the self-test: the install, update, retry and refusal paths (tests 31 to 37) and, with all six
+               present, the real step (no apt call, 0 s); the install and update seconds on a runner are not yet measured.
+Decided by:    the owner, 2026-12-08 (the D-113 task: implement and validate locally; the six-package apt exception, the
+               conditional update and the version policy as a compatibility policy, later the same day); the design is the
+               assistant's proposal.
+Supersedes:    D-112 in part (the warm job's rebuild check and the Python layout of the CI; its failure-propagation and
+               verification rules stand)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

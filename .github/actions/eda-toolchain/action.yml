@@ -1,12 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
-# The pinned EDA toolchain in /opt/eda, without openXC7 (D-111; openXC7 comes at Gate 10), from the Actions cache.
-# The cache holds only /opt/eda (compiled tools): the Python tools (/usr/local) are installed by
-# scripts/install_toolchain.sh on every job, and every job then runs `install_toolchain.sh --verify`, which fails on a
-# missing tool or a wrong version. The bootstrap verifies before it saves, and a restore is verified after it: a cache
-# hit alone is never proof (D-112). Key: runner OS and architecture, the installer configuration (noxc7), the hashes of
-# the installer and of requirements-tools.txt, and the system Python major.minor, so a changed pin builds a new cache.
+# The pinned EDA toolchain in /opt/eda, without openXC7 (D-111; openXC7 comes at Gate 10), from the Actions cache (D-113).
+# /opt/eda holds the whole toolchain: the compiled tools and, in /opt/eda/py, a venv with every pinned Python tool and
+# z3 (INSTALL_PYENV=1), plus MANIFEST.json, the facts of the verified toolchain. Two modes:
+#   cold (bootstrap, cache miss): build with scripts/install_toolchain.sh, then --verify, --manifest and --warm, and only
+#     then save the cache: a step that fails stops the job before the save, so a partial toolchain is never cached;
+#   warm (every other job): restore, then scripts/install_toolchain.sh --warm, which verifies every tool, link, shared
+#     library, Python package and import location against the pins and the manifest and installs nothing. A cache that
+#     is incomplete fails by name; the way out is a cold bootstrap (a changed pin or installer builds a new key).
+# Outside the cache stay the runner's /usr/bin/python3 (the venv links to it), its distro Python modules and its apt
+# packages (lcov, sigrok-cli, gawk, ccache, liblz4-dev, zlib1g-dev). A dedicated step before --warm installs only the
+# missing ones of exactly these six (--runtime-apt; a temporary exception of D-113, Gate 9 reviews the image);
+# --warm itself verifies them by package identity and version policy and installs nothing. The warm step puts the venv's bin first on PATH, so a later
+# `pip install` in the same job would write into the verified tree: none is made.
+# Key: runner OS and architecture, the installer configuration (noxc7), the system Python major.minor, and the hashes of
+# the installer and of requirements-tools.txt, so a changed pin builds a new cache and an RTL-only change reuses it.
 name: eda-toolchain
 description: Restore (or, with bootstrap, build once and save) the pinned toolchain without openXC7
 inputs:
@@ -20,7 +29,7 @@ runs:
       id: key
       shell: bash
       run: |
-        # the installer runs under sudo, so /usr/bin/python3 (the distro's) is the Python that matters
+        # the installer's venv is made from the distro's /usr/bin/python3, so that is the Python that matters
         PYMM=$(/usr/bin/python3 -c 'import sys; print("%d.%d" % sys.version_info[:2])')
         echo "key=eda-${{ runner.os }}-${{ runner.arch }}-noxc7-py${PYMM}-${{ hashFiles('scripts/install_toolchain.sh') }}-${{ hashFiles('requirements-tools.txt') }}" >> "$GITHUB_OUTPUT"
     - name: Look up the cache (bootstrap)
@@ -31,32 +40,44 @@ runs:
         path: /opt/eda
         key: ${{ steps.key.outputs.key }}
         lookup-only: true
-    - name: Build the toolchain once (bootstrap, cache miss)
+    - name: Environment of the root installer (bootstrap, cache miss)
       if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
       shell: bash
       run: |
         sudo mkdir -p /opt/eda && sudo chown "$USER" /opt/eda
         # sudo drops the runner's PATH, so the installer would not see the runner's rustup cargo and would
         # apt-install Ubuntu's cargo 1.75, too old for svlint (run 48064631941). Add only cargo's directory to
-        # sudo's own PATH: the whole runner PATH is suspected of making pip and python3 resolve to the runner's
-        # Python, not the distro's: the pip tools were not found afterwards (run 48069072135, cause unconfirmed).
-        echo "cargo: $(command -v cargo) $(cargo --version)"
-        SUDO_PATH="$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')"
+        # sudo's own PATH; without a cargo the job stops (a bare dirname would add the current directory).
+        cargo_bin=$(command -v cargo) || { echo "cargo not found on the runner" >&2; exit 1; }
+        echo "cargo: $cargo_bin $(cargo --version)"
+        echo "SUDO_PATH=$(dirname "$cargo_bin"):$(sudo sh -c 'echo "$PATH"')" >> "$GITHUB_ENV"
+    - name: Build the toolchain once (bootstrap, cache miss)
+      if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
         # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
         sudo env "PATH=$SUDO_PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
-          SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
+          INSTALL_PYENV=1 SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
           || { tail -n 60 /var/tmp/install_toolchain.log
                grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
-        sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
-    - name: Verify the built toolchain before it is saved (bootstrap, cache miss)
+        grep -E '^(OK|FAIL|SKIP|deps|install_toolchain:)' /var/tmp/install_toolchain.log
+    - name: Verify the built toolchain (bootstrap, cache miss)
       if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        # read-only; a nonzero exit fails this step, and the save below runs only after it succeeded
-        sudo env "PATH=$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')" SKIP_OPENXC7=1 \
-          scripts/install_toolchain.sh --verify /opt/eda
+        # read-only; a nonzero exit fails this step, and no later step of the cold path runs
+        sudo env "PATH=$SUDO_PATH" INSTALL_PYENV=1 SKIP_OPENXC7=1 scripts/install_toolchain.sh --verify /opt/eda
+    - name: Write the manifest (bootstrap, cache miss)
+      if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        sudo env "PATH=$SUDO_PATH" INSTALL_PYENV=1 SKIP_OPENXC7=1 scripts/install_toolchain.sh --manifest /opt/eda
+    - name: Check the built toolchain as a warm job would (bootstrap, cache miss)
+      if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      shell: bash
+      run: INSTALL_PYENV=1 SKIP_OPENXC7=1 scripts/install_toolchain.sh --warm /opt/eda
     - name: Save the cache (bootstrap, cache miss)
       if: inputs.bootstrap == 'true' && steps.lookup.outputs.cache-hit != 'true'
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
@@ -74,66 +95,29 @@ runs:
         path: /opt/eda
         key: ${{ steps.key.outputs.key }}
         fail-on-cache-miss: true
-    - name: Install the apt and pip tools; every restored tool must be skipped at its pin
+    - name: Runtime apt packages (warm; only the six approved packages, D-113)
+      if: inputs.bootstrap != 'true'
+      shell: bash
+      run: sudo scripts/install_toolchain.sh --runtime-apt
+    - name: Verify the restored toolchain, read-only (warm)
       if: inputs.bootstrap != 'true'
       shell: bash
       run: |
-        # sudo drops the runner's PATH, so the installer would not see the runner's rustup cargo and would
-        # apt-install Ubuntu's cargo 1.75, too old for svlint (run 48064631941). Add only cargo's directory to
-        # sudo's own PATH: the whole runner PATH is suspected of making pip and python3 resolve to the runner's
-        # Python, not the distro's: the pip tools were not found afterwards (run 48069072135, cause unconfirmed).
-        echo "cargo: $(command -v cargo) $(cargo --version)"
-        SUDO_PATH="$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')"
-        # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
-        sudo env "PATH=$SUDO_PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
-          SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
-          || { tail -n 60 /var/tmp/install_toolchain.log
-               grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
-                 while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
-               exit 1; }
-        if grep -E '^(OK|FAIL) ' /var/tmp/eda-build/status.txt | grep -v -E '^(OK +pytools|FAIL)' ; then
-          echo "a restored tool was rebuilt: the cache does not hold the pinned versions"; exit 1
-        fi
-        if grep -q '^FAIL' /var/tmp/eda-build/status.txt; then echo "a step failed"; exit 1; fi
-        # a restore is never proof by itself: verify every mandatory tool at its pin (read-only)
-        SKIP_OPENXC7=1 scripts/install_toolchain.sh --verify /opt/eda
-        sed -n '/^--- installed versions ---$/,$p' /var/tmp/install_toolchain.log
+        # nothing is installed or built here: --warm only reads (D-113). A cache that is incomplete fails by name.
+        INSTALL_PYENV=1 SKIP_OPENXC7=1 scripts/install_toolchain.sh --warm /opt/eda
+        # later additions come first on PATH: the venv's python3 and tools, then the compiled tools
         echo /opt/eda/bin >> "$GITHUB_PATH"
-    - name: Diagnose the Python tools (only when a step above failed; reads only, installs nothing)
+        echo /opt/eda/py/bin >> "$GITHUB_PATH"
+    - name: Diagnose a failed toolchain step (bounded; reads only, installs nothing)
       if: failure()
       shell: bash
       run: |
-        # D-111 diagnostics (runs 48069072135 and 48075576072: every installer step OK, yet peakrdl, reuse,
-        # fusesoc and pyslang were missing afterwards). The installer's own view: sudo's PATH plus cargo's directory.
-        # Only named variables and files are printed, never the environment.
-        SUDO_PATH="$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')"
-        echo "== installer step log for pytools (pip's own output; /var/tmp/eda-build/pytools.log)"
-        sudo tail -n 80 /var/tmp/eda-build/pytools.log 2>&1 || echo "(no pytools.log)"
-        echo "== status.txt"; sudo cat /var/tmp/eda-build/status.txt 2>&1 || true
-        echo "== requirements-tools.txt lines for the four tools"
-        grep -iE 'peakrdl|reuse|fusesoc|pyslang' requirements-tools.txt || true
-        cat > /tmp/diag_python.sh <<'DIAG'
-        echo "PATH (installer's view): $PATH"
-        for t in python3 pip3 peakrdl reuse fusesoc svlint cargo; do
-          p=$(command -v "$t" || true); echo "$t: ${p:-NOT FOUND}"
+        # a few named files and fixed commands, each with a time limit; no search of the filesystem, no environment dump
+        echo "== installer step logs (last lines)"
+        for f in /var/tmp/eda-build/status.txt /var/tmp/eda-build/pyenv.log /var/tmp/eda-build/z3.log /var/tmp/eda-build/pytools.log; do
+          [ -f "$f" ] && { echo "-- $f"; sudo tail -n 30 "$f"; }
         done
-        python3 --version
-        pip3 --version || echo "pip3 --version failed"
-        python3 -m pip --version || echo "python3 -m pip --version failed"
-        echo "-- python3 -m site"; python3 -m site
-        for d in peakrdl reuse fusesoc pyslang; do
-          echo "-- pip show -f $d"
-          python3 -m pip show -f "$d" 2>&1 | grep -E '^(Name|Version|Location|WARNING)|bin/' | head -12 || true
-        done
-        echo "-- pip list (the four tools)"
-        python3 -m pip list 2>&1 | grep -iE 'peakrdl|reuse|fusesoc|pyslang' || echo "none listed"
-        echo "-- executables named peakrdl, reuse or fusesoc anywhere"
-        find / -xdev -type f \( -name peakrdl -o -name reuse -o -name fusesoc \) 2>/dev/null | head -10
-        echo "-- pyslang files"
-        find / -xdev -name 'pyslang*' -not -path '/proc/*' 2>/dev/null | head -10
-        echo "-- /usr/local/bin"; ls -l /usr/local/bin 2>&1 | head -30
-        DIAG
-        echo "== as the installer ran it (root, sudo's PATH plus cargo)"
-        sudo env "PATH=$SUDO_PATH" bash /tmp/diag_python.sh
-        echo "== as the runner user"
-        bash /tmp/diag_python.sh
+        echo "== the environment the installer sees"
+        timeout 20 /usr/bin/python3 --version; timeout 20 /usr/bin/python3 -m pip --version || true
+        ls -l /opt/eda/py/bin 2>&1 | head -20
+        [ -f /opt/eda/MANIFEST.json ] && echo "manifest: present" || echo "manifest: missing"
