@@ -16,6 +16,10 @@ module tb_apb_uart_bench #(
     if (!(COND)) begin \
       n_err = n_err + 1; \
       if (n_err <= 20) $display("FAIL %0t %s", $time, MSG); \
+      if (u_chk.stop_rows == ",any,") begin \
+        $display("FAIL %0t replay: first failure: run stopped (+stop_row=any)", $time); \
+        $fatal(1, "stop_row"); \
+      end \
     end \
   end
 
@@ -109,6 +113,7 @@ module tb_apb_uart_bench #(
   // Run A's forces are in this initial block, not in a task: Icarus 13.0 rejects force in a task (p30).
   initial begin : run
    if (!RX_FULL) begin
+    run_f();                        // first: its rows' twins stop early (make mutants); its 65535 tail runs last
     force u_dut.tx_pop = f_sp;      force u_dut.u_tx.pop = f_sp;
     force u_dut.rx_push = f_rpv;    force u_dut.u_rx.push = f_rpv;
     force u_dut.rx_wdata = f_rp;    force u_dut.u_rx.push_data = f_rp;
@@ -129,6 +134,7 @@ module tb_apb_uart_bench #(
     run_d();
    end
     run_e(RX_FULL);
+    if (!RX_FULL) run_f_tail();
     u_chk.report();
     n_chk = n_chk + u_chk.n_chk;
     n_err = n_err + u_chk.n_err;
@@ -137,4 +143,5 @@ module tb_apb_uart_bench #(
 `include "tb_apb_uart_run_c.svh"
 `include "tb_apb_uart_run_d.svh"
 `include "tb_apb_uart_run_e.svh"
+`include "tb_apb_uart_run_f.svh"
 endmodule

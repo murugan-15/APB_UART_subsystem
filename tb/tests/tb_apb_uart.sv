@@ -20,13 +20,17 @@
 // verify cells, and runs run C (tb/common/tb_apb_uart_run_c.svh), line mode with the stimulus their covers need, and
 // run D (tb/common/tb_apb_uart_run_d.svh), the same-cycle corners of the FUNC rows' covers, and run E
 // (tb/common/tb_apb_uart_run_e.svh), the receiver's stimulus (FUNC-b) checked by tb_row_chk's reference receiver and
-// driver scoreboard, short here; its whole form, which REQ-FUNC-021 and REQ-TIM-004 need, is test apb_uart_rx.
+// driver scoreboard, short here; its whole form, which REQ-FUNC-021 and REQ-TIM-004 need, is test apb_uart_rx; and
+// run F (tb/common/tb_apb_uart_run_f.svh), the ERR and TIM rows' stimulus, run first, with its 65535-divisor tail last.
 // REQ-FUNC-023 waits for the DEPTH 256 build its cell names (Gate 6, every legal DEPTH).
 // Rows: REQ-IF-001, REQ-IF-002, REQ-IF-003, REQ-IF-004, REQ-IF-005, REQ-IF-006, REQ-IF-007, REQ-IF-008, REQ-IF-009,
 // Rows: REQ-IF-011, REQ-IF-012, REQ-IF-013
 // Rows: REQ-FUNC-001, REQ-FUNC-002, REQ-FUNC-003, REQ-FUNC-004, REQ-FUNC-005, REQ-FUNC-006, REQ-FUNC-007,
 // Rows: REQ-FUNC-008, REQ-FUNC-009, REQ-FUNC-013, REQ-FUNC-017, REQ-FUNC-018, REQ-FUNC-019
 // Rows: REQ-FUNC-010, REQ-FUNC-011, REQ-FUNC-012, REQ-FUNC-015, REQ-FUNC-016, REQ-FUNC-020, REQ-ERR-011, REQ-ERR-012
+// Rows: REQ-ERR-001, REQ-ERR-002, REQ-ERR-003, REQ-ERR-004, REQ-ERR-005, REQ-ERR-006, REQ-ERR-007, REQ-ERR-008,
+// Rows: REQ-ERR-009, REQ-ERR-010, REQ-ERR-013, REQ-ERR-014, REQ-ERR-015, REQ-ERR-016
+// Rows: REQ-TIM-001, REQ-TIM-002, REQ-TIM-003
 `timescale 1ns / 1ps
 `default_nettype none
 

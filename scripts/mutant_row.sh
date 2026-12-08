@@ -37,10 +37,13 @@ rm -f "$hf" "$rpt" "build/sim/${test}_$tag/build.log"
 fails() { grep '^FAIL' "$rpt" | grep -v -E 'scenario not reached|checks failed' | grep -E "$b"; }
 # no waveform (WAVE=0, owner 2026-12-07): a row that needs one is rerun by hand with WAVE=1. A row that names a spec row
 # (and is not seen by the decoder, which runs after the simulation) stops at the first failure of that row or a via row
-# (+stop_row, cut 2 of 2026-12-08): the outcome is the one the whole run gives.
+# (+stop_row, cut 2 of 2026-12-08); any other row at its first counted failure of any check (+stop_row=any: TB_CHECK,
+# tb_row_chk, the bench's replay compare; a cover never stops; cut b of 2026-12-08). The outcome is the one the whole
+# run gives: a run with no such failure runs whole.
 case "$row:$def" in
-  REQ-*:sigrok) ;;
+  *:sigrok) ;;
   REQ-*) set -- "$@" "PLUSARGS=+stop_row=$row${via:+,$via}";;
+  *)     set -- "$@" "PLUSARGS=+stop_row=any";;
 esac
 if make --no-print-directory sim TEST="$test" SEED="$seed" WAVE=0 "$@" > /dev/null 2>&1; then r=MISSED
 elif grep -q 'verdict FAIL' "$rpt" 2>/dev/null && [ "$(fails | grep -c .)" -gt 0 ]; then

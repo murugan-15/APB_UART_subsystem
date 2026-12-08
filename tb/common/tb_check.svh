@@ -3,7 +3,9 @@
 //
 // tb_check.svh: shared self-checking pieces for the directed tests (conventions rule 8).
 // Include inside a testbench module. Provides:
-//   `TB_CHECK(cond, msg)   count a check; on failure print "FAIL <time> <msg>" and count an error
+//   `TB_CHECK(cond, msg)   count a check; on failure count an error and print "FAIL <time> <msg>" for the first 30
+//                          (every failure is counted in the verdict; a mutant run once printed 10 M lines); with
+//                          +stop_row=any (make mutants, a row naming no spec row) the run ends at the first failure
 //   tb_seed_init()         read +seed=<n> (default 1), print it (conventions section 7); seed 0 runs as
 //                          state 1 (xorshift32 has no zero state), so seeds 0 and 1 are the same run
 //   tb_async(ns)           wait ns, for stimulus between edges; FAIL if it then lands on a clock edge, where
@@ -20,12 +22,19 @@ int unsigned tb_checks = 0;
 int unsigned tb_errors = 0;
 int unsigned tb_state  = 1;
 
+string tb_stop = "";                          // +stop_row=any: end the run at its first counted failure
+initial if (!$value$plusargs("stop_row=%s", tb_stop)) tb_stop = "";
+
 `define TB_CHECK(COND, MSG) \
   begin \
     tb_checks = tb_checks + 1; \
     if (!(COND)) begin \
       tb_errors = tb_errors + 1; \
-      $display("FAIL %0t %s", $time, MSG); \
+      if (tb_errors <= 30) $display("FAIL %0t %s", $time, MSG); \
+      if (tb_stop == "any") begin \
+        $display("FAIL %0t first failure: run stopped (+stop_row=any)", $time); \
+        $fatal(1, "stop_row"); \
+      end \
     end \
   end
 
@@ -73,9 +82,13 @@ function automatic int unsigned tb_rand();
   tb_rand  = tb_state;
 endfunction
 
-task automatic tb_cover(input string name, input int unsigned n);
+task automatic tb_cover(input string name, input int unsigned n);   // never stops the run (+stop_row)
   $display("COVER %-48s %0d", name, n);
-  `TB_CHECK(n != 0, $sformatf("scenario not reached: %s", name))
+  tb_checks = tb_checks + 1;
+  if (n == 0) begin
+    tb_errors = tb_errors + 1;
+    $display("FAIL %0t scenario not reached: %s", $time, name);
+  end
 endtask
 
 task automatic tb_finish();

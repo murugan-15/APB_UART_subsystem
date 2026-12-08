@@ -72,7 +72,7 @@ M        ?=
 # SHARD=k/n: shard k of n of apb_uart_rx's run E (+shard=k/n; make sim-sweep runs 4 in parallel and merges them).
 SHARD    ?=
 SHARD_ARG = $(if $(SHARD),+shard=$(SHARD))
-# PLUSARGS: more run-time arguments (make mutants passes +stop_row=<row>[,<via>], tb_row_chk).
+# PLUSARGS: more run-time arguments (make mutants passes +stop_row=<row>[,<via>] or +stop_row=any: tb_row_chk, tb_check.svh).
 PLUSARGS ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
 COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb assertions scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)

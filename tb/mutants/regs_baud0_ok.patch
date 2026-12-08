@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_baud0_ok (tb/mutants/mutants.txt): applied by make sim MUT=regs_baud0_ok to a copy of rtl/ in build/mut/.
+# Planted: a BAUDDIV write of 0 completes without PSLVERR and is stored (REQ-ERR-014, baud0_ok).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -115,7 +115,7 @@
+ 
+   // Assigns, not always_comb: Icarus 13.0 does not support constant selects of pwdata in one (as in uart_receiver).
+   assign err_wr = !(sel_tx || sel_ctrl || sel_baud || sel_en || sel_int)                  // D-027, D-033, D-104
+-               || (sel_baud && (pwdata[15:0] == '0))                                       // D-044
++               || (sel_baud && 1'b0)                                       // D-044
+                || (sel_ctrl && ((thr_w == '0) || (thr_w > THR_W'(DEPTH))                   // D-048
+                                 || pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB]));                            // D-057
+   assign err_rd = !(sel_rx || sel_st || sel_ctrl || sel_baud || sel_en || sel_int || sel_ver);   // D-027, D-030

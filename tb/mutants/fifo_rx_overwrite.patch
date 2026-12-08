@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant fifo_rx_overwrite (tb/mutants/mutants.txt): applied by make sim MUT=fifo_rx_overwrite to a copy of rtl/ in build/mut/.
+# Planted: an overrun overwrites the newest RX FIFO entry (REQ-ERR-008, ovr_overwrite).
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -62,6 +62,7 @@
+ 
+   always_ff @(posedge clk) begin
+     if (push_act) mem_q[wr_q[AW-1:0]] <= wdata;
++    else if (push && full && WIDTH == 10) mem_q[wr_q[AW-1:0] - AW'(1)] <= wdata;
+   end
+ 
+   always_ff @(posedge clk or negedge rst_n) begin

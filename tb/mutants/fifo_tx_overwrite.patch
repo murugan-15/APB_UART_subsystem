@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant fifo_tx_overwrite (tb/mutants/mutants.txt): applied by make sim MUT=fifo_tx_overwrite to a copy of rtl/ in build/mut/.
+# Planted: a TXDATA write that finds the TX FIFO full overwrites the newest entry, beside a pop or not (REQ-ERR-001, push_full).
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -55,13 +55,14 @@
+   // D-102: a pop of an empty FIFO does nothing; a push into a full FIFO is stored only beside a pop, which frees the
+   // head's slot in the same edge (the write goes to the index the head leaves: full means wr and rd share an index).
+   assign pop_act  = pop && !empty;
+-  assign push_act = push && (!full || pop_act);
++  assign push_act = push && (!full || (pop_act && WIDTH != 8));
+ 
+   // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
+   assign rdata    = empty ? '0 : mem_q[rd_q[AW-1:0]];
+ 
+   always_ff @(posedge clk) begin
+     if (push_act) mem_q[wr_q[AW-1:0]] <= wdata;
++    else if (push && full && WIDTH == 8) mem_q[wr_q[AW-1:0] - AW'(1)] <= wdata;
+   end
+ 
+   always_ff @(posedge clk or negedge rst_n) begin
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -124,7 +124,7 @@
+   assign pslverr  = done && err;
+   assign wr_ok    = done && pwrite && !err;
+   assign rx_rd    = done && !pwrite && !err && sel_rx;
+-  assign tx_push  = wr_ok && sel_tx && !tx_full;                                          // D-029
++  assign tx_push  = wr_ok && sel_tx;                                          // D-029
+   assign tx_wdata = pwdata[7:0];
+ 
+   // Live sources and the sticky sets (D-042, D-046 to D-049, D-063).

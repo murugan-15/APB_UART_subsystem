@@ -7,8 +7,8 @@
 # outcome with the named test: "caught" = it builds, runs, and a behaviour check fails (a FAIL line other
 # than "scenario not reached"); "not-run" = its build must fail.
 # Row: "rule-18" for a directed test's own must-fail (conventions rule 18). tick_off and load_restart are also
-# REQ-TIM-003's named twins, but that row's check is the tick SVA (Gate 5) and the formal job (Gate 8); until those
-# exist the directed test catching them is a rule-18 result and REQ-TIM-003's twins are not met.
+# REQ-TIM-003's named twins: on uart_baud a rule-18 result, on apb_uart (the ERR and TIM rows below) its row check and
+# SVA; its formal job comes at Gate 8.
 # tb_race_twin, tb_build_twin and hang_twin are the planted errors of BUG-004, BUG-003 and BUG-007 (AGENTS.md
 # section 5); stale_patch and stale_context those of D-099 (a removed and a changed context line); sync2_width0
 # is uart_sync2's WIDTH check (rule 3): its build must stop on the $error (Verilator; Icarus prints it, then crashes).
@@ -220,3 +220,54 @@ tx_msb_first        sva                  apb_uart      REQ-FUNC-015 caught
 tx_pop_any_phase    sva                  apb_uart      REQ-FUNC-015 caught
 tx_msb_first        sigrok               apb_uart      REQ-FUNC-015 caught
 tx_pop_any_phase    sigrok               apb_uart      REQ-FUNC-015 cover-only
+# The ERR and TIM rows (v0.1 cut, 2026-12-08): each row's named twin of its verify cell on tb_apb_uart (run F holds
+# their stimulus), each with plant patch and plant sva. Patches from docs/gate6/err_twins.py (notes repository); the
+# cells' names: fifo_tx_overwrite push_full, regs_ovf_pop accept_pop, regs_no_ovf no_ovf, fifo_pop_empty pop_ungated,
+# regs_decode_4_2 partial_decode (PADDR[4:2]; regs_partial_decode is uart_regs' own TXDATA alias), regs_ro_write,
+# regs_version_write, regs_wo_read, regs_err_side, regs_ovf_nodecode, regs_thr0_store err_store (CTRL RX_THR 0;
+# regs_err_store is the BAUDDIV form), fifo_rx_overwrite ovr_overwrite, regs_no_rxovr, regs_drop_sets_err,
+# regs_no_err_flag, regs_baud0_ok, regs_thr0_ok, regs_loop_ok, rx_tmo_768, rx_tmo_drop, tick_off, load_restart.
+fifo_tx_overwrite   patch                apb_uart      REQ-ERR-001  caught
+regs_ovf_pop        patch                apb_uart      REQ-ERR-001  caught
+regs_no_ovf         patch                apb_uart      REQ-ERR-002  caught
+fifo_pop_empty      patch                apb_uart      REQ-ERR-003  caught
+regs_decode_4_2     patch                apb_uart      REQ-ERR-004  caught
+regs_ro_write       patch                apb_uart      REQ-ERR-005  caught
+regs_version_write  patch                apb_uart      REQ-ERR-005  caught
+regs_wo_read        patch                apb_uart      REQ-ERR-006  caught
+regs_err_side       patch                apb_uart      REQ-ERR-007  caught
+regs_ovf_nodecode   patch                apb_uart      REQ-ERR-007  caught
+regs_thr0_store     patch                apb_uart      REQ-ERR-007  caught
+fifo_rx_overwrite   patch                apb_uart      REQ-ERR-008  caught
+regs_no_rxovr       patch                apb_uart      REQ-ERR-009  caught
+regs_drop_sets_err  patch                apb_uart      REQ-ERR-010  caught
+regs_no_err_flag    patch                apb_uart      REQ-ERR-013  caught
+regs_baud0_ok       patch                apb_uart      REQ-ERR-014  caught
+regs_thr0_ok        patch                apb_uart      REQ-ERR-015  caught
+regs_loop_ok        patch                apb_uart      REQ-ERR-016  caught
+rx_tmo_768          patch                apb_uart      REQ-TIM-001  caught
+rx_tmo_drop         patch                apb_uart      REQ-TIM-002  caught
+tick_off            patch                apb_uart      REQ-TIM-003  caught
+load_restart        patch                apb_uart      REQ-TIM-003  caught
+fifo_tx_overwrite   sva                  apb_uart      REQ-ERR-001  caught
+regs_ovf_pop        sva                  apb_uart      REQ-ERR-001  caught
+regs_no_ovf         sva                  apb_uart      REQ-ERR-002  caught
+fifo_pop_empty      sva                  apb_uart      REQ-ERR-003  caught
+regs_decode_4_2     sva                  apb_uart      REQ-ERR-004  caught
+regs_ro_write       sva                  apb_uart      REQ-ERR-005  caught
+regs_version_write  sva                  apb_uart      REQ-ERR-005  caught
+regs_wo_read        sva                  apb_uart      REQ-ERR-006  caught
+regs_err_side       sva                  apb_uart      REQ-ERR-007  caught
+regs_ovf_nodecode   sva                  apb_uart      REQ-ERR-007  caught
+regs_thr0_store     sva                  apb_uart      REQ-ERR-007  caught
+fifo_rx_overwrite   sva                  apb_uart      REQ-ERR-008  caught
+regs_no_rxovr       sva                  apb_uart      REQ-ERR-009  caught
+regs_drop_sets_err  sva                  apb_uart      REQ-ERR-010  caught
+regs_no_err_flag    sva                  apb_uart      REQ-ERR-013  caught
+regs_baud0_ok       sva                  apb_uart      REQ-ERR-014  caught
+regs_thr0_ok        sva                  apb_uart      REQ-ERR-015  caught
+regs_loop_ok        sva                  apb_uart      REQ-ERR-016  caught
+rx_tmo_768          sva                  apb_uart      REQ-TIM-001  caught
+rx_tmo_drop         sva                  apb_uart      REQ-TIM-002  caught
+tick_off            sva                  apb_uart      REQ-TIM-003  caught
+load_restart        sva                  apb_uart      REQ-TIM-003  caught
