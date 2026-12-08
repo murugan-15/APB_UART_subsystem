@@ -33,12 +33,16 @@ runs:
       run: |
         sudo mkdir -p /opt/eda && sudo chown "$USER" /opt/eda
         # sudo drops the runner's PATH, so the installer would not see the runner's rustup cargo and would
-        # apt-install Ubuntu's cargo 1.75, too old for svlint (first bootstrap, run 48064631941): pass it through.
+        # apt-install Ubuntu's cargo 1.75, too old for svlint (run 48064631941). Add only cargo's directory to
+        # sudo's own PATH: the whole runner PATH is suspected of making pip and python3 resolve to the runner's
+        # Python, not the distro's: the pip tools were not found afterwards (run 48069072135, cause unconfirmed).
         echo "cargo: $(command -v cargo) $(cargo --version)"
+        SUDO_PATH="$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')"
         # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
-        sudo env "PATH=$PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+        sudo env "PATH=$SUDO_PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
           SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
           || { tail -n 60 /var/tmp/install_toolchain.log
+               sudo env "PATH=$SUDO_PATH" sh -c 'command -v python3 pip3 peakrdl reuse fusesoc svlint cargo'
                grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
@@ -65,12 +69,16 @@ runs:
       shell: bash
       run: |
         # sudo drops the runner's PATH, so the installer would not see the runner's rustup cargo and would
-        # apt-install Ubuntu's cargo 1.75, too old for svlint (first bootstrap, run 48064631941): pass it through.
+        # apt-install Ubuntu's cargo 1.75, too old for svlint (run 48064631941). Add only cargo's directory to
+        # sudo's own PATH: the whole runner PATH is suspected of making pip and python3 resolve to the runner's
+        # Python, not the distro's: the pip tools were not found afterwards (run 48069072135, cause unconfirmed).
         echo "cargo: $(command -v cargo) $(cargo --version)"
+        SUDO_PATH="$(dirname "$(command -v cargo)"):$(sudo sh -c 'echo "$PATH"')"
         # shellcheck disable=SC2024  # the log is the runner's own file: only the installer needs root
-        sudo env "PATH=$PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+        sudo env "PATH=$SUDO_PATH" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
           SKIP_OPENXC7=1 scripts/install_toolchain.sh /opt/eda > /var/tmp/install_toolchain.log 2>&1 \
           || { tail -n 60 /var/tmp/install_toolchain.log
+               sudo env "PATH=$SUDO_PATH" sh -c 'command -v python3 pip3 peakrdl reuse fusesoc svlint cargo'
                grep -o '/var/tmp/eda-build/[A-Za-z0-9_.-]*\.log' /var/tmp/install_toolchain.log | sort -u |
                  while read -r f; do echo "== $f"; sudo tail -n 40 "$f"; done
                exit 1; }
