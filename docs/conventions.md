@@ -358,7 +358,7 @@ save the decoded log under `build/reports/bringup/`. That is hard evidence for t
 | `make elab` | `scripts/elab_check.py`: every legal DEPTH (4, 8, 16, 32, 64, 128, 256) and ADDR_W (5 to 32) elaborates on Verilator, Icarus and Yosys, and every illegal one (DEPTH 0, 2, 3, 12, 512; ADDR_W 0, 4, 33) stops with the parameter check's message (REQ-PAR-001, REQ-PAR-002); then its twins `tb/mutants/depth_any.patch` and `addrw_any.patch` (the checks with the upper bound 512 and 33) must each make it fail | `build/reports/elab.txt`, stamped, with the `# evidence:` lines of `scripts/cut_check.py`; exits nonzero on any run not as expected or an accepted twin | yes |
 | `make clk-check` | `scripts/clk_check.py` (Yosys): every flop and memory port of apb_uart is clocked by `pclk` alone, and no latch exists (REQ-NF-001); its twin `tb/mutants/clk_two.sv` (a flop on a second clock) must be refused | `build/reports/clk.txt`, stamped, with its evidence line; exits nonzero on a violation or an accepted twin | yes |
 | `make sim-sweep` | The commit sweep's simulations: every test of `tb/tests/` on Verilator and Icarus; a passing report is reused while the SHA-256 of its inputs (every file the test compiles, the Makefile, the vector model, the simulator version) is unchanged, kept beside it as `<report>.inputs`; the hash takes only the files each test includes (an edit to the bench does not rerun the block tests) and every test is reused alike (owner, 2026-12-08); `WAVE=0` (no FST) is the default for `apb_uart_rx` (owner, 2026-12-07); the runs go to a pool of `JOBS` (4) processes, longest first, and `apb_uart_rx` runs as 4 shards per simulator, merged by `scripts/shard_merge.py`, which refuses a missing or failing shard and fails on any cover bin no shard reached (its self-test, run first, sees each refused; owner, 2026-12-08); `make cut` never reuses and runs `apb_uart_rx` whole (D-101) | the reports of `make sim`, the merged `sim_apb_uart_rx[_icarus].txt`; one line per run, PASS, REUSED or FAIL; exits nonzero when any run fails | yes |
-| `make mutants [M=<name>]` | Each row of `tb/mutants/mutants.txt` (a patch applied to a copy of `rtl/`, D-099, or a testbench define) must give its expected outcome: caught (a behaviour check fails, not only a cover) or not-run (a planted build failure); a failed build never counts as caught (rule 21, D-095, BUG-003); a row naming a spec row runs with `+stop_row=<row>[,<via>]` and stops at that row's first failure, any other row with `+stop_row=any` at its first counted failure of any check (`TB_CHECK`, tb_row_chk, the bench's replay compare; a cover never stops a run), so each outcome is the one the whole run gives (not for plant `sigrok`, whose decoder runs after the simulation; owner, 2026-12-08); a check prints at most its first 30 FAIL lines and counts every failure; `REUSE=1` reuses a row whose inputs are unchanged | `build/reports/mutants.txt`; exits nonzero on any other outcome | yes |
+| `make mutants [M=<name>[,<name>...]]` | Each row of `tb/mutants/mutants.txt` (a patch applied to a copy of `rtl/`, D-099, or a testbench define) must give its expected outcome: caught (a behaviour check fails, not only a cover) or not-run (a planted build failure); a failed build never counts as caught (rule 21, D-095, BUG-003); a row naming a spec row runs with `+stop_row=<row>[,<via>]` and stops at that row's first failure, any other row with `+stop_row=any` at its first counted failure of any check (`TB_CHECK`, tb_row_chk, the bench's replay compare; a cover never stops a run), so each outcome is the one the whole run gives (not for plant `sigrok`, whose decoder runs after the simulation; owner, 2026-12-08); a check prints at most its first 30 FAIL lines and counts every failure; `REUSE=1` reuses a row whose inputs are unchanged | `build/reports/mutants.txt`; exits nonzero on any other outcome | yes |
 | `make rdl` | Generates `rdl/gen/uart_regs.h` and `docs/register_map.md` from `rdl/uart_regs.rdl` (D-007, D-071); `make check-docs` (and so CI) runs `scripts/rdl_gen.py --check`, which refuses a stale generated file or a cycle-model constant that differs from the map | exits nonzero on a stale file or a drifted constant | yes |
 | `make cut CUT=<vX.Y>` | Release cut (D-101): reruns check-docs, license, lint, elab, clk-check, every directed test on both simulators and every named mutant at the commit, then `scripts/cut_check.py`: every method each row of the cut names has current evidence or a row of `docs/cut_gaps.md` (never for the cut's defining methods), every report is current, the tree is clean, `CHANGELOG.md` has the section naming every gap; on a pass copies the reports stamped with the commit to `release/<vX.Y>/` | `scripts/cut_check.py` lists every missing item; exits nonzero on any | yes |
 | `make ci` | Runs every check CI runs, locally or in a Codespace (D-010) | exits nonzero on any failure | planned |
@@ -379,15 +379,21 @@ failure exactly.
 
 ## 8. CI
 
-Planned for Gate 9 (D-010), not yet running: GitHub Actions on every push runs `make lint`,
-`make regression` and `make formal` on the pinned image. Pin tool versions in the workflow and note any difference
-from the local versions in §1.
+Three workflows (D-015, D-111; D-010 sets the rest at Gate 9):
 
-Since 2026-11-15 a light workflow (`.github/workflows/checks.yml`, D-015) runs on every push and
-pull request: `make check-docs`, `make license`, `shellcheck` and `ruff` on the scripts. It needs
-no EDA tool.
+| Workflow | Runs on | Runs | Toolchain |
+|---|---|---|---|
+| A `checks.yml` (D-015, since 2026-11-15) | every push and pull request | `make check-docs`, `make license`, shellcheck 0.9.0 and ruff on the scripts | none (no EDA tool) |
+| B `rtl.yml` (D-111) | a push or pull request touching rtl/, tb/, assertions/, formal/, rdl/, scripts/, the Makefile, `.svlint.toml` or the CI files; a newer push to the branch cancels the older run | `make lint`, `make elab`, `make clk-check`, `make sim-sweep` (both simulators, apb_uart_rx in 4 shards merged by `scripts/shard_merge.py`) and `make mutants M=<rows>` with the rows `scripts/ci_mutant_rows.py` selects (ALL when a changed file has no known mapping, the base is unknown or a file cannot be read; NONE only when every changed file is listed as having no effect on a mutant row) | cached `/opt/eda` |
+| C `full.yml` (D-111) | by hand, weekly (Monday 03:17 UTC) and on a `v*` tag | `make probe`, lint, elab, clk-check, the sweep and every row of `tb/mutants/mutants.txt`; with a cut name or a tag, `make cut CUT=<name>` (D-101) instead | cached `/opt/eda` |
 
-Before the v0.5 cut (D-055) a workflow on every push runs the three lint readers, the regression and the formal
-jobs on the pinned toolchain. From Gate 9 (D-010) the full workflow runs on the pinned image and also runs `make probe`, lint,
-the regression and formal; a tool version that differs from §1.1 fails the job, and a planted
-failing test must turn it red before it is trusted.
+The toolchain cache (`.github/actions/eda-toolchain/action.yml`): `/opt/eda` built by
+`SKIP_OPENXC7=1 scripts/install_toolchain.sh` (openXC7 is needed from Gate 10 only), keyed by runner OS, architecture,
+the installer's SHA-256 and the configuration `noxc7`. One bootstrap job builds and saves it on a miss (its concurrency
+group never cancels); every job reruns the installer on the restored tree and fails unless every compiled tool reports
+SKIP at its pin. Every run uploads `build/reports` and its logs as an artifact. A green CI run is not evidence for a
+requirement row: `make cut` reruns every check at the commit (D-101).
+
+Still to come: before the v0.5 cut (D-055) the formal jobs join workflow B once `formal/` has jobs. From Gate 9 (D-010)
+the workflows run on the pinned GHCR image, also run `make probe` on every push, a tool version that differs from §1.1
+fails the job, and a Codespace (`.devcontainer/`) runs `make ci`.

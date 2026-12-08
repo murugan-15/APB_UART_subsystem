@@ -8,7 +8,9 @@
 # which the cloud session proxy blocks; anonymous `git clone` of public repos
 # works. Ubuntu 24.04 apt versions are too old (Verilator 5.020, Yosys 0.33).
 #
-# Usage: sudo scripts/install_toolchain.sh [PREFIX]   (default /opt/eda)
+# Usage: sudo [SKIP_OPENXC7=1] scripts/install_toolchain.sh [PREFIX]   (default /opt/eda)
+# SKIP_OPENXC7=1 (CI, D-111): openXC7 (Tier 2, D-035; needed from Gate 10) is not built or checked; every other
+# step is unchanged. Without it (the default) the installer builds everything, as before.
 # Then:  export PATH=/opt/eda/bin:$PATH
 # Takes an estimated 40-60 min on 4 cores the first time (not timed end to end). Logs land in $BUILD/<tool>.log.
 # A tool already installed at its pinned version is skipped (the Python tools are always
@@ -216,7 +218,11 @@ step mcy       build_mcy       grep -qxF "$MCY_TAG" "$PREFIX/share/mcy/VERSION"
 step eqy       build_eqy       grep -qxF "$EQY_TAG" "$PREFIX/share/eqy/VERSION"
 step uvm       install_uvm     grep -qxF "$UVM_TAG" "$PREFIX/share/uvm-verilator/VERSION"
 step svlint    install_svlint  has svlint --version "$SVLINT_VERSION"
-step openxc7   build_openxc7   openxc7_current
+if [ "${SKIP_OPENXC7:-0}" = 1 ]; then
+  echo "SKIP openxc7 (SKIP_OPENXC7=1: deferred to Gate 10, D-111)" | tee -a "$STATUS"
+else
+  step openxc7   build_openxc7   openxc7_current
+fi
 step pytools   install_pytools false
 
 echo "--- installed versions ---"
