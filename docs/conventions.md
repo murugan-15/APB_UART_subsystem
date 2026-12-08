@@ -394,6 +394,12 @@ group never cancels); every job reruns the installer on the restored tree and fa
 SKIP at its pin. Every run uploads `build/reports` and its logs as an artifact. A green CI run is not evidence for a
 requirement row: `make cut` reruns every check at the commit (D-101).
 
+Pinned tools are verified, not assumed (D-112): `scripts/install_toolchain.sh --verify` (read-only) exits nonzero on a
+missing tool or a wrong version, and a cache restore is always followed by it; a cache hit alone is never proof. The
+compiled tools (`/opt/eda`, cached) and the Python tools (`/usr/local`, reinstalled every job) are separate components,
+and the cache key includes `requirements-tools.txt` and the Python major.minor. A failed install step is never reported
+as OK. `scripts/install_toolchain_selftest.sh` shows each failure path failing.
+
 Still to come: before the v0.5 cut (D-055) the formal jobs join workflow B once `formal/` has jobs. From Gate 9 (D-010)
 the workflows run on the pinned GHCR image, also run `make probe` on every push, a tool version that differs from §1.1
 fails the job, and a Codespace (`.devcontainer/`) runs `make ci`.
