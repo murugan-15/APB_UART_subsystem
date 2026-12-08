@@ -69,19 +69,28 @@ SIM      ?= verilator
 DEFS     ?=
 MUT      ?=
 M        ?=
+# SHARD=k/n: shard k of n of apb_uart_rx's run E (+shard=k/n; make sim-sweep runs 4 in parallel and merges them).
+SHARD    ?=
+SHARD_ARG = $(if $(SHARD),+shard=$(SHARD))
+# PLUSARGS: more run-time arguments (make mutants passes +stop_row=<row>[,<via>], tb_row_chk).
+PLUSARGS ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
 COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb assertions scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
 # 1: apb_uart.sv, the FIFO levels left unconnected (PINCONNECTEMPTY), planned by D-092 (architecture.md, FIFO interface);
 #    approved by the owner 2026-12-07.
 LINT_WAIVERS_MAX := 1
-SIM_TAG   = $(TEST)$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
+SIM_TAG   = $(TEST)$(if $(SHARD),_s$(firstword $(subst /, ,$(SHARD))))$(if $(MUT),_$(MUT))$(if $(DEFS),_$(DEFS))$(if $(filter icarus,$(SIM)),_icarus)
 # MUT=<name>: a copy of rtl/ in build/mut/<tag>/ (one per build, so two rows of one mutant run in parallel) with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
 SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(SIM_TAG)/rtl/%,$(RTL_SRCS)),$(RTL_SRCS))
 SIM_DIR   = build/sim/$(SIM_TAG)
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
+# VL_OPT (cut 3 of 2026-12-08, measured on a cold apb_uart build: 67 s serial at Verilator's default -Os, 9.4 s with
+# 4 build jobs at -O0; the run 8 s to 25 s): the testbench C++ is compiled in parallel and unoptimised, since nearly every
+# build is cold and most runs are short or stop early. Results do not depend on it.
+VL_OPT   ?= --build-jobs 4 -MAKEFLAGS OPT_FAST=-O0 -MAKEFLAGS OPT_SLOW=-O0 -MAKEFLAGS OPT_GLOBAL=-O0
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
-VL_TB     = --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert $(if $(filter 1,$(WAVE)),--trace-fst) -Wall -Itb/common -Iassertions tb/common/tb.vlt
+VL_TB     = $(VL_OPT) --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert $(if $(filter 1,$(WAVE)),--trace-fst) -Wall -Itb/common -Iassertions tb/common/tb.vlt
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
@@ -151,16 +160,16 @@ sim:
 ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
-	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
+	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; $(DEC_TOOL) } >$(SIM_RPT); \
-	  rm -f $(SIM_DIR)/tx_D*; vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) -fst >> $(SIM_RPT) 2>&1; rc=$$?; \
+	  rm -f $(SIM_DIR)/tx_D*; vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) -fst >> $(SIM_RPT) 2>&1; rc=$$?; \
 	  $(DECODE) $(VERDICT)
 else
 	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
-	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)"; echo "# commit: $(COMMIT)"; \
+	@{ echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; $(DEC_TOOL) } >$(SIM_RPT); \
-	  rm -f $(SIM_DIR)/tx_D*; $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) >> $(SIM_RPT) 2>&1; rc=$$?; \
+	  rm -f $(SIM_DIR)/tx_D*; $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) >> $(SIM_RPT) 2>&1; rc=$$?; \
 	  $(DECODE) $(VERDICT)
 endif
 endif
