@@ -5,7 +5,8 @@
 
 For every row of docs/spec.md at or below the cut, one gap row per verify method the cut does not define (v0.1: all but
 sim and script; v0.5: formal, board and review), with the gate that evidences that method and the reason, both fixed
-per method below. The limitations (what a defining method covers less widely than the requirement's range, though the
+per method below (a method whose gate the cut itself closes, formal at v0.5, is written as `limitation D-101`: it is
+defining only from v1.0, I1-411). The limitations (what a defining method covers less widely than the requirement's range, though the
 cell is met) are fixed text, copied into the cut's CHANGELOG section. cut_check.py then decides, per row and method,
 whether current evidence or the gap row stands (a gap row for a method that has evidence is not a claim of a gap).
 
@@ -18,7 +19,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cut_check import CUTS, DEFINING, spec_rows  # noqa: E402
+from cut_check import CUT_GATE, CUTS, DEFINING, spec_rows  # noqa: E402
 
 PATH = os.path.join('docs', 'cut_gaps.md')
 GATE = {   # method: (the gate whose work evidences it, the reason a cut before that gate states it as a gap)
@@ -66,7 +67,8 @@ def generate(cut, spec_text):
         if CUTS.index(ver) > CUTS.index(cut):
             continue
         for m in sorted(meths - DEFINING[cut], key=list(GATE).index):
-            out.append(f'| {rid} | {m} | {GATE[m][0]} | owner | {GATE[m][1]} |\n')
+            g = GATE[m][0]   # a method whose gate this cut closes is a limitation until the cut that defines it (D-101)
+            out.append(f'| {rid} | {m} | {g if g > CUT_GATE[cut] else "limitation D-101"} | owner | {GATE[m][1]} |\n')
     out.append('\n## Limitations\n\nEach is met by the cell of its row and stated so that the cut claims no more than '
                'was run.\n\n')
     out += [f'- {x}\n' for x in LIMITS.get(cut, [])]
@@ -80,6 +82,16 @@ def stale(text, spec_text):
         return f'{PATH}: no "Cut: vX.Y" line naming a known cut'
     if text != generate(m.group(1), spec_text):
         return f'{PATH}: stale: differs from `python3 scripts/cut_gaps.py --cut {m.group(1)}` (rerun it)'
+    return None
+
+
+def gate_problem(cut, text):
+    """None if every gap row of text names what cut_check accepts for this cut (a gate after the cut's own gate, or a
+    limitation decision), else the first problem (I1-411)."""
+    for m in re.finditer(r'^\| (REQ-\S+) \| (\w+) \| ([^|]+) \|', text, re.M):
+        g = m.group(3).strip()
+        if not (g.startswith('limitation D-') or (g.isdigit() and int(g) > CUT_GATE[cut])):
+            return f'{m.group(1)} {m.group(2)}: gate "{g}" is not after gate {CUT_GATE[cut]}, which {cut} closes'
     return None
 
 
@@ -102,9 +114,20 @@ def selftest():
             n += 1
         else:
             print(f'cut_gaps self-test: "{name}" not refused')
-    print(f'cut_gaps self-test: {n} of {len(plants)} planted errors refused; the correct fixture '
+    allm = '| REQ-A-001 | x | b | v0.1 | sim, script, assertion, formal, board, review | c |\n'
+    for cut in CUTS:   # a gap the cut itself must close would be refused by cut_check (I1-411)
+        text = generate(cut, allm)
+        if gate_problem(cut, text) or stale(text, allm) or (cut == 'v0.5' and '| REQ-A-001 | formal | limitation D-101 |' not in text):
+            print(f'cut_gaps self-test: the {cut} gaps are not what cut_check accepts: {gate_problem(cut, text)}')
+            ok = False
+    if gate_problem('v0.5', generate('v0.5', allm).replace('limitation D-101', '8')):
+        n += 1
+    else:
+        print('cut_gaps self-test: "a v0.5 formal gap naming gate 8" not refused')
+    total = len(plants) + 1
+    print(f'cut_gaps self-test: {n} of {total} planted errors refused; the correct fixture '
           f'{"passes" if ok else "FAILS"}')
-    return ok and n == len(plants)
+    return ok and n == total
 
 
 def main(argv):

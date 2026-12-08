@@ -10,7 +10,10 @@ the row, either
                  build/reports/sim_<t>.txt and sim_<t>_icarus.txt are current and pass;
             any method: a current, passing report in build/reports/ with a line "# evidence: <method> <ID>, ...";
             a tag names a row only when the test, checker or job meets the row's whole verify cell for that method
-            (partial work, such as a unit test of one block, carries no tag);
+            (partial work, such as a unit test of one block, carries no tag); a cell of two parts run by two carriers
+            is listed in SPLIT, each carrier tags its own part ("REQ-PAR-002#elab"), and the row counts as met only
+            when every part has current evidence (a tag without its part, an unknown part, and a part tag on a row
+            that is not split are refused, I1-401);
   or a gap  a row of docs/cut_gaps.md: | ID | method | gate | owner | reason |, gate a number after the cut's gate
             (v0.1: 6, v0.5: 8, v1.0: 11), or "limitation D-NNN" naming a decision that accepts it (D-003).
 A cut's defining methods take evidence only, never a gap: v0.1 sim and script; v0.5 adds assertion; v1.0 adds formal,
@@ -36,6 +39,11 @@ CUTS = ['v0.1', 'v0.5', 'v1.0']
 KNOWN = {'sim', 'assertion', 'formal', 'board', 'review', 'script'}
 DEFINING = {'v0.1': {'sim', 'script'}, 'v0.5': {'sim', 'script', 'assertion'}, 'v1.0': set(KNOWN)}
 CUT_GATE = {'v0.1': 6, 'v0.5': 8, 'v1.0': 11}       # PLANS.md section 4: the gate whose exit allows the cut
+SPLIT = {   # (row, method): the parts of its cell, each evidenced by its own carrier (I1-401)
+    ('REQ-PAR-002', 'sim'): {'elab', 'offsets'},   # `make elab` (ADDR_W 5 to 32 elaborate, 0, 4, 33 stop); tb_apb_uart's
+                                                   # unmapped-offset sweep at ADDR_W 5
+}
+TOKEN = r'REQ-[A-Z]+-\d{3}(?:#[a-z]+)?'
 ROW = re.compile(r'^\| (REQ-[A-Z]+-\d{3}) \|')
 LOOSE = re.compile(r'^\|\s*(REQ-[A-Z]+-\d{3})\s*\|')
 
@@ -122,7 +130,7 @@ def check(cut, root, head, clean):
         e = report_ok(p('build', 'reports', name), head)
         if e:
             probs.append(e)
-    evidence = set()
+    evidence, tagged = set(), []
     for t in sorted(glob.glob(p('tb', 'tests', 'tb_*.sv'))):
         name = os.path.basename(t)[3:-3]
         es = [report_ok(p('build', 'reports', f'sim_{name}{s}.txt'), head) for s in ('', '_icarus')]
@@ -132,12 +140,32 @@ def check(cut, root, head, clean):
             for line in open(t):
                 m = re.match(r'^\s*//\s*Rows:\s*(.*)$', line)
                 if m:
-                    evidence |= {(rid, 'sim') for rid in re.findall(r'REQ-[A-Z]+-\d{3}', m.group(1))}
+                    tagged += [(tok, 'sim', f'tb_{name}.sv') for tok in re.findall(TOKEN, m.group(1))]
     for r in sorted(glob.glob(p('build', 'reports', '*.txt'))):
         if report_ok(r, head):
             continue
         for m in re.finditer(r'^# evidence: (\w+) (.*)$', rd(r), re.M):
-            evidence |= {(rid, m.group(1)) for rid in re.findall(r'REQ-[A-Z]+-\d{3}', m.group(2))}
+            tagged += [(tok, m.group(1), os.path.basename(r)) for tok in re.findall(TOKEN, m.group(2))]
+    parts = {}
+    for tok, meth, src in tagged:
+        rid, _, part = tok.partition('#')
+        need = SPLIT.get((rid, meth))
+        if need is None and part:
+            probs.append(f'{src}: {tok} names a part, but the {meth} cell of {rid} is not split (SPLIT)')
+        elif need is not None and not part:
+            probs.append(f'{src}: {rid} {meth} is a split cell: tag its part ({", ".join(sorted(need))}), not the row')
+        elif need is not None and part not in need:
+            probs.append(f'{src}: {tok}: unknown part of the {meth} cell of {rid} ({", ".join(sorted(need))})')
+        elif need is not None:
+            parts.setdefault((rid, meth), set()).add(part)
+        else:
+            evidence.add((rid, meth))
+    for key, need in sorted(SPLIT.items()):
+        if key in parts and parts[key] == need:
+            evidence.add(key)
+        elif key in parts:
+            probs.append(f'{key[0]} {key[1]}: part {", ".join(sorted(need - parts[key]))} has no current evidence '
+                         f'(the cell is met only by all of {", ".join(sorted(need))})')
     decisions = set(re.findall(r'^### (D-\d{3}) ', rd(p('docs', 'decisions.md')), re.M))
     gap = {}
     for line in rd(p('docs', 'cut_gaps.md')).splitlines():
@@ -197,24 +225,32 @@ def archive(root, head, dest):
 
 FIXTURE = {
     'docs/spec.md': '| REQ-A-001 | x | b | v0.1 | sim, assertion | c |\n| REQ-A-002 | x | b | v0.1 | script | c |\n'
-                    '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n',
+                    '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n| REQ-PAR-002 | x | b | v0.1 | sim | c |\n',
     'docs/decisions.md': '### D-003 — release cuts\n',
     'rdl/uart_regs.rdl': ('// release fields below\nreg { field {} X[7:0] = 3; } OTHER @ 0x18;\n'
                           'reg { field { desc = "the minor number"; } MINOR[7:0] = 1; field {} MAJOR[15:8] = 0; } '
                           'VERSION @ 0x1C;\n'),
     'docs/cut_gaps.md': '| REQ-A-001 | assertion | 8 | owner | checkers at Gate 5, cut at v0.5 |\n',
     'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n',
-    'tb/tests/tb_t.sv': '// Rows: REQ-A-001\nmodule tb_t; endmodule\n',
+    'tb/tests/tb_t.sv': '// Rows: REQ-A-001, REQ-PAR-002#offsets\nmodule tb_t; endmodule\n',
     'build/reports/sim_t.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
     'build/reports/sim_t_icarus.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
     'build/reports/lint.txt': '# commit: abc\nLINT PASS\n',
     'build/reports/mutants.txt': '# commit: abc\nMUTANTS PASS (every outcome as expected)\n',
-    'build/reports/docs.txt': '# commit: abc\n# evidence: script REQ-A-002\n# exit code 0; verdict PASS\n',
+    'build/reports/docs.txt': '# commit: abc\n# evidence: script REQ-A-002\n# evidence: sim REQ-PAR-002#elab\n'
+                              '# exit code 0; verdict PASS\n',
 }
 PLANTS = [  # name, file, old, new, the problem it must give
     ('a row method with no evidence and no gap', 'docs/cut_gaps.md', '| REQ-A-001 | assertion | 8 |', '| x |',
      'REQ-A-001 assertion: no evidence and no gap'),
     ('a gap naming a gate the cut must close', 'docs/cut_gaps.md', '| 8 |', '| 5 |', 'which this cut (v0.1, gate 6) must close'),
+    ('a split cell with one part missing', 'build/reports/docs.txt', '# evidence: sim REQ-PAR-002#elab\n', '',
+     'REQ-PAR-002 sim: part elab has no current evidence'),
+    ('a split cell tagged as the whole row', 'tb/tests/tb_t.sv', 'REQ-PAR-002#offsets', 'REQ-PAR-002',
+     'REQ-PAR-002 sim is a split cell: tag its part (elab, offsets)'),
+    ('a split cell with an unknown part', 'tb/tests/tb_t.sv', '#offsets', '#offset', 'unknown part of the sim cell'),
+    ('a part tag on a row that is not split', 'tb/tests/tb_t.sv', 'REQ-A-001,', 'REQ-A-001#x,',
+     'REQ-A-001#x names a part, but the sim cell of REQ-A-001 is not split'),
     ('a gap with no owner', 'docs/cut_gaps.md', '| owner |', '|  |', 'must give method, gate, owner and reason'),
     ('a gap for a row that does not exist', 'docs/cut_gaps.md', 'REQ-A-001', 'REQ-A-009', 'REQ-A-009 is not a row'),
     ('a gap for a method the row does not name', 'docs/cut_gaps.md', '| assertion |', '| board |', 'names method "board"'),
