@@ -75,9 +75,11 @@ def main():
         if not ok:
             bad += 1
             print(f"FAIL: {tool} {name} {value}: {'must elaborate' if legal else 'must stop with the check message'} ({why})")
-    n_ok = sum(1 for r in res if r[3])
-    print(f"elab_check: {len(res)} runs on {a.tools}: {n_ok} legal values elaborate, {len(res) - n_ok} illegal values stop "
-          f"with the parameter check; {bad} unexpected")
+    n_leg = sum(1 for r in res if r[3])
+    ok_leg = sum(1 for r in res if r[3] and r[4])
+    ok_ill = sum(1 for r in res if not r[3] and r[4])
+    print(f"elab_check: {len(res)} runs on {a.tools}: {ok_leg} of {n_leg} legal values elaborate, {ok_ill} of "
+          f"{len(res) - n_leg} illegal values stop with the parameter check; {bad} unexpected")
     return 1 if bad else 0
 
 

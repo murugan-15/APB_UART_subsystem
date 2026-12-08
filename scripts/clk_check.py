@@ -11,7 +11,8 @@ Reset pins are not clocks: the asynchronous reset of each flop is the synchroniz
 
 Usage: clk_check.py [--rtl DIR] [--top MODULE] [--clock PORT] [FILE ...]
   default: the generated package and rtl/*.sv, top apb_uart, clock pclk. The must-fail twin is tb/mutants/clk_two.sv
-  (--top clk_two --clock clk_a): one flop on a second clock; `make clk-check` requires this script to refuse it.
+  (--top clk_two --clock clk_a): one flop on a second clock; tb/mutants/clk_latch.sv (--top clk_latch --clock clk_a): a
+  latch; tb/mutants/clk_comb_latch.sv (--top clk_comb_latch --clock clk_a): a latch from always_comb, which stops Yosys; `make clk-check` requires this script to refuse each for its own cause.
 Prints one line per clock net with its cell count; exits 1 on any violation.
 """
 import argparse
@@ -30,7 +31,10 @@ def netlist(files, top):
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "n.json")
         cmd = f"read_verilog -sv {' '.join(files)}; hierarchy -check -top {top}; proc; flatten; memory; opt_clean -purge; write_json {out}"
-        subprocess.run(["yosys", "-q", "-p", cmd], check=True)
+        r = subprocess.run(["yosys", "-q", "-p", cmd], capture_output=True, text=True, check=False)
+        if r.returncode:   # e.g. an always_comb latch makes `proc` abort: a FAIL line, not a traceback
+            print(f"FAIL: yosys stopped on {top}: {(r.stdout + r.stderr).strip().splitlines()[-1]}")
+            sys.exit(1)
         with open(out, encoding="utf-8") as f:
             return json.load(f)["modules"][top]
 

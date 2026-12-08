@@ -192,6 +192,10 @@ def check(cut, root, head, clean):
     sec = re.search(rf'^## {re.escape(cut)}\b(.*?)(?=^## |\Z)', rd(p('CHANGELOG.md')), re.M | re.S)
     if not sec:
         probs.append(f'CHANGELOG.md: no "## {cut}" section')
+    lim = re.search(r'^## Limitations\n(.*)\Z', rd(p('docs', 'cut_gaps.md')), re.M | re.S)
+    for x in re.findall(r'^- (.+)$', lim.group(1) if lim else '', re.M):   # each limitation reaches the CHANGELOG (I1-412)
+        if sec and ' '.join(x.split()) not in ' '.join(sec.group(1).split()):
+            probs.append(f'CHANGELOG.md: the {cut} section does not state the limitation "{x[:60]}..." of docs/cut_gaps.md')
     total = met = 0
     for rid, (_, meths) in sorted(in_cut.items()):
         for meth in sorted(meths):
@@ -230,8 +234,10 @@ FIXTURE = {
     'rdl/uart_regs.rdl': ('// release fields below\nreg { field {} X[7:0] = 3; } OTHER @ 0x18;\n'
                           'reg { field { desc = "the minor number"; } MINOR[7:0] = 1; field {} MAJOR[15:8] = 0; } '
                           'VERSION @ 0x1C;\n'),
-    'docs/cut_gaps.md': '| REQ-A-001 | assertion | 8 | owner | checkers at Gate 5, cut at v0.5 |\n',
-    'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n',
+    'docs/cut_gaps.md': '| REQ-A-001 | assertion | 8 | owner | checkers at Gate 5, cut at v0.5 |\n\n## Limitations\n\n'
+                        '- REQ-X-001: the only limitation of the fixture.\n',
+    'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n- REQ-X-001: the only limitation of the\n'
+                    '  fixture.\n',
     'tb/tests/tb_t.sv': '// Rows: REQ-A-001, REQ-PAR-002#offsets\nmodule tb_t; endmodule\n',
     'build/reports/sim_t.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
     'build/reports/sim_t_icarus.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
@@ -301,6 +307,8 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a reset value the check cannot read', 'rdl/uart_regs.rdl', 'MINOR[7:0] = 1', 'MINOR[7:0] = 1e0',
      'unreadable reset value "1e0" of VERSION.MINOR'),
     ('no CHANGELOG section for the cut', 'CHANGELOG.md', '## v0.1', '## v0.5', 'no "## v0.1" section'),
+    ('a CHANGELOG section that omits a limitation', 'CHANGELOG.md', 'only limitation of the\n  fixture', 'one limitation',
+     'does not state the limitation "REQ-X-001'),
     ('a CHANGELOG section that omits a gap', 'CHANGELOG.md', 'REQ-A-001', 'the checkers', 'does not list the gap REQ-A-001'),
 ]
 

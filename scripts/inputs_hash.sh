@@ -10,22 +10,28 @@
 # test includes count, so an edit to the bench does not rerun the block tests (cut 1 of 2026-12-08).
 t=$1 s=$2
 shift 2
-incs() {   # the test and every file it includes, recursively, each once
-  local todo=("tb/tests/tb_$t.sv") seen=" " f i d
+incs() {   # the test and every file it includes, recursively, each once; fails loudly on an include it cannot follow
+  local todo=("tb/tests/tb_$t.sv") seen=" " f i d n m found
   while [ ${#todo[@]} -gt 0 ]; do
     f=${todo[0]}; todo=("${todo[@]:1}")
     case "$seen" in *" $f "*) continue;; esac
     seen="$seen$f "; echo "$f"
+    n=$(grep -c '`include' "$f"); m=$(sed -n 's/^[[:space:]]*`include "\([^"]*\)".*/\1/p' "$f" | wc -l)
+    [ "$n" -eq "$m" ] || { echo "inputs_hash: $f has an \`include its pattern does not match (the line must start with it and name a quoted file)" >&2; return 1; }
     while read -r i; do
-      for d in tb/common assertions rdl/gen; do [ -f "$d/$i" ] && { todo+=("$d/$i"); break; }; done
+      found=
+      for d in tb/common assertions rdl/gen; do [ -f "$d/$i" ] && { todo+=("$d/$i"); found=1; break; }; done
+      [ -n "$found" ] || { echo "inputs_hash: $f includes \"$i\", found in none of tb/common, assertions, rdl/gen" >&2; return 1; }
     done < <(sed -n 's/^[[:space:]]*`include "\([^"]*\)".*/\1/p' "$f")
   done
 }
+inc_list=$(incs) || exit 1
 extra=()
 [ "$t" = apb_uart ] && extra=(scripts/apb_slave_model.py scripts/tx_decode.py)
-{ for f in rtl/*.sv rdl/gen/* tb/common/tb.vlt $(incs) Makefile "${extra[@]}" "$@"; do
+{ for f in rtl/*.sv rdl/gen/* tb/common/tb.vlt $inc_list Makefile "${extra[@]}" "$@"; do
     echo "== $f"; cat "$f"
   done
+  echo "== run: seed ${SEED:-1}; plusargs ${PLUSARGS:-}"   # a report of another seed or plusargs is not a reusable one
   if [ "$s" = icarus ]; then iverilog -V 2>&1 | head -1; else verilator --version; fi
   sigrok-cli --version | head -1
 } | sha256sum | cut -c1-64
