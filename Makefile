@@ -181,6 +181,25 @@ clk-check:
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee build/reports/clk.txt
 
+# Tier 1 resources (v0.1 contents, D-072, OI-14): scripts/synth_check.py runs Yosys synth_xilinx (xc7) on apb_uart at DEPTH 16
+# and 256, checks no block RAM / FIFO storage in distributed RAM / no latch / only the allowed warnings / the OI-14 limits
+# (scripts/synth_limits.json, the owner's); its twin tb/mutants/fifo_flops.patch (FIFO storage in flops) must be refused.
+# The verdict is PASS only with the limits file; without it the report ends LIMITS_NOT_SET (exit 1).
+synth:
+	@mkdir -p build/reports build/mut
+	@set -o pipefail; { rc=0; \
+	  echo "# command: make synth"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(yosys -V)"; \
+	  echo "# inputs: $$(cat rdl/gen/uart_regs_pkg.sv rtl/*.sv scripts/synth_check.py scripts/synth_limits.json 2>/dev/null | sha256sum | cut -c1-16) (sha256 of the package, rtl/*.sv, synth_check.py, synth_limits.json)"; \
+	  echo "# flow: read_verilog -sv; chparam -set DEPTH <d> apb_uart; synth_xilinx -top apb_uart -family xc7 -flatten; netlists and statistics in build/synth/"; \
+	  python3 scripts/synth_check.py > build/synth.out 2>&1; r=$$?; cat build/synth.out; [ $$r -eq 0 ] || rc=1; \
+	  mkdir -p build/mut/fifo_flops && cp -r rtl build/mut/fifo_flops/ && patch -s -p1 --fuzz=0 -d build/mut/fifo_flops < tb/mutants/fifo_flops.patch; \
+	  o=$$(python3 scripts/synth_check.py --rtl build/mut/fifo_flops/rtl --out build/synth_fifo_flops --depths 16 2>&1); \
+	  if grep -q '^FAIL: DEPTH 16: no distributed RAM' <<< "$$o"; \
+	  then echo "self-test: synth_check refuses tb/mutants/fifo_flops.patch (FIFO storage in flip-flops)"; \
+	  else echo "self-test: synth_check does not refuse tb/mutants/fifo_flops.patch for its planted cause: FAIL"; rc=1; fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/synth.txt
+
 # WAVE=0: no waveform and no trace code in the Verilator build; the default for apb_uart_rx (12 M cycles, owner
 # 2026-12-07) and what make sim-sweep and make mutants pass (owner, 2026-12-07); WAVE=1 to debug a failure.
 WAVE     ?= $(if $(filter apb_uart_rx,$(TEST)),0,1)
