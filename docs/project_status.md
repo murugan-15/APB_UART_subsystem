@@ -45,7 +45,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 5 | RTL lint clean on three readers | `verilator --lint-only -Wall`; slang (`scripts/slang_check.py`, p22); svlint with `.svlint.toml` (p23). Verible is not used: its binaries are release downloads, which the cloud host blocks | pass on every rtl/ file, M1.1 to M1.6 (2026-12-07), with the Yosys read of rule 1 (BUG-009): `make lint`, `build/reports/lint.txt`; its twin `tb/mutants/lint_twin.sv` rejected by each reader (gate exit re-runs it on all of rtl/) |
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
-| 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | not run: the GHCR image and Codespaces stay at Gate 9; push CI for lint, elab, clk-check, the sweep and the selected mutant rows (`rtl.yml`) and the full weekly, manual and tag run (`full.yml`) brought forward by D-111 (2026-12-08), run on GitHub 2026-12-08 (run 48100850530, commit 68342a6): the cold bootstrap, `--verify` and the cache save passed, the warm `check` job failed at its rebuild check before any RTL step (cause and fix: D-113, implemented and tested locally, not yet run on GitHub); the warm restore and the planted-failure run are pending |
+| 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | GHCR image and Codespaces remain at Gate 9. D-111 brought push RTL CI and weekly/manual/tag full CI forward. D-113 cold bootstrap and warm restore passed in run 48132089204 (2026-12-08). Warm run 48238824883 at d9563c6 (2026-12-09) passed lint, elaboration, clock check, both-simulator sweep and all 225 mutant rows. RTL workflow planted-failure validation remains unconfirmed. |
 | 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | not run (openXC7 pinned in `scripts/install_toolchain.sh` 2026-12-01, VP-04: builds, skips when current, made a bitstream; its probe, with a must-fail twin, is built at Gate 10 entry) |
 | 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | not run |
 
@@ -86,10 +86,10 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 ## Next step
 
-v0.1 cut, item 1 (row evidence, D-094): IF, FUNC-a, FUNC-b, FUNC-015, ERR + TIM (ef35959) and RST, PAR, FUNC-023 and the
-NF script rows (d753c3e: `tb_row_chk` and run G, the DEPTH 256 / ADDR_W 5 bench, `tb_apb_uart_legal`, `make elab`,
-`make clk-check`; `make mutants` 216 rows as expected) are built; the gaps file `docs/cut_gaps.md` (c8f42c3) and the second read of item 1 are done (8 ERROR, 38 WARN, 60 NOTE,
-private fix plan). Left: the fixes of that read (documents and tags, then the shared-checker batch, then one re-read of
-the ERROR fixes), push CI of D-111 (bootstrap and a planted-failure run), Gate 5's exit items (the owner's block rounds), the CHANGELOG `## v0.1`,
-then `make cut CUT=v0.1` (D-101). D-110 (mutant schemata) is proposed and waits for the owner. Finished history:
+v0.1: the requirement-row benches and the synthesis report with approved OI-14 limits are built, and the
+v0.1 CHANGELOG is on main at d9563c6. Warm RTL CI passed there with all 225 mutant rows as expected.
+Confirm the independent re-read of the item-1 ERROR fixes and the D-111 RTL planted-failure run. Resume the
+owner's Gate 5 block walkthroughs when authorized and reconcile release evidence at the candidate commit.
+Then run a fresh `make cut CUT=v0.1` (D-101) with owner approval. D-110 awaits the owner by Gate 8 entry.
+Finished history:
 `docs/project_history.md`.
