@@ -93,6 +93,30 @@ def judge(depth, cells, warnings, limits):
     return p
 
 
+def load_limits(text, depths):
+    """(limits, None) from the JSON text of the limits file, or (None, the problem). Strict: every depth asked for must
+    have exactly the keys lut_total and ff, each a positive integer (a bool is not one); anything else is refused."""
+    try:
+        d = json.loads(text)
+    except ValueError as e:
+        return None, f'limits file is not valid JSON: {e}'
+    if not isinstance(d, dict):
+        return None, 'limits file is not a JSON object'
+    for dep in depths:
+        e = d.get(str(dep))
+        if not isinstance(e, dict):
+            return None, f'limits file has no entry for DEPTH {dep}'
+        if set(e) != {'lut_total', 'ff'}:
+            return None, f'limits file DEPTH {dep}: keys must be exactly lut_total and ff, found {sorted(e)}'
+        for k, v in e.items():
+            if not isinstance(v, int) or isinstance(v, bool) or v <= 0:
+                return None, f'limits file DEPTH {dep}: {k} must be a positive integer, found {v!r}'
+    extra = sorted(set(d) - {str(x) for x in depths})
+    if extra:
+        return None, f'limits file has entries for unrequested depths {extra}'
+    return d, None
+
+
 def synth(files, depth, out):
     os.makedirs(out, exist_ok=True)
     stat, net = os.path.join(out, f'stat_{depth}.txt'), os.path.join(out, f'netlist_{depth}.v')
@@ -136,10 +160,29 @@ def selftest():
         good = (not probs) if want is None else any(want in x for x in probs)
         bad += not good
         print(f'  {"ok  " if good else "FAIL"} {name}: {probs[0] if probs else "passes"}')
+    good = '{"16": {"lut_total": 300, "ff": 190}, "256": {"lut_total": 450, "ff": 210}}'
+    lcases = [   # name, text, substring of the problem (None: accepted)
+        ('the approved limits file', good, None),
+        ('limits not JSON', '{"16": ', 'not valid JSON'),
+        ('limits not an object', '[1, 2]', 'not a JSON object'),
+        ('limits without a depth', '{"16": {"lut_total": 300, "ff": 190}}', 'no entry for DEPTH 256'),
+        ('limits with a missing key', good.replace('"ff": 190', '"x": 190'), 'keys must be exactly'),
+        ('limits with an extra key', good.replace('"ff": 190', '"ff": 190, "bram": 0'), 'keys must be exactly'),
+        ('limits with a string value', good.replace('300', '"300"'), 'must be a positive integer'),
+        ('limits with a zero value', good.replace('"ff": 210', '"ff": 0'), 'must be a positive integer'),
+        ('limits with a bool value', good.replace('"ff": 210', '"ff": true'), 'must be a positive integer'),
+        ('limits for an unrequested depth', good[:-1] + ', "32": {"lut_total": 1, "ff": 1}}', 'unrequested depths'),
+    ]
+    for name, text, want in lcases:
+        _, prob = load_limits(text, [16, 256])
+        good_case = prob is None if want is None else (prob is not None and want in prob)
+        bad += not good_case
+        print(f'  {"ok  " if good_case else "FAIL"} {name}: {prob or "accepted"}')
+    n_all = len(cases) + len(lcases) + 1
     if parse_stat('garbage\nno cells here\n') != {}:
         print('  FAIL parse_stat reads cells from malformed text')
         bad += 1
-    print(f'synth_check self-test: {len(cases) + 1 - bad} of {len(cases) + 1} planted errors refused or correct case passed')
+    print(f'synth_check self-test: {n_all - bad} of {n_all} planted errors refused or correct case passed')
     return bad == 0
 
 
@@ -155,13 +198,20 @@ def main():
         return 0 if selftest() else 1
     if not selftest():
         return 1
+    depths = [int(x) for x in a.depths.split(',')]
     limits = None
     if os.path.exists(a.limits):
         with open(a.limits, encoding='utf-8') as f:
-            limits = json.load(f)
+            limits, prob = load_limits(f.read(), depths)
+        if prob:
+            print(f'FAIL: {prob}')
+            print('RESULT FAIL')
+            return 1
+        print(f'limits: {a.limits} (OI-14, approved by the owner): ' + '; '.join(
+            f'DEPTH {d}: total LUT <= {limits[str(d)]["lut_total"]}, FF <= {limits[str(d)]["ff"]}' for d in depths))
     files = ['rdl/gen/uart_regs_pkg.sv'] + sorted(glob.glob(os.path.join(a.rtl, '*.sv')))
     allp = []
-    for d in [int(x) for x in a.depths.split(',')]:
+    for d in depths:
         cells, warns, err = synth(files, d, a.out)
         if err:
             allp.append(err)

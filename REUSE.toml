@@ -13,7 +13,7 @@ SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
-path = ["tb/probes/expected.txt", "tb/probes/mac_suite/**", "**/.gitkeep", ".gitignore", "LICENSE"]
+path = ["tb/probes/expected.txt", "tb/probes/mac_suite/**", "**/.gitkeep", ".gitignore", "LICENSE", "scripts/synth_limits.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
 SPDX-License-Identifier = "Apache-2.0"

@@ -18,7 +18,8 @@ the row, either
             (v0.1: 6, v0.5: 8, v1.0: 11), or "limitation D-NNN" naming a decision that accepts it (D-003).
 A cut's defining methods take evidence only, never a gap: v0.1 sim and script; v0.5 adds assertion; v1.0 adds formal,
 board and review. A report is current when its "# commit:" line is HEAD without -dirty, and passes by its type:
-lint.txt "LINT PASS", mutants.txt "MUTANTS PASS", any other "verdict PASS". Also: a clean working tree, current
+lint.txt "LINT PASS", mutants.txt "MUTANTS PASS", synth.txt "RESULT PASS" with a line for each of DEPTH 16 and
+DEPTH 256 and the approved-limits line (OI-14; a report without limits ends LIMITS_NOT_SET and fails), any other "verdict PASS". Also: a clean working tree, current
 passing lint and mutants reports, every test of tb/tests/ current and passing on both simulators (each cut reruns
 every earlier check), a "## <CUT>" section in CHANGELOG.md that names every gapped row of the cut, and the release the
 block reports (the reset values of VERSION.MAJOR and VERSION.MINOR in rdl/uart_regs.rdl, D-104) equal to the cut's name.
@@ -63,9 +64,14 @@ def report_ok(path, head):
     if not m or m.group(1) != head:
         return f'{path}: stamped {m.group(1) if m else "nothing"}, not {head}'
     base = os.path.basename(path)
-    want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b'}.get(base, r'verdict PASS$')
+    want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b', 'synth.txt': r'^RESULT PASS$'}.get(base, r'verdict PASS$')
     if not re.search(want, t, re.M):
         return f'{path}: no passing verdict'
+    if base == 'synth.txt':   # a pass is complete only with both configurations, the approved limits and the final verdict
+        for need, what in ((r'^DEPTH 16: LUT ', 'a DEPTH 16 line'), (r'^DEPTH 256: LUT ', 'a DEPTH 256 line'),
+                           (r'^limits: .*approved by the owner', 'the approved-limits line'), (r'verdict PASS$', 'the make verdict PASS')):
+            if not re.search(need, t, re.M):
+                return f'{path}: incomplete: no {what}'
     if base == 'mutants.txt' and re.search(r' reused$', t, re.M):
         return f'{path}: rows reused, not rerun (a cut reruns every row, D-101)'
     return None
@@ -128,7 +134,7 @@ def check(cut, root, head, clean):
     in_cut = {k: v for k, v in rows.items() if CUTS.index(v[0]) <= CUTS.index(cut)}
     if not in_cut:
         probs.append('no rows found in docs/spec.md for this cut')
-    for name in ('lint.txt', 'mutants.txt'):
+    for name in ('lint.txt', 'mutants.txt', 'synth.txt'):
         e = report_ok(p('build', 'reports', name), head)
         if e:
             probs.append(e)
@@ -246,6 +252,8 @@ FIXTURE = {
     'build/reports/sim_t_icarus.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
     'build/reports/lint.txt': '# commit: abc\nLINT PASS\n',
     'build/reports/mutants.txt': '# commit: abc\nMUTANTS PASS (every outcome as expected)\n',
+    'build/reports/synth.txt': ('# commit: abc\nlimits: scripts/synth_limits.json (OI-14, approved by the owner): x\n'
+                                'DEPTH 16: LUT 1\nDEPTH 256: LUT 2\nRESULT PASS\n# exit code 0; verdict PASS\n'),
     'build/reports/docs.txt': '# commit: abc\n# evidence: script REQ-A-002\n# evidence: sim REQ-PAR-002#elab\n'
                               '# exit code 0; verdict PASS\n',
 }
@@ -283,6 +291,12 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a lint report that fails', 'build/reports/lint.txt', 'LINT PASS', 'LINT FAIL', 'lint.txt: no passing verdict'),
     ('a mutants report with only a verdict word elsewhere', 'build/reports/mutants.txt', 'MUTANTS PASS', 'verdict PASS',
      'mutants.txt: no passing verdict'),
+    ('a synth report with limits not set', 'build/reports/synth.txt', 'RESULT PASS', 'RESULT LIMITS_NOT_SET',
+     'synth.txt: no passing verdict'),
+    ('a synth report without the DEPTH 256 line', 'build/reports/synth.txt', 'DEPTH 256: LUT 2\n', '',
+     'synth.txt: incomplete: no a DEPTH 256 line'),
+    ('a synth report without the approved limits', 'build/reports/synth.txt', 'approved by the owner', 'proposed',
+     'synth.txt: incomplete: no the approved-limits line'),
     ('a mutants report with a reused row', 'build/reports/mutants.txt', 'MUTANTS PASS',
      'm  patch  t  rule-18  caught  caught reused\nMUTANTS PASS', 'mutants.txt: rows reused, not rerun'),
     ('evidence in a stale report', 'build/reports/docs.txt', 'commit: abc', 'commit: old', 'REQ-A-002 script: no current'),
