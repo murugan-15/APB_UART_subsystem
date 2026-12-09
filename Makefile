@@ -193,7 +193,7 @@ synth:
 	  echo "# flow: read_verilog -sv; chparam -set DEPTH <d> apb_uart; synth_xilinx -top apb_uart -family xc7 -flatten; netlists and statistics in build/synth/"; \
 	  python3 scripts/synth_check.py > build/synth.out 2>&1; r=$$?; cat build/synth.out; [ $$r -eq 0 ] || rc=1; \
 	  mkdir -p build/mut/fifo_flops && cp -r rtl build/mut/fifo_flops/ && patch -s -p1 --fuzz=0 -d build/mut/fifo_flops < tb/mutants/fifo_flops.patch; \
-	  o=$$(python3 scripts/synth_check.py --rtl build/mut/fifo_flops/rtl --out build/synth_fifo_flops --depths 16 2>&1); \
+	  o=$$(python3 scripts/synth_check.py --rtl build/mut/fifo_flops/rtl --out build/synth_fifo_flops 2>&1); \
 	  if grep -q '^FAIL: DEPTH 16: no distributed RAM' <<< "$$o"; \
 	  then echo "self-test: synth_check refuses tb/mutants/fifo_flops.patch (FIFO storage in flip-flops)"; \
 	  else echo "self-test: synth_check does not refuse tb/mutants/fifo_flops.patch for its planted cause: FAIL"; rc=1; fi; \
@@ -280,6 +280,7 @@ cut:
 	$(MAKE) --no-print-directory lint
 	$(MAKE) --no-print-directory elab
 	$(MAKE) --no-print-directory clk-check
+	$(MAKE) --no-print-directory synth
 	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants
