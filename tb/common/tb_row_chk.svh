@@ -165,6 +165,22 @@ module tb_row_chk #(
     return R_NONE;
   endfunction
 
+  function automatic int byte_class(input logic [7:0] b);   // REQ-FUNC-016's byte classes: 00, FF, 55, AA, then 01 02 04 .. 80
+    case (b)
+      8'h00: return 0;  8'hFF: return 1;  8'h55: return 2;  8'hAA: return 3;
+      8'h01: return 4;  8'h02: return 5;  8'h04: return 6;  8'h08: return 7;
+      8'h10: return 8;  8'h20: return 9;  8'h40: return 10; 8'h80: return 11;
+      default: return -1;
+    endcase
+  endfunction
+
+  function automatic int rb_bit(input int r);   // REQ-IF-011's read-back registers: every readable one but RXDATA
+    case (r)
+      R_ST: return 0;  R_CTRL: return 1;  R_BAUD: return 2;  R_EN: return 3;  R_INT: return 4;  R_VER: return 5;
+      default: return -1;
+    endcase
+  endfunction
+
   function automatic logic [31:0] rmask(input int r);   // the named bits of a register (REQ-IF-013)
     case (r)
       R_RX:   return uart_regs_pkg::RXDATA_MASK;
@@ -228,6 +244,10 @@ module tb_row_chk #(
   integer      dec_vcd = 0, dec_frm = 0;
   longint unsigned tf_t0 = 0;   // the pop cycle's falling edge (ns)
   logic [7:0]  tf_byte = '0;    // the popped byte
+  bit [2:0]    tx_fp = '0, tf_fc = '0;   // the one field a CTRL write changed in the frame in flight (a byte queued), and the one the frame
+                                         // popped since carries (REQ-FUNC-012, TX per field: counted when that frame passes its checks)
+  logic [2:0]  tx_fcfg = '0;    // the {PARITY_EN, PARITY_ODD, STOP2} the next frame must show for tx_fp
+  int unsigned tf_err0 = 0;     // n_err at that frame's pop
   logic [2:0]  tf_cfg = '0;     // {PARITY_EN, PARITY_ODD, STOP2} as the pop cycle starts
   logic [15:0] tf_div = '0;     // the divisor the model gives the frame: the held value when popped in the load cycle
   bit          tf_b2b = 0;      // the frame was popped at the first tick after the previous frame's end
@@ -240,6 +260,8 @@ module tb_row_chk #(
   logic        lt_prev = 1'b1;
   // the reference receiver (REQ-FUNC-010 to -012, -016, -020, -021, REQ-ERR-011, -012): from the cells and D-017,
   // D-062, D-065, D-073, D-078, D-106, on the synchronized line and the DUT's tick
+  int          rr_idle = 0, rr_thr = -1;   // reference ticks in IDLE since the last frame ended, and how many a frame sent right after it shows
+  bit          rr_b2bf = 0;                // the frame in flight started with no idle time after the previous one (observed on the line)
   bit          rr_busy = 0;     // a frame in flight: the receiver's state machine out of IDLE
   logic        rr_prev = 1'b1;  // the synchronized line at the previous tick (D-017)
   int unsigned rr_k = 0;        // ticks since the detecting tick
@@ -250,7 +272,9 @@ module tb_row_chk #(
   int          rr_kind = 0;     // how the frame started: 0 an edge in IDLE, 1 the re-arm in STOP, 2 the re-arm in START
   int          rr_last = 0;     // how the last frame ended: 0 a good stop bit, 1 a false start, 2 a framing error
   bit          rr_en0 = 0;      // RX_EN 0 in a cycle since the detecting tick (the frame finishes, REQ-FUNC-011)
-  bit          rr_fmt = 0;      // a parity field written since the detecting tick (from the next frame, REQ-FUNC-012)
+  bit          rr_fmt = 0;      // a format field written since the detecting tick (from the next frame, REQ-FUNC-012)
+  bit [2:0]    rr_fmask = '0;   // which: {STOP2, PARITY_ODD, PARITY_EN}, each changed by a CTRL write since the detecting tick
+  bit          rr_two = 0;      // the frame's STOP2 as the detecting tick starts (the receiver does not use it, REQ-ERR-011)
   int unsigned rr_cyc = 0;      // cycles since the detecting tick
   int unsigned rr_low = 0;      // ticks with the line 0 since the detecting tick (a false start's pulse length)
   int          rr_clr = -1;     // where RX_EN was cleared in this frame (a REQ-FUNC-011 cover bin), counted at its push
@@ -263,7 +287,8 @@ module tb_row_chk #(
   // the driver's scoreboard (run E): what each frame sent on uart_rx gives at its push strobe
   bit          sb_on = 0;       // compare every push strobe with the front of sbq (run E)
   logic [9:0]  sbq[$];          // expected entries {PE, FE, byte}
-  int unsigned sbt[$];          // per entry: bit 0 a far-end burst (REQ-TIM-004), bit 1 mute after it (UB-03)
+  int unsigned sbt[$];          // per entry: bit 0 a far-end burst (REQ-TIM-004), bit 1 mute after it (UB-03), bit 2 a spiked
+                                // frame, bit 3 a frame after the false start (REQ-FUNC-020), bit 4 unused (back to back is read from the reference receiver's re-arm, rr_kind)
   bit          sb_mute = 0;     // pushes not compared until the bench clears it: after a second stop bit of 0 (REQ-ERR-011)
   // the ERR and TIM rows (session 14): what a later read, irq or tick is compared under
   bit          e1_arm = 0;      // a TXDATA write at full since the model TX queue last gained a byte (REQ-ERR-001)
@@ -333,6 +358,11 @@ module tb_row_chk #(
   int unsigned g10[4];        // frame with RX_EN 0, drain read with RX_EN 0, cleared between edge and tick, set, received
   int unsigned g11[5];        // RX_EN cleared: cycle after the detecting tick, data, parity, stop bit, RX FIFO full
   int unsigned g12[5];        // TX frame, TX shortened with a byte queued, the pop cycle, RX frame, edge to tick
+  int unsigned g12_tx[3], g12_rx[3];   // each format field {PARITY_EN, PARITY_ODD, STOP2} changed alone by a CTRL write during a TX frame (TX: counted when the next frame matches the reference)
+                                       // with a byte queued, and during an RX frame whose push the reference and the scoreboard accept
+  int unsigned g16_fc[72];    // REQ-FUNC-016: format (8N1 8E1 8O1 8N2 8E2 8O2) x byte class (00 FF 55 AA, one-hot 01..80) of the pushes
+                              // the reference and the driver's scoreboard both accept
+  int unsigned g16_b2b[6];    // the same pushes of frames sent with no idle time after the previous frame, per format
   int unsigned g16_pos[4];    // at BAUDDIV 4: cycles from the line's fall to its detecting tick
   int unsigned g16_spike = 0; // 0x00 with a one-tick high spike at tick 8 of a data bit, received as 0x00
   int unsigned g20[8], g20_then = 0;   // false starts by pulse length in ticks; a frame at once after the 7-tick pulse
@@ -351,7 +381,8 @@ module tb_row_chk #(
   bit          tag_head = 0;    // the head entry was pushed beside an empty read (REQ-IF-003)
   int          rd6_lvl = -1;    // level of the last RXDATA read, waiting for the next read (REQ-IF-006)
   bit          l2_push = 0;     // a read at level 2 was followed by a push (REQ-IF-006)
-  int          rb_pair = -1;    // a pair under REQ-IF-011's state, waiting for a read-back
+  int          rb_pair = -1;    // a pair under REQ-IF-011's state, waiting for its read-back
+  bit [5:0]    rb_mask = '0;    // the readable registers but RXDATA read since the pair: STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS, VERSION
   bit          rb_ovf = 0;
   int          unn_reg = -1;    // a write with unnamed bits set, waiting for a read of that register (REQ-IF-013)
   bit          prev_done = 0;
@@ -440,10 +471,14 @@ module tb_row_chk #(
     logic [7:3]  clr;
     int          dt, dr;       // DUT TX and RX FIFO levels (covers only)
     logic        rx_en_m, busy0, xp, rb, rfmt, rclr;
+    logic [2:0]  rfld;           // the format fields a completing CTRL write changes: {STOP2, PARITY_ODD, PARITY_EN}
     logic [9:0]  xd, se;
+    logic [2:0]  xmask;                  // the pushed frame's format as the reference saw it at the push: fields written in it,
+    bit          xtwo, xpen, xpodd, xb2b;   // its STOP2, PARITY_EN, PARITY_ODD, and whether it started by the re-arm in the previous frame's STOP (D-078)
     logic [7:0]  rbyte;
     int          st;
     logic [3:0]  stg;
+    int          fc, bc;
     string       rrow;
     logic [31:0] exp, st_exp, int_exp;
     string       row;
@@ -453,12 +488,12 @@ module tb_row_chk #(
     if (presetn !== 1'b1) begin
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
       tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
-      m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; unn_reg = -1;
+      m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
       x_ok = 0;
-      rr_busy = 0; rr_prev = 1'b1; rr_last = 0; rr_en_on = 0; rs_d = 1'b1; rs_fall = 0; sbq.delete(); sbt.delete();
+      rr_busy = 0; rr_idle = 0; rr_thr = -1; rr_b2bf = 0; rr_prev = 1'b1; rr_last = 0; rr_en_on = 0; rs_d = 1'b1; rs_fall = 0; sbq.delete(); sbt.delete();
       sb_mute = 0;
       e1_arm = 0; e1_kind = '0; e2_pend = 0; e2_clr = 0; e2_kind = -1; e3_kind = -1; e3_st = 0; e7_irq = 0; e8_left = 0;
       e8_chain = 0; e8_prev = 0; e8_fp = 0; e10_pend = 0; e10_irq = 0; e9_seq = 0; e16_k = -1; t2_last = 0; t1_fmt = 0;
@@ -773,13 +808,16 @@ module tb_row_chk #(
       if (tx_pop && !strobe_run) `R_CHECK(rrow, tlvl > 0, $sformatf("shifter pop at model TX level 0 (DUT level %0d)", dt))
       if (wr_tx) begin
         c2_bin[(dt == 0) ? 0 : (dt < int'(DEPTH) - 1) ? 1 : (dt == DEPTH - 1) ? 2 : 3]++;
-        if (dt == DEPTH) c1_txfull++;
-        if (dt == DEPTH && tx_pop) c2_fullpop++;
+        // a cover counts only where its checks run (I1-501): REQ-IF-001/-002 off run A (tx_pop there is the bench's forced
+        // stimulus and the pop check is under !strobe_run), REQ-IF-007's levels and its pop corner with the line
+        // monitors that compare the pin (lc_on, run C)
+        if (dt == DEPTH && !strobe_run) c1_txfull++;
+        if (dt == DEPTH && tx_pop && !strobe_run) c2_fullpop++;
         if (tlvl < DEPTH) begin
           txq.push_back(pwdata[7:0]);
           tq.push_back(pwdata[7:0]);
-          c7_lvl[tlvl]++;
-          if (tlvl == DEPTH - 1 && tx_pop) c7_pop++;
+          if (lc_on) c7_lvl[tlvl]++;
+          if (tlvl == DEPTH - 1 && tx_pop && lc_on) c7_pop++;
           if (tlvl == DEPTH - 1 && !tx_en_m && !strobe_run) f8_arm = 1;   // the TX FIFO filled with TX_EN 0
         end
       end
@@ -847,6 +885,8 @@ module tb_row_chk #(
             if (tf_div == 16'd1) f15_div[0]++;
             if (tf_div == 16'd109) f15_div[1]++;
             if (tf_b2b) f15_b2b++;
+            if (tf_fc != '0 && n_err == tf_err0)           // the frame carrying the changed field matched the reference in every cycle
+              for (int f = 0; f < 3; f++) if (tf_fc == 3'(1 << f)) g12_tx[f]++;
             if (dec_frm != 0)
               $fwrite(dec_frm, "%0d %0d %02h %0d %0d %0d %0d\n", tf_t0, $time, tf_byte, tf_cfg[2], tf_cfg[1], tf_cfg[0],
                       tf_div);
@@ -868,6 +908,7 @@ module tb_row_chk #(
           tf_t0  = $time; tf_byte = nxt; tf_div = ld ? m_baud[15:0] : m_div; tf_b2b = f15_arm;
           tf_cfg = {m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB], m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB],
                     m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]};
+          tf_fc = (tx_fp != '0 && tf_cfg == tx_fcfg) ? tx_fp : 3'b000; tx_fp = '0; tf_err0 = n_err;
           if (tf_par) tf_bits = {2'b11, (^nxt) ^ m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB], nxt, 1'b0};
           else        tf_bits = {3'b111, nxt, 1'b0};             // stop bits above the data (a second one unused at 8N1)
           // REQ-FUNC-004: a frame of 0x55 at 8N1 that starts in a load cycle
@@ -897,6 +938,10 @@ module tb_row_chk #(
       rx_en_m = m_ctrl[uart_regs_pkg::CTRL_RX_EN_LSB];
       rfmt = done && legal && pwrite && r == R_CTRL
              && ((pwdata ^ m_ctrl) & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_PARITY_ODD_MSK)) != 0;
+      rfld = (done && legal && pwrite && r == R_CTRL)
+             ? {(pwdata[uart_regs_pkg::CTRL_STOP2_LSB] != m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]),
+                (pwdata[uart_regs_pkg::CTRL_PARITY_ODD_LSB] != m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB]),
+                (pwdata[uart_regs_pkg::CTRL_PARITY_EN_LSB] != m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB])} : 3'b000;
       rclr = done && legal && pwrite && r == R_CTRL && rx_en_m && !pwdata[uart_regs_pkg::CTRL_RX_EN_LSB];
       busy0 = rr_busy;
       if (rr_busy && !rx_en_m) rr_en0 = 1;
@@ -913,7 +958,7 @@ module tb_row_chk #(
               g10[0]++;                                       // an edge, and its frame, with RX_EN 0
               if (rr_fall_en) g10[2]++;                       // RX_EN cleared between the edge and this tick
             end
-          end
+          end else rr_idle++;
         end else begin
           rr_k++;
           if (!rx_s) rr_low++;
@@ -923,14 +968,15 @@ module tb_row_chk #(
             if (rr_nd >= 1 && rr_nd <= 9) rr_dec[rr_nd] = rb;
             rr_nd++;
             if (rr_nd == 1 && rb) begin                       // a false start (D-073)
-              rr_busy = 0; rr_last = 1;
+              rr_busy = 0; rr_last = 1; rr_idle = 0; rr_thr = -1;   // a false start ends no frame to follow back to back
               if (rr_low >= 1 && rr_low <= 7) g20[rr_low]++;
               if (!rx_s && rx_en_m) begin st = 2; g21[3]++; end   // the re-arm in START (D-106)
             end else if (rr_nd == 10 + 32'(rr_pen)) begin     // the first stop bit: the push (D-062)
               rbyte = rr_dec[8:1];
               xp = 1'b1;
+              xmask = rr_fmask; xtwo = rr_two; xpen = rr_pen; xpodd = rr_podd; xb2b = rr_b2bf;
               xd = {rr_pen && ((^rbyte) ^ rr_dec[9] ^ rr_podd), !rb, rbyte};
-              rr_busy = 0; rr_last = rb ? 0 : 2;
+              rr_busy = 0; rr_last = rb ? 0 : 2; rr_idle = 0; rr_thr = rr_two ? 23 : 7;   // seen 6 (+16 for STOP2) with no gap, 8 (+16) with two idle ticks; one tick of margin
               if (rb && !rx_s && rx_en_m) begin st = 1; g21[int'(rr_pen)]++; end   // the re-arm in STOP (D-078)
               if (rb && rx_s) g21[2]++;
             end
@@ -939,7 +985,7 @@ module tb_row_chk #(
         rr_prev = rx_s;
       end
       if (!rr_busy && !tick && rfmt && !rx_s && rr_prev) rr_gap = 1;   // between the line's fall and its tick
-      if (rr_busy && rfmt) rr_fmt = 1;
+      if (rr_busy && rfld != 3'b000) begin rr_fmt = 1; rr_fmask |= rfld; end
       if (rr_busy && rclr && rr_clr < 0)
         rr_clr = (rr_cyc == 0) ? 0 : (rr_k < 16) ? -1 : (rr_k < 144) ? 1 : (rr_pen && rr_k < 160) ? 2 : 3;
       if (rr_busy && rclr && lvl == DEPTH) rr_clr = 4;
@@ -947,9 +993,10 @@ module tb_row_chk #(
       if (!rx_en_m && done && legal && pwrite && r == R_CTRL && pwdata[uart_regs_pkg::CTRL_RX_EN_LSB] && !rr_busy)
         rr_en_on = 1;                                         // RX_EN set between frames
       if (st >= 0) begin
-        rr_busy = 1; rr_k = 0; rr_nd = 0; rr_kind = st; rr_en0 = 0; rr_fmt = 0; rr_cyc = 0; rr_low = rx_s ? 0 : 1; rr_clr = -1;
+        rr_b2bf = (st != 0) ? 1'b0 : (rr_idle <= rr_thr); rr_busy = 1; rr_k = 0; rr_nd = 0; rr_kind = st; rr_en0 = 0; rr_fmt = 0; rr_fmask = '0; rr_cyc = 0; rr_low = rx_s ? 0 : 1; rr_clr = -1;
         rr_pen  = m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB];
         rr_podd = m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
+        rr_two  = m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB];
         rr_after_en = rr_en_on; rr_en_on = 0;
         rr_gapf = rr_gap; rr_gap = 0;
         if (st == 0 && div_use == 16'd4 && rs_fall < 4) g16_pos[rs_fall]++;
@@ -977,7 +1024,7 @@ module tb_row_chk #(
           if (rx_push_data === xd) begin                       // covers of what the DUT pushed
             if (rr_clr >= 0) g11[rr_clr]++;
             if (rr_after_en) g10[3]++;
-            if (rr_fmt) g12[3]++;
+            if (rr_fmt && rr_fmask != 3'b000) g12[3]++;
             if (rr_gapf) g12[4]++;
             if (xd[8] && !rr_pen && !m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]) ge11[0]++;
             if (xd[8] && rr_pen) ge11[1]++;
@@ -1007,6 +1054,15 @@ module tb_row_chk #(
             if (stg[1]) ge11[3]++;
             if (stg[2]) g16_spike++;
             if (stg[3]) g20_then++;
+            // REQ-FUNC-012 (RX, per field) and REQ-FUNC-016 (format x byte class, back to back): counted only for a push the
+            // reference receiver and the driver's scoreboard both accept (the pushed byte and error bits equal both)
+            if (!stg[0] && xp && rx_push_data === xd) begin
+              for (int f = 0; f < 3; f++) if (xmask == 3'(1 << f) && (f != 1 || xpen)) g12_rx[f]++;   // that field alone changed in the frame
+              fc = (xtwo ? 3 : 0) + (xpen ? (xpodd ? 2 : 1) : 0);
+              bc = byte_class(se[7:0]);
+              if (bc >= 0) g16_fc[fc * 12 + bc]++;
+              if (xb2b) g16_b2b[fc]++;
+            end
           end
           if (stg[1]) sb_mute = 1;
         end
@@ -1015,6 +1071,11 @@ module tb_row_chk #(
       // REQ-FUNC-012, TX side: a format field written during a frame, shortening it with a byte queued, in the pop cycle
       if (!strobe_run && fmt_chg && x_tfon && !tf_end) begin
         g12[0]++;
+        tx_fp = '0;
+        if (tlvl > 0) for (int f = 0; f < 3; f++)
+          if (rfld == 3'(1 << f) && (f != 1 || m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB])) begin   // that field alone, a byte queued
+            tx_fp = 3'(1 << f); tx_fcfg = tf_cfg ^ 3'(1 << (2 - f));
+          end
         if (tlvl > 0 && (m_ctrl & ~pwdata & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_STOP2_MSK)) != 0) g12[1]++;
       end
       if (!strobe_run && fmt_chg && tx_pop) g12[2]++;
@@ -1184,9 +1245,17 @@ module tb_row_chk #(
         if (pwrite && r == R_CTRL && 32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH) c9_thrd++;
       end
       if (done) begin
-        if (rb_pair >= 0 && legal && !pwrite && r != R_RX) c11_pair[rb_ovf][rb_pair]++;
-        rb_pair = (legal && tlvl > 0 && tlvl < DEPTH && lvl > 0) ? p : -1;
-        rb_ovf  = ovf0;                   // TX_OVF as the pair starts
+        // REQ-IF-011's read-back (I1-504): the pair counts when every readable register but RXDATA has been read after it,
+        // in transfers that are all such reads; anything else (a write, an RXDATA read, an errored read) ends the
+        // sequence uncounted and may itself be the next pair. The values read are compared by the every-read check.
+        if (rb_pair >= 0 && legal && !pwrite && rb_bit(r) >= 0) begin
+          rb_mask[rb_bit(r)] = 1'b1;
+          if (rb_mask == 6'h3F) begin c11_pair[rb_ovf][rb_pair]++; rb_pair = -1; end
+        end else begin
+          rb_pair = (legal && tlvl > 0 && tlvl < DEPTH && lvl > 0) ? p : -1;
+          rb_ovf  = ovf0;                 // TX_OVF as the pair starts
+          rb_mask = '0;
+        end
         if (unn_reg >= 0 && !pwrite && r == unn_reg && legal) begin
           c13_wr[(r == R_CTRL) ? 0 : (r == R_BAUD) ? 1 : (r == R_EN) ? 2 : 3]++;
           unn_reg = -1;
@@ -1470,6 +1539,14 @@ module tb_row_chk #(
     cov_bins("REQ-FUNC-011", "RX_EN cleared: after the tick, data, parity, stop, full", 0, 4);
     for (int i = 0; i < 5; i++) sb[i] = g12[i];
     cov_bins("REQ-FUNC-012", "format written: TX frame, TX shortened, pop, RX, edge", 0, 4);
+    for (int i = 0; i < 3; i++) sb[i] = g12_tx[i];
+    cov_bins("REQ-FUNC-012", "field written alone in a TX frame with a byte queued, the next frame shows it and matches the reference: PARITY_EN, PARITY_ODD, STOP2", 0, 2);
+    for (int i = 0; i < 3; i++) sb[i] = g12_rx[i];
+    cov_bins("REQ-FUNC-012", "field written alone in an RX frame, push checked: PARITY_EN, PARITY_ODD, STOP2", 0, 2);
+    for (int i = 0; i < 72; i++) sb[i] = g16_fc[i];
+    cov_bins("REQ-FUNC-016", "format x byte class, push the reference and the scoreboard accept", 0, 71);
+    for (int i = 0; i < 6; i++) sb[i] = g16_b2b[i];
+    cov_bins("REQ-FUNC-016", "back-to-back frame accepted, per format", 0, 5);
     for (int i = 0; i < 4; i++) sb[i] = g16_pos[i];
     cov_bins("REQ-FUNC-016", "falling edge at each cycle position, BAUDDIV 4", 0, 3);
     cov("REQ-FUNC-016", "0x00 with a high spike at tick 8, received 0x00", g16_spike);

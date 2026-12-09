@@ -16,6 +16,19 @@
 // full = 1 (test apb_uart_rx): REQ-TIM-004's whole matrix (every promised rate, format and limit, and the 230400
 // position sweep) and REQ-FUNC-021's bursts at every 4th cycle position; full = 0 (test apb_uart): 230400 alone and
 // three positions, so the commit sweep's simulations stay short on both simulators.
+// Testbench twins of the REQ-FUNC-016 and REQ-FUNC-012 covers (tb/mutants/mutants.txt; each must leave its cover at 0):
+// FC_ONE_CLASS sends one byte class in every frame, B2B_GAP leaves two idle ticks after each frame of that loop (the
+// reads follow), FLD_NO_FIELDS omits the per-field format writes.
+`ifdef FC_ONE_CLASS
+`define E_CLS(i) 0
+`else
+`define E_CLS(i) (i)
+`endif
+`ifdef B2B_GAP
+`define E_GAP 2
+`else
+`define E_GAP 0
+`endif
 
   int unsigned edv = 1;                 // BAUDDIV in run E
   logic [11:0] fb;                      // the bits of one frame, start bit at [0] (module level: Icarus, p29)
@@ -65,6 +78,7 @@
       if (i == sp_b && sp_t > 0) begin
         line_t(fb[i], sp_t); line_t(!fb[i], 1); line_t(fb[i], 15 - sp_t);
       end else line_t(fb[i], 16);
+    if (`E_GAP > 0) line_t(1'b1, `E_GAP);                      // B2B_GAP: idle ticks after every frame
   endtask
 
   // a back-to-back burst from a far end at rate x (1 + x), each bit kept as a real number of cycles (REQ-TIM-004)
@@ -86,6 +100,7 @@
         cycles(c - c_prev);
         c_prev = c;
       end
+      t = t + tb_ * `E_GAP / 16.0;                          // B2B_GAP: idle ticks after every frame (the next frame's first cycles absorb it)
     end
     uart_rx = 1'b1;
   endtask
@@ -142,6 +157,39 @@
     sb_done("REQ-TIM-004 burst");
   endtask
 
+  // REQ-FUNC-012, exactly one format field changed by a CTRL write during a frame, in each direction (I1-802, I1-901).
+  // TX: two bytes queued with TX_EN 0, then enabled; the write lands in the first frame with the second queued, so the
+  // next frame shows the new format. RX: a frame in the old format, the write four ticks into it, then a frame in the new
+  // parity format right after it; the far end's stop bits stay one (the receiver does not use STOP2, REQ-ERR-011), so a
+  // STOP2 change must change nothing the scoreboard sees.
+  task tx_field(input bit p0, input bit o0, input bit s0, input bit p1, input bit o1, input bit s1);
+    int unsigned c0;
+    apb(1'b1, A_CTRL, 32'h100 | uart_regs_pkg::CTRL_RX_EN_MSK | 32'(p0) << uart_regs_pkg::CTRL_PARITY_EN_LSB
+                      | 32'(o0) << uart_regs_pkg::CTRL_PARITY_ODD_LSB | 32'(s0) << uart_regs_pkg::CTRL_STOP2_LSB);
+    write_tx();
+    write_tx();
+    e_ctrl(1'b1, p0, o0, s0);
+    wait_pop(c0);
+    while (cyc < c0 + 16 * 3) cycles(1);                  // three bit times into the first frame
+    e_ctrl(1'b1, p1, o1, s1);
+    wait_tx_done();
+  endtask
+
+  task rx_field(input logic [7:0] b0, input logic [7:0] b1, input bit p0, input bit o0, input bit s0,
+                input bit p1, input bit o1, input bit s1);
+    e_ctrl(1'b1, p0, o0, s0);
+    tick_sync();
+    fork
+      begin
+        send_t(b0, p0, o0, 1'b0, 1'b0, 1'b0, 0, 0, 0, 1'b0);
+        send_t(b1, p1, o1, 1'b0, 1'b0, 1'b0, 0, 0, 16, 1'b0);
+      end
+      begin cycles(edv * 16 * 4); e_ctrl(1'b1, p1, o1, s1); end
+    join
+    quiet(1);
+    drain();
+  endtask
+
   // the directed part of run E (REQ-FUNC-016, REQ-ERR-011, -012, REQ-FUNC-010 to -012, -020): BAUDDIV 4, 8N1 on entry
   task e_directed();
     int unsigned c0;
@@ -155,9 +203,9 @@
       e_ctrl(1'b1, pen, podd, two);
       tick_sync();
       fork
-        for (int i = 0; i < 12; i++) send_t(bl[i], pen, podd, two, 1'b0, 1'b0, 0, 0, 0, 1'b0);
+        for (int i = 0; i < 12; i++) send_t(bl[`E_CLS(i)], pen, podd, two, 1'b0, 1'b0, 0, 0, (i > 0) ? 16 : 0, 1'b0);   // each start bit right after the last stop bit
         for (int i = 0; i < 12; i++) begin                // one read per frame keeps the RX FIFO below DEPTH 4
-          cycles((10 + 32'(pen) + 32'(two)) * 16 * edv);
+          cycles((10 + 32'(pen) + 32'(two)) * 16 * edv + `E_GAP * edv);
           apb(1'b0, A_RX, 32'h0);
         end
       join
@@ -298,6 +346,12 @@
     join
     quiet(1);
     drain();
+`ifndef FLD_NO_FIELDS
+    rx_field(8'h3E, 8'h6D, 1'b0, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0);   // PARITY_EN alone: 8N1 frame, then 8E1
+    rx_field(8'h93, 8'h5E, 1'b1, 1'b0, 1'b0, 1'b1, 1'b1, 1'b0);   // PARITY_ODD alone: 8E1 frame, then 8O1
+    rx_field(8'h6B, 8'hC6, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b1);   // STOP2 alone: both frames 8N1, the second back to back
+`endif
+    e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
     sb_done("REQ-FUNC-012");
     e_div(1);
     apb(1'b1, A_CTRL, 32'h100 | uart_regs_pkg::CTRL_RX_EN_MSK | uart_regs_pkg::CTRL_STOP2_MSK);   // TX_EN 0: both
@@ -313,6 +367,12 @@
     write_tx();
     apb_at(c0 + 16 * 11 + 1, 1'b1, A_CTRL, 32'h100 | uart_regs_pkg::CTRL_TX_EN_MSK | uart_regs_pkg::CTRL_RX_EN_MSK);
     wait_tx_done();
+`ifndef FLD_NO_FIELDS
+    tx_field(1'b0, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0);                 // PARITY_EN alone: 8N1 frame, then 8E1
+    tx_field(1'b1, 1'b0, 1'b0, 1'b1, 1'b1, 1'b0);                 // PARITY_ODD alone: 8E1 frame, then 8O1
+    tx_field(1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b1);                 // STOP2 alone: 8N1 frame, then 8N2
+`endif
+    e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
 
     // REQ-FUNC-020, -021 (rx_model.py part 6): low pulses of 1 to 7 ticks (BAUDDIV 4), each alone, then each followed
     // by a frame whose start edge falls at tick 6 to 10 after the pulse's detecting tick (at tick 9 only the re-arm in

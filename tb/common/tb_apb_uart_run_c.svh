@@ -94,14 +94,14 @@
     endcase
   endtask
 
-  // the read-back after a pair: the register it wrote (when readable), then INT_STATUS and STATUS
-  task readback(input int k);
-    case (k)
-      8: apb(1'b0, A_CTRL, 32'h0);  9: apb(1'b0, A_BAUD, 32'h0);  10: apb(1'b0, A_EN, 32'h0);
-      default: apb(1'b0, A_INT, 32'h0);
-    endcase
-    apb(1'b0, A_INT, 32'h0);
-    apb(1'b0, A_ST, 32'h0);
+  // the read-back after a pair (REQ-IF-011): every readable register but RXDATA, so a stray change to any is seen at once
+  // (RB_SKIP_VER, a testbench twin: VERSION left out, so the checker must not count the pair)
+  task readback();
+    apb(1'b0, A_ST, 32'h0);  apb(1'b0, A_CTRL, 32'h0);  apb(1'b0, A_BAUD, 32'h0);
+    apb(1'b0, A_EN, 32'h0);  apb(1'b0, A_INT, 32'h0);
+`ifndef RB_SKIP_VER
+    apb(1'b0, A_VER, 32'h0);
+`endif
   endtask
 
   task wait_tx_below(input int unsigned n);              // the model TX level below n (the shifter drains)
@@ -132,8 +132,19 @@
     join
   endtask
 
+`ifdef RC_STEER_MISS
+  localparam bit RC_MISS = 1'b1;
+`else
+  localparam bit RC_MISS = 1'b0;
+`endif
+`ifdef RC_NO_STEER
+  localparam bit RC_OFF = 1'b1;
+`else
+  localparam bit RC_OFF = 1'b0;
+`endif
+
   task run_c();
-    int unsigned s, per, q, c0;
+    int unsigned s, per, q, c0, k7, k2;
     logic [31:0] v;
     if (!$value$plusargs("seed=%d", s)) s = 1;
     rs = (s == 0) ? 32'h9E37 + DEPTH : s * 32'h9E3779B1 + DEPTH;
@@ -157,8 +168,14 @@
     do @(negedge pclk); while (u_dut.tx_pop !== 1'b1);
     per = cyc - c0;
     @(posedge pclk); #1;
-    for (int i = 0; i < 3 && u_chk.c7_pop == 0; i++) write_on_pop(DEPTH - 1, per);
-    for (int i = 0; i < 3 && u_chk.c2_fullpop == 0; i++) write_on_pop(DEPTH, per);
+    // each steered write must land: its cover moved in this step (the covers count only here and off run A, I1-501);
+    // RC_STEER_MISS (a twin) aims the first write at the wrong level, which the landed check must refuse; RC_NO_STEER
+    // (a twin) does not steer, so the pop corners stay unreached (covers 0)
+    k7 = u_chk.c7_pop; k2 = u_chk.c2_fullpop;
+    for (int i = 0; i < 3 && !RC_OFF && u_chk.c7_pop == k7; i++) write_on_pop(RC_MISS ? 1 : DEPTH - 1, per);
+    if (!RC_OFF) landed("TXDATA write at D-1 in a shifter pop cycle", k7, u_chk.c7_pop);
+    for (int i = 0; i < 3 && !RC_OFF && u_chk.c2_fullpop == k2; i++) write_on_pop(DEPTH, per);
+    if (!RC_OFF) landed("TXDATA write at full in a shifter pop cycle", k2, u_chk.c2_fullpop);
     write_tx();                                           // a write at full: TX_OVF
 
     // RX: a frame with both errors first, then fill past full (overrun), then drain one read per level
@@ -198,8 +215,9 @@
         while (u_chk.rxq.size() < 2) send(1'b0, 1'b0);
         while (u_chk.tx_m < 2) write_tx();
         wait_tx_below(DEPTH - 1);
-        pair(k);
-        readback(k);
+        apb(1'b0, 12'h020, 32'h0);                        // an errored read: no legal pair, so it ends the read-back window of the
+        pair(k);                                          // transfer before and pair(k), a read of one of the six too, starts its own
+        readback();
       end
     end
     apb(1'b1, A_INT, 32'hF8);

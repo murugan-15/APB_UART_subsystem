@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tx_odd_live (tb/mutants/mutants.txt): applied by make sim MUT=tx_odd_live to a copy of rtl/ in build/mut/.
+# Planted: PARITY_ODD read live while the parity bit is sent, not taken at the pop (D-065).
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -78,7 +78,7 @@
+           state_d    = START;
+           tick_cnt_d = '0;
+           shift_d    = fifo_rdata;
+-          par_bit_d  = (^fifo_rdata) ^ parity_odd;   // even: the data's XOR; odd: its inverse
++          par_bit_d  = (^fifo_rdata);   // even: the data's XOR; odd: its inverse
+           par_en_d   = parity_en;
+           stop2_d    = stop2;
+         end
+@@ -120,7 +120,7 @@
+     case (state_d)
+       START:   tx_d = 1'b0;
+       DATA:    tx_d = data_bit;
+-      PARITY:  tx_d = par_bit_d;
++      PARITY:  tx_d = par_bit_d ^ parity_odd;
+       default: tx_d = 1'b1;                              // IDLE and STOP
+     endcase
+   end

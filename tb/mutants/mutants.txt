@@ -69,6 +69,17 @@ tx_pop_any_phase    patch                uart_transmitter rule-18  caught
 tx_txen_ignored     patch                uart_transmitter rule-18  caught
 tx_txen_abort       patch                uart_transmitter rule-18  caught
 tx_fmt_live         patch                uart_transmitter rule-18  caught
+rx_odd_live         patch                apb_uart      REQ-FUNC-012 caught
+tx_odd_live         patch                apb_uart      REQ-FUNC-012 caught
+rx_stop2_live       patch                apb_uart      REQ-FUNC-016 caught
+# T2 (2026-12-09): planted misses of the new covers; each is a testbench define that leaves its cover at 0, so the run
+# fails on the cover only (I1-501, I1-504, I1-801, I1-802/901).
+RC_NO_STEER         RC_NO_STEER          apb_uart      REQ-IF-007   cover-only
+RC_STEER_MISS       RC_STEER_MISS        apb_uart      rule-18      caught
+RB_SKIP_VER         RB_SKIP_VER          apb_uart      REQ-IF-011   cover-only
+FC_ONE_CLASS        FC_ONE_CLASS         apb_uart      REQ-FUNC-016 cover-only
+B2B_GAP             B2B_GAP              apb_uart      REQ-FUNC-016 cover-only
+FLD_NO_FIELDS       FLD_NO_FIELDS        apb_uart      REQ-FUNC-012 cover-only
 tx_rotate           patch                uart_transmitter rule-18  caught
 tx_par_sense        patch                uart_transmitter rule-18  caught
 tx_done_busy        patch                uart_transmitter rule-18  caught
