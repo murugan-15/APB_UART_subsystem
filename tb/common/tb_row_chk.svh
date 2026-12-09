@@ -141,8 +141,8 @@ module tb_row_chk #(
     n_chk = n_chk + 1; \
     if (!(COND) && PROC_ON) begin \
       n_err = n_err + 1; \
-      row_fail(ROW); \
       if (n_err <= 30) $display("FAIL %0t %s: [D%0d] %s", $time, ROW, DEPTH, MSG); \
+      row_fail(ROW); \
     end \
   end
 
@@ -1305,7 +1305,8 @@ module tb_row_chk #(
   task automatic report();
     if (dec_vcd != 0) begin                               // closed here, not in a final block: $fatal skips final
       $fwrite(dec_vcd, "#%0d\n", $time);                 // the end time (Verilator), so a failing run's files are whole
-      $fclose(dec_vcd);
+      $fwrite(dec_frm, "END %0d\n", $time);              // the completion marker, written here only: tx_decode.py judges a
+      $fclose(dec_vcd);                                  // file without it NOT JUDGED, not failed (I1-1001)
       $fclose(dec_frm);
       dec_vcd = 0;
       dec_frm = 0;

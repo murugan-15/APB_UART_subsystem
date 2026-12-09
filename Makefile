@@ -95,7 +95,7 @@ VL_TB     = $(VL_OPT) --binary --timing --timescale 1ns/1ps --no-sched-zero-dela
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
-	    grep -E '^(SEED|COVER|DECODE|PASS|FAIL)' $(SIM_RPT) | head -60; echo "$(SIM_TAG): $$v, $(SIM_RPT)"; [ $$v = PASS ]
+	    grep -E '^(SEED|COVER|DECODE|NOTJUDGED|PASS|FAIL)' $(SIM_RPT) | head -60; echo "$(SIM_TAG): $$v, $(SIM_RPT)"; [ $$v = PASS ]
 
 # Rule 16: three readers on every rtl/ file; rule 1: Yosys parses every rtl/ file (BUG-009); rule 20: the waiver count is printed; rule 22: the report is stamped.
 lint:
@@ -189,8 +189,12 @@ WAVE_ARG  = $(if $(filter 1,$(WAVE)),+wave=$(SIM_DIR)/wave.fst)
 # then scripts/tx_decode.py runs sigrok-cli's UART decoder on them and appends its lines to the report (verdict
 # included).
 DEC_ARG   = $(if $(filter apb_uart,$(TEST)),+txdec=$(SIM_DIR))
-DEC_TOOL  = $(if $(filter apb_uart,$(TEST)),echo "# decoder: $$(sigrok-cli --version | head -1)";)
-DECODE    = $(if $(filter apb_uart,$(TEST)),python3 scripts/tx_decode.py $(SIM_DIR) >> $(SIM_RPT) 2>&1 || rc=1;)
+# TX_DEPTHS: the DEPTHs of tb_apb_uart's full benches (u_b4, u_b16; the lite bench u_b256 writes no frame file); the decoder
+# fails on a missing or an unexpected one (I1-1008). rc is the simulator's exit code, kept in the report: a decoder failure
+# sets it to 1 only when the simulator's own status was 0. A run without its END marker is NOT JUDGED (I1-1001).
+TX_DEPTHS = 4 16
+DEC_TOOL  = $(if $(filter apb_uart,$(TEST)),echo "# decoder: $$(sigrok-cli --version | head -1); $$(sigrok-cli --version | grep -m1 libsigrokdecode)";)
+DECODE    = $(if $(filter apb_uart,$(TEST)),python3 scripts/tx_decode.py $(SIM_DIR) $(TX_DEPTHS) >> $(SIM_RPT) 2>&1 || { [ $$rc -ne 0 ] || rc=1; };)
 # One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst (WAVE=1); report build/reports/sim_<tag>.txt,
 # <tag> = <test>[_<MUT>][_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
 ifeq ($(SIM),both)
