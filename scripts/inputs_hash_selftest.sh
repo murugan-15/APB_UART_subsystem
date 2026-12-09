@@ -12,7 +12,12 @@ here=$(cd "$(dirname "$0")" && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp" || exit 1
-mkdir -p rtl rdl/gen tb/common tb/tests assertions
+mkdir -p rtl rdl/gen tb/common tb/tests assertions scripts bin
+printf '#!/bin/sh\necho "sigrok-cli 0.7.2"\necho "- libsigrokdecode ${FAKE_LSD:-0.5.3}"\n' > bin/sigrok-cli   # a fake: its decoder library version is set by FAKE_LSD
+chmod +x bin/sigrok-cli
+export PATH="$tmp/bin:$PATH"
+for f in apb_slave_model baud_tolerance tx_decode; do echo "# $f" > "scripts/$f.py"; done
+echo "// apb_uart" > tb/tests/tb_apb_uart.sv
 echo "module a; endmodule" > rtl/a.sv
 echo "package g; endpackage" > rdl/gen/g.sv
 echo "// vlt" > tb/common/tb.vlt
@@ -42,6 +47,14 @@ echo "// x" >> rtl/a.sv;             check "an rtl file" differs "$(h)"; echo "m
 check "the seed" differs "$(SEED=5 h)"
 check "the plusargs" differs "$(PLUSARGS=+t h)"
 check "the restored tree" same "$(h)"
+# apb_uart only (I1-1006): the model's import and the decoder library; another test's hash does not move
+base_a=$(h apb_uart); [ -n "$base_a" ] || { echo "inputs_hash self-test: apb_uart gives no hash: FAIL"; exit 1; }
+n=$((n + 1)); echo "# x" >> scripts/baud_tolerance.py
+[ "$(h apb_uart)" != "$base_a" ] || { echo "inputs_hash self-test: baud_tolerance.py (apb_uart): expected the hash to differ: FAIL"; bad=$((bad + 1)); }
+check "baud_tolerance.py for another test" same "$(h)"; echo "# baud_tolerance" > scripts/baud_tolerance.py
+n=$((n + 1)); [ "$(FAKE_LSD=0.5.4 h apb_uart)" != "$base_a" ] || { echo "inputs_hash self-test: the libsigrokdecode version (apb_uart): expected the hash to differ: FAIL"; bad=$((bad + 1)); }
+check "the libsigrokdecode version for another test" same "$(FAKE_LSD=0.5.4 h)"
+n=$((n + 1)); [ "$(h apb_uart)" = "$base_a" ] || { echo "inputs_hash self-test: the restored apb_uart tree: expected the same hash: FAIL"; bad=$((bad + 1)); }
 n=$((n + 1)); if "$here/inputs_hash.sh" y verilator > /dev/null 2>&1; then
   echo "inputs_hash self-test: an include its pattern does not match was accepted: FAIL"; bad=$((bad + 1)); fi
 n=$((n + 1)); if "$here/inputs_hash.sh" z verilator > /dev/null 2>&1; then

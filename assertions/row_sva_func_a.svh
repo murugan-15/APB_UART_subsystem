@@ -15,8 +15,8 @@
   function automatic void sva_fail(input string row, input string msg);
     if (!SVA_ON) return;                      // SIGROK_ONLY: the decoder alone (make mutants, plant "sigrok")
     n_err = n_err + 1;
+    if (n_err <= 30) $display("FAIL %0t %s: [D%0d] [sva] %s", $time, row, DEPTH, msg);   // before row_fail, which may stop the run (I1-702)
     row_fail(row);
-    if (n_err <= 30) $display("FAIL %0t %s: [D%0d] [sva] %s", $time, row, DEPTH, msg);
   endfunction
 
   // a completing read of one register, from the pins

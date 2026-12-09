@@ -4,8 +4,8 @@
 #
 # inputs_hash.sh <test> <simulator> [extra file...]: the SHA-256 of everything a test's result depends on: every file
 # it compiles (rtl/, rdl/gen/, the test and the files it includes, followed through tb/common/, assertions/ and
-# rdl/gen/; tb/common/tb.vlt), the Makefile, for apb_uart the vector model and the TX decoder, the versions of the
-# simulator and sigrok-cli, and any extra file named (a mutant's patch and its row, the shard merge). make sim-sweep and
+# rdl/gen/; tb/common/tb.vlt), the Makefile, for apb_uart the vector model (with its import baud_tolerance.py) and the TX decoder, the versions of the
+# simulator and sigrok-cli (for apb_uart also its libsigrokdecode line), and any extra file named (a mutant's patch and its row, the shard merge). make sim-sweep and
 # make mutants (REUSE=1) reuse a passing result only when this hash is unchanged (owner, 2026-12-07); only the files a
 # test includes count, so an edit to the bench does not rerun the block tests (cut 1 of 2026-12-08).
 t=$1 s=$2
@@ -27,11 +27,12 @@ incs() {   # the test and every file it includes, recursively, each once; fails 
 }
 inc_list=$(incs) || exit 1
 extra=()
-[ "$t" = apb_uart ] && extra=(scripts/apb_slave_model.py scripts/tx_decode.py)
+[ "$t" = apb_uart ] && extra=(scripts/apb_slave_model.py scripts/baud_tolerance.py scripts/tx_decode.py)
 { for f in rtl/*.sv rdl/gen/* tb/common/tb.vlt $inc_list Makefile "${extra[@]}" "$@"; do
     echo "== $f"; cat "$f"
   done
   echo "== run: seed ${SEED:-1}; plusargs ${PLUSARGS:-}"   # a report of another seed or plusargs is not a reusable one
   if [ "$s" = icarus ]; then iverilog -V 2>&1 | head -1; else verilator --version; fi
   sigrok-cli --version | head -1
+  if [ "$t" = apb_uart ]; then sigrok-cli --version | grep -m1 libsigrokdecode; fi   # the decoder library that does the work (I1-1006)
 } | sha256sum | cut -c1-64
