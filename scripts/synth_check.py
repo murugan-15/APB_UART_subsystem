@@ -14,7 +14,8 @@ Checks (each run must pass):
   - the FIFO storage is distributed RAM (RAM32M/RAM64M/...: at least one, D-072);
   - the stat parsed (LUT and flop counts above zero);
   - every Yosys warning is one of ALLOWED_WARNINGS;
-  - LUT and flop counts are within the limits of the limits file, when it exists. The limits are OI-14, set by the owner:
+  - the total LUT count (logic LUTs + INV + the LUT6s of each RAM32M/RAM64M, four each per UG953 [R13]; Yosys's own LUT
+    count excludes the RAM primitives, so nothing is counted twice) and the flop count are within the limits of the limits file, when it exists. The limits are OI-14, set by the owner:
     with no file the script reports "limits not set" and does not end in PASS.
 
 Usage: synth_check.py [--rtl DIR] [--out DIR] [--limits FILE] [--depths 16,256]
@@ -33,6 +34,7 @@ ALLOWED_WARNINGS = {   # exact text of the benign Yosys warnings, with the reaso
     'ABC: Warning: The network is combinational.': 'ABC maps a combinational network at the end of synth_xilinx; no flop is in that part',
 }
 PADS = {'IBUF', 'OBUF', 'BUFG'}
+RAM_LUTS = {'RAM32M': 4, 'RAM64M': 4}   # SliceM LUT6s one primitive occupies, UG953 [R13] (RAM32M and RAM64M entries); a RAM type not listed is refused
 
 
 def parse_stat(text):
@@ -46,9 +48,11 @@ def parse_stat(text):
 
 def summarize(cells):
     c = {k: v for k, v in cells.items() if k not in PADS and k != '$scopeinfo'}
-    return {
+    r = {
         'lut': sum(v for k, v in c.items() if re.fullmatch(r'LUT[1-6]', k)),
         'inv': c.get('INV', 0),
+        'ram_lut': sum(RAM_LUTS.get(k, 0) * v for k, v in c.items()),
+        'unknown_ram': sorted(k for k in c if re.fullmatch(r'RAM(32|64|128|256)[A-Z0-9]*', k) and k not in RAM_LUTS),
         'ff': sum(v for k, v in c.items() if re.fullmatch(r'FD[A-Z]*', k)),
         'dram': sum(v for k, v in c.items() if re.fullmatch(r'RAM(32|64|128|256)[A-Z0-9]*', k)),
         'bram': sum(v for k, v in c.items() if re.match(r'(RAMB|FIFO|URAM)', k)),
@@ -56,6 +60,8 @@ def summarize(cells):
         'unmapped': sorted(k for k in c if k.startswith('$')),
         'cells': c,
     }
+    r['lut_total'] = r['lut'] + r['inv'] + r['ram_lut']   # logic LUTs + INV (one LUT1 each, an upper bound) + the RAM primitives' LUT6s
+    return r
 
 
 def judge(depth, cells, warnings, limits):
@@ -68,6 +74,8 @@ def judge(depth, cells, warnings, limits):
         p.append(f'DEPTH {depth}: block RAM in the mapped netlist ({s["bram"]} cells): D-072 requires none')
     if not s['dram']:
         p.append(f'DEPTH {depth}: no distributed RAM (RAM32M/RAM64M) in the mapped netlist: the FIFO storage is not in LUT RAM (D-072)')
+    if s['unknown_ram']:
+        p.append(f'DEPTH {depth}: RAM primitive(s) {", ".join(s["unknown_ram"])} have no LUT cost in RAM_LUTS: the total cannot be computed')
     if s['latch']:
         p.append(f'DEPTH {depth}: {s["latch"]} latch cells (REQ-NF-004)')
     if s['unmapped']:
@@ -77,7 +85,7 @@ def judge(depth, cells, warnings, limits):
             p.append(f'DEPTH {depth}: unexpected Yosys warning: {w}')
     if limits is not None:
         lim = limits.get(str(depth))
-        for res in ('lut', 'ff'):
+        for res in ('lut_total', 'ff'):
             if not lim or not isinstance(lim.get(res), int):
                 p.append(f'DEPTH {depth}: no {res} limit in the limits file')
             elif s[res] > lim[res]:
@@ -102,17 +110,20 @@ def synth(files, depth, out):
 
 def selftest():
     base = {'LUT2': 70, 'LUT5': 50, 'FDCE': 120, 'FDRE': 24, 'RAM32M': 4, 'CARRY4': 25, 'IBUF': 50, 'BUFG': 1}
-    lim = {'16': {'lut': 200, 'ff': 200}}
+    lim = {'16': {'lut_total': 200, 'ff': 200}}
     ok_warn = ['ABC: Warning: The network is combinational.']
     cases = [   # name, cells, warnings, limits, substring of the expected problem (None: must pass)
         ('the correct fixture', base, ok_warn, lim, None),
-        ('LUT limit violated', base, ok_warn, {'16': {'lut': 100, 'ff': 200}}, 'DEPTH 16: LUT 120 exceeds the limit 100'),
-        ('flop limit violated', base, ok_warn, {'16': {'lut': 200, 'ff': 100}}, 'DEPTH 16: FF 144 exceeds the limit 100'),
-        ('no limit for a resource', base, ok_warn, {'16': {'lut': 200}}, 'no ff limit'),
-        ('no limits for the depth', base, ok_warn, {'256': {'lut': 1, 'ff': 1}}, 'no lut limit'),
+        ('LUT limit violated', base, ok_warn, {'16': {'lut_total': 100, 'ff': 200}}, 'DEPTH 16: LUT_TOTAL 136 exceeds the limit 100'),
+        ('flop limit violated', base, ok_warn, {'16': {'lut_total': 200, 'ff': 100}}, 'DEPTH 16: FF 144 exceeds the limit 100'),
+        ('no limit for a resource', base, ok_warn, {'16': {'lut_total': 200}}, 'no ff limit'),
+        ('no limits for the depth', base, ok_warn, {'256': {'lut_total': 1, 'ff': 1}}, 'no lut_total limit'),
         ('block RAM', dict(base, RAMB18E1=2), ok_warn, lim, 'block RAM in the mapped netlist'),
         ('FIFO in flops (no distributed RAM)', {k: v for k, v in base.items() if k != 'RAM32M'}, ok_warn, lim,
          'no distributed RAM'),
+        ('LUT limit met by logic LUTs alone but exceeded by the total', dict(base, RAM32M=40), ok_warn, {'16': {'lut_total': 200, 'ff': 200}},
+         'DEPTH 16: LUT_TOTAL 280 exceeds the limit 200'),
+        ('a RAM primitive with no LUT cost', dict(base, RAM128X1S=1), ok_warn, lim, 'have no LUT cost'),
         ('a latch', dict(base, LDCE=1), ok_warn, lim, '1 latch cells'),
         ('an unmapped cell', dict(base, **{'$mem_v2': 1}), ok_warn, lim, 'unmapped cells $mem_v2'),
         ('a new warning', base, ok_warn + ['Warning: Replacing memory x with list of registers'], lim, 'unexpected Yosys warning'),
@@ -158,7 +169,7 @@ def main():
             continue
         s = summarize(cells)
         mem = ', '.join(f'{k} {v}' for k, v in sorted(s['cells'].items()) if re.match(r'RAM|FIFO|URAM', k)) or 'none'
-        print(f'DEPTH {d}: LUT {s["lut"]} (+{s["inv"]} INV) FF {s["ff"]} distributed RAM {s["dram"]} block RAM {s["bram"]} '
+        print(f'DEPTH {d}: LUT {s["lut"]} (+{s["inv"]} INV, +{s["ram_lut"]} in RAM primitives = {s["lut_total"]} LUT total) FF {s["ff"]} distributed RAM {s["dram"]} block RAM {s["bram"]} '
               f'latches {s["latch"]} CARRY4 {s["cells"].get("CARRY4", 0)} MUXF7/F8 '
               f'{s["cells"].get("MUXF7", 0)}/{s["cells"].get("MUXF8", 0)}; memory cells: {mem}; warnings {len(warns)}')
         for w in warns:
