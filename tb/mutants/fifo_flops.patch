@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Twin of make synth (D-072): the FIFO storage forced into flip-flops (ram_style "logic"); scripts/synth_check.py must refuse it
+# for its missing distributed RAM. Applied by make synth to a copy of rtl/ in build/mut/fifo_flops, not a row of mutants.txt.
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -39,7 +39,7 @@
+ 
+   localparam int unsigned AW = LVL_W - 1;             // index bits: log2(DEPTH), at least 2
+ 
+-  logic [WIDTH-1:0] mem_q [DEPTH];   // storage: written before read, no reset (D-072, D-093)
++  (* ram_style = "logic" *) logic [WIDTH-1:0] mem_q [DEPTH];   // storage: written before read, no reset (D-072, D-093)
+   logic [LVL_W-1:0] wr_q;            // write pointer: index wr_q[AW-1:0], lap bit wr_q[AW]
+   logic [LVL_W-1:0] rd_q;            // read pointer: the head entry's index and lap bit
+   logic [LVL_W-1:0] level;           // entries held, 0 to DEPTH: the pointers' difference modulo 2*DEPTH

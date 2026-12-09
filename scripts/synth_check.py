@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+"""Tier 1 resource report (v0.1, conventions section 6, D-072, OI-14): Yosys synth_xilinx on apb_uart at DEPTH 16 and 256.
+
+Flow: read the generated package and rtl/*.sv, `chparam DEPTH`, `synth_xilinx -top apb_uart -family xc7 -flatten`, then
+`stat`. The target is the Xilinx 7 series cell library (LUT1..6, FDRE/FDCE/FDPE, RAM32M/RAM64M, RAMB*, CARRY4, MUXF7/F8)
+of the project's FPGA (Artix-7 XC7A35T, D-002); the counts are Yosys pre-place-and-route estimates, never Vivado results.
+No device is selected: Yosys does not fit the design, so no utilisation percentage is claimed. IBUF/OBUF/BUFG are the
+pads synth_xilinx adds and are not counted. INV cells are listed apart: Vivado absorbs them into LUT1.
+
+Checks (each run must pass):
+  - the mapped netlist holds no block RAM (RAMB*, FIFO*, URAM*) and no latch (LD*), and no unmapped `$` cell;
+  - the FIFO storage is distributed RAM (RAM32M/RAM64M/...: at least one, D-072);
+  - the stat parsed (LUT and flop counts above zero);
+  - every Yosys warning is one of ALLOWED_WARNINGS;
+  - LUT and flop counts are within the limits of the limits file, when it exists. The limits are OI-14, set by the owner:
+    with no file the script reports "limits not set" and does not end in PASS.
+
+Usage: synth_check.py [--rtl DIR] [--out DIR] [--limits FILE] [--depths 16,256]
+       synth_check.py --selftest    planted violations on fixture statistics, each must be refused for its own reason
+Last line: "RESULT PASS", "RESULT LIMITS_NOT_SET" or "RESULT FAIL"; exit 0 only on PASS.
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+ALLOWED_WARNINGS = {   # exact text of the benign Yosys warnings, with the reason each is allowed
+    'ABC: Warning: The network is combinational.': 'ABC maps a combinational network at the end of synth_xilinx; no flop is in that part',
+}
+PADS = {'IBUF', 'OBUF', 'BUFG'}
+
+
+def parse_stat(text):
+    """cell type -> count from the last design-total block of a Yosys `stat` (flattened: the single top module)."""
+    cells = {}
+    for n, cell in re.findall(r'^\s+(\d+)\s+(\$?[A-Za-z][A-Za-z0-9_$]*)\s*$', text, re.M):
+        if cell not in ('wires', 'cells', 'ports', 'wire'):
+            cells[cell] = cells.get(cell, 0) + int(n)
+    return cells
+
+
+def summarize(cells):
+    c = {k: v for k, v in cells.items() if k not in PADS and k != '$scopeinfo'}
+    return {
+        'lut': sum(v for k, v in c.items() if re.fullmatch(r'LUT[1-6]', k)),
+        'inv': c.get('INV', 0),
+        'ff': sum(v for k, v in c.items() if re.fullmatch(r'FD[A-Z]*', k)),
+        'dram': sum(v for k, v in c.items() if re.fullmatch(r'RAM(32|64|128|256)[A-Z0-9]*', k)),
+        'bram': sum(v for k, v in c.items() if re.match(r'(RAMB|FIFO|URAM)', k)),
+        'latch': sum(v for k, v in c.items() if re.fullmatch(r'LD[A-Z]*', k)),
+        'unmapped': sorted(k for k in c if k.startswith('$')),
+        'cells': c,
+    }
+
+
+def judge(depth, cells, warnings, limits):
+    """Problems for one configuration: a list of FAIL strings (empty = structure and limits pass); limits None = not set."""
+    s = summarize(cells)
+    p = []
+    if s['lut'] == 0 or s['ff'] == 0:
+        p.append(f'DEPTH {depth}: no LUT or flop found in the statistics (lut {s["lut"]}, ff {s["ff"]}): nothing was measured')
+    if s['bram']:
+        p.append(f'DEPTH {depth}: block RAM in the mapped netlist ({s["bram"]} cells): D-072 requires none')
+    if not s['dram']:
+        p.append(f'DEPTH {depth}: no distributed RAM (RAM32M/RAM64M) in the mapped netlist: the FIFO storage is not in LUT RAM (D-072)')
+    if s['latch']:
+        p.append(f'DEPTH {depth}: {s["latch"]} latch cells (REQ-NF-004)')
+    if s['unmapped']:
+        p.append(f'DEPTH {depth}: unmapped cells {", ".join(s["unmapped"])}')
+    for w in warnings:
+        if w not in ALLOWED_WARNINGS:
+            p.append(f'DEPTH {depth}: unexpected Yosys warning: {w}')
+    if limits is not None:
+        lim = limits.get(str(depth))
+        for res in ('lut', 'ff'):
+            if not lim or not isinstance(lim.get(res), int):
+                p.append(f'DEPTH {depth}: no {res} limit in the limits file')
+            elif s[res] > lim[res]:
+                p.append(f'DEPTH {depth}: {res.upper()} {s[res]} exceeds the limit {lim[res]}')
+    return p
+
+
+def synth(files, depth, out):
+    os.makedirs(out, exist_ok=True)
+    stat, net = os.path.join(out, f'stat_{depth}.txt'), os.path.join(out, f'netlist_{depth}.v')
+    cmd = (f'read_verilog -sv {" ".join(files)}; chparam -set DEPTH {depth} apb_uart; '
+           f'synth_xilinx -top apb_uart -family xc7 -flatten; write_verilog -noattr {net}; tee -q -o {stat} stat')
+    r = subprocess.run(['yosys', '-p', cmd], capture_output=True, text=True, check=False)
+    with open(os.path.join(out, f'yosys_{depth}.log'), 'w', encoding='utf-8') as f:
+        f.write(r.stdout + r.stderr)
+    if r.returncode:
+        return None, [], f'yosys stopped at DEPTH {depth}: {(r.stdout + r.stderr).strip().splitlines()[-1]}'
+    warns = sorted({m.group(1).strip() for m in re.finditer(r'^(?:\d+\. )?(.*Warning:.*)$', r.stdout + r.stderr, re.M)})
+    with open(stat, encoding='utf-8') as f:
+        return parse_stat(f.read()), warns, None
+
+
+def selftest():
+    base = {'LUT2': 70, 'LUT5': 50, 'FDCE': 120, 'FDRE': 24, 'RAM32M': 4, 'CARRY4': 25, 'IBUF': 50, 'BUFG': 1}
+    lim = {'16': {'lut': 200, 'ff': 200}}
+    ok_warn = ['ABC: Warning: The network is combinational.']
+    cases = [   # name, cells, warnings, limits, substring of the expected problem (None: must pass)
+        ('the correct fixture', base, ok_warn, lim, None),
+        ('LUT limit violated', base, ok_warn, {'16': {'lut': 100, 'ff': 200}}, 'DEPTH 16: LUT 120 exceeds the limit 100'),
+        ('flop limit violated', base, ok_warn, {'16': {'lut': 200, 'ff': 100}}, 'DEPTH 16: FF 144 exceeds the limit 100'),
+        ('no limit for a resource', base, ok_warn, {'16': {'lut': 200}}, 'no ff limit'),
+        ('no limits for the depth', base, ok_warn, {'256': {'lut': 1, 'ff': 1}}, 'no lut limit'),
+        ('block RAM', dict(base, RAMB18E1=2), ok_warn, lim, 'block RAM in the mapped netlist'),
+        ('FIFO in flops (no distributed RAM)', {k: v for k, v in base.items() if k != 'RAM32M'}, ok_warn, lim,
+         'no distributed RAM'),
+        ('a latch', dict(base, LDCE=1), ok_warn, lim, '1 latch cells'),
+        ('an unmapped cell', dict(base, **{'$mem_v2': 1}), ok_warn, lim, 'unmapped cells $mem_v2'),
+        ('a new warning', base, ok_warn + ['Warning: Replacing memory x with list of registers'], lim, 'unexpected Yosys warning'),
+        ('empty statistics', {}, ok_warn, lim, 'nothing was measured'),
+        ('statistics with pads only', {'IBUF': 3, 'OBUF': 2}, ok_warn, lim, 'nothing was measured'),
+    ]
+    bad = 0
+    for name, cells, warns, limits, want in cases:
+        probs = judge(16, cells, warns, limits)
+        good = (not probs) if want is None else any(want in x for x in probs)
+        bad += not good
+        print(f'  {"ok  " if good else "FAIL"} {name}: {probs[0] if probs else "passes"}')
+    if parse_stat('garbage\nno cells here\n') != {}:
+        print('  FAIL parse_stat reads cells from malformed text')
+        bad += 1
+    print(f'synth_check self-test: {len(cases) + 1 - bad} of {len(cases) + 1} planted errors refused or correct case passed')
+    return bad == 0
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--rtl', default='rtl')
+    ap.add_argument('--out', default='build/synth')
+    ap.add_argument('--limits', default='scripts/synth_limits.json')
+    ap.add_argument('--depths', default='16,256')
+    ap.add_argument('--selftest', action='store_true')
+    a = ap.parse_args()
+    if a.selftest:
+        return 0 if selftest() else 1
+    if not selftest():
+        return 1
+    limits = None
+    if os.path.exists(a.limits):
+        with open(a.limits, encoding='utf-8') as f:
+            limits = json.load(f)
+    files = ['rdl/gen/uart_regs_pkg.sv'] + sorted(glob.glob(os.path.join(a.rtl, '*.sv')))
+    allp = []
+    for d in [int(x) for x in a.depths.split(',')]:
+        cells, warns, err = synth(files, d, a.out)
+        if err:
+            allp.append(err)
+            print(f'FAIL: {err}')
+            continue
+        s = summarize(cells)
+        mem = ', '.join(f'{k} {v}' for k, v in sorted(s['cells'].items()) if re.match(r'RAM|FIFO|URAM', k)) or 'none'
+        print(f'DEPTH {d}: LUT {s["lut"]} (+{s["inv"]} INV) FF {s["ff"]} distributed RAM {s["dram"]} block RAM {s["bram"]} '
+              f'latches {s["latch"]} CARRY4 {s["cells"].get("CARRY4", 0)} MUXF7/F8 '
+              f'{s["cells"].get("MUXF7", 0)}/{s["cells"].get("MUXF8", 0)}; memory cells: {mem}; warnings {len(warns)}')
+        for w in warns:
+            print(f'  warning ({"allowed: " + ALLOWED_WARNINGS[w] if w in ALLOWED_WARNINGS else "NOT ALLOWED"}): {w}')
+        for pr in judge(d, cells, warns, limits):
+            print(f'FAIL: {pr}')
+            allp.append(pr)
+    if allp:
+        print('RESULT FAIL')
+        return 1
+    if limits is None:
+        print(f'limits: not set ({a.limits} absent; OI-14 is the owner\'s): structure checks pass, no limit is applied')
+        print('RESULT LIMITS_NOT_SET')
+        return 1
+    print('RESULT PASS')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
