@@ -42,6 +42,8 @@ CUT_GATE = {'v0.1': 6, 'v0.5': 8, 'v1.0': 11}       # PLANS.md section 4: the ga
 SPLIT = {   # (row, method): the parts of its cell, each evidenced by its own carrier (I1-401)
     ('REQ-PAR-002', 'sim'): {'elab', 'offsets'},   # `make elab` (ADDR_W 5 to 32 elaborate, 0, 4, 33 stop); tb_apb_uart's
                                                    # unmapped-offset sweep at ADDR_W 5
+    ('REQ-FUNC-016', 'sim'): {'tx', 'rx'},         # tb_apb_uart (format x byte class, back to back) and tb_apb_uart_rx
+                                                   # (REQ-TIM-004's rate x format x limit matrix: the +-3 % item; I1-801)
 }
 TOKEN = r'REQ-[A-Z]+-\d{3}(?:#[a-z]+)?'
 ROW = re.compile(r'^\| (REQ-[A-Z]+-\d{3}) \|')
@@ -229,7 +231,8 @@ def archive(root, head, dest):
 
 FIXTURE = {
     'docs/spec.md': '| REQ-A-001 | x | b | v0.1 | sim, assertion | c |\n| REQ-A-002 | x | b | v0.1 | script | c |\n'
-                    '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n| REQ-PAR-002 | x | b | v0.1 | sim | c |\n',
+                    '| REQ-A-003 | x | b | v1.0 | sim, formal | c |\n| REQ-PAR-002 | x | b | v0.1 | sim | c |\n'
+                    '| REQ-FUNC-016 | x | b | v0.1 | sim | c |\n',
     'docs/decisions.md': '### D-003 — release cuts\n',
     'rdl/uart_regs.rdl': ('// release fields below\nreg { field {} X[7:0] = 3; } OTHER @ 0x18;\n'
                           'reg { field { desc = "the minor number"; } MINOR[7:0] = 1; field {} MAJOR[15:8] = 0; } '
@@ -238,7 +241,7 @@ FIXTURE = {
                         '- REQ-X-001: the only limitation of the fixture.\n',
     'CHANGELOG.md': '## v0.1\n- limitation: REQ-A-001 assertion (Gate 8)\n- REQ-X-001: the only limitation of the\n'
                     '  fixture.\n',
-    'tb/tests/tb_t.sv': '// Rows: REQ-A-001, REQ-PAR-002#offsets\nmodule tb_t; endmodule\n',
+    'tb/tests/tb_t.sv': '// Rows: REQ-A-001, REQ-PAR-002#offsets, REQ-FUNC-016#tx, REQ-FUNC-016#rx\nmodule tb_t; endmodule\n',
     'build/reports/sim_t.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
     'build/reports/sim_t_icarus.txt': '# commit: abc\nPASS 3 checks\n# exit code 0; verdict PASS\n',
     'build/reports/lint.txt': '# commit: abc\nLINT PASS\n',
@@ -252,6 +255,8 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a gap naming a gate the cut must close', 'docs/cut_gaps.md', '| 8 |', '| 5 |', 'which this cut (v0.1, gate 6) must close'),
     ('a split cell with one part missing', 'build/reports/docs.txt', '# evidence: sim REQ-PAR-002#elab\n', '',
      'REQ-PAR-002 sim: part elab has no current evidence'),
+    ('a split cell with the receive part missing', 'tb/tests/tb_t.sv', ', REQ-FUNC-016#rx', '',
+     'REQ-FUNC-016 sim: part rx has no current evidence'),
     ('a split cell tagged as the whole row', 'tb/tests/tb_t.sv', 'REQ-PAR-002#offsets', 'REQ-PAR-002',
      'REQ-PAR-002 sim is a split cell: tag its part (elab, offsets)'),
     ('a split cell with an unknown part', 'tb/tests/tb_t.sv', '#offsets', '#offset', 'unknown part of the sim cell'),

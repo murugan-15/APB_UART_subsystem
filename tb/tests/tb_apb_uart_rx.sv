@@ -9,7 +9,7 @@
 // block's own rate at 57600, the first edge at every 4th cycle position. The checks are tb_row_chk's (reference
 // receiver every cycle, driver scoreboard at every push, the RXDATA reads), as in tb_apb_uart, which describes the
 // bench; the rest of run E (REQ-FUNC-010 to -012, -016, -020, REQ-ERR-011, -012) runs here too.
-// Rows: REQ-FUNC-021, REQ-TIM-004
+// Rows: REQ-FUNC-016#rx, REQ-FUNC-021, REQ-TIM-004
 `timescale 1ns / 1ps
 `default_nettype none
 
