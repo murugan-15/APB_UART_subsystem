@@ -1,0 +1,99 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS= MUT=regs_push_corrupt PLUSARGS=+stop_row=REQ-IF-007
+# commit: f830fda
+# date: 2026-12-11T17:26:10Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+FAIL 450000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 16)
+FAIL 450000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 16)
+FAIL 455000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 455000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 460000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 17)
+FAIL 460000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 17)
+FAIL 465000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 465000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 470000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 18)
+FAIL 470000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 18)
+FAIL 475000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 475000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 480000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 19)
+FAIL 480000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 19)
+FAIL 485000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 485000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 490000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 20)
+FAIL 490000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 20)
+FAIL 495000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 495000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 500000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 21)
+FAIL 500000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 21)
+FAIL 505000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 505000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 510000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 22)
+FAIL 510000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 22)
+FAIL 515000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 515000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 520000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 23)
+FAIL 520000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 23)
+FAIL 525000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 525000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 530000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 24)
+FAIL 530000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 24)
+FAIL 535000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 535000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 540000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 25)
+FAIL 540000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 25)
+FAIL 545000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 545000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 550000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 26)
+FAIL 550000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 26)
+FAIL 555000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 555000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 560000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 27)
+FAIL 560000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 27)
+FAIL 565000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 565000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 570000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 28)
+FAIL 570000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 28)
+FAIL 575000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 575000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 580000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 29)
+FAIL 580000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 29)
+FAIL 585000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 585000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+FAIL 590000 REQ-FUNC-015: [D16] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 30)
+FAIL 590000 REQ-FUNC-015: [D4] uart_tx 0 in bit 1 of 10 of the frame 111001000010 (tick 30)
+FAIL 595000 REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1
+FAIL 595000 REQ-FUNC-015: [D4] [sva] uart_tx 0, expected 1
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+FAIL 676180000 [D4 run B cycle 26] uart_tx 0, model 1
+FAIL 676190000 [D4 run B cycle 27] uart_tx 0, model 1
+FAIL 676200000 [D4 run B cycle 28] uart_tx 0, model 1
+FAIL 676210000 [D4 run B cycle 29] uart_tx 0, model 1
+FAIL 676220000 [D4 run B cycle 30] uart_tx 0, model 1
+FAIL 676230000 [D4 run B cycle 31] uart_tx 0, model 1
+FAIL 676240000 [D4 run B cycle 32] uart_tx 0, model 1
+FAIL 676250000 [D4 run B cycle 33] uart_tx 0, model 1
+FAIL 676260000 [D4 run B cycle 34] uart_tx 0, model 1
+FAIL 676270000 [D4 run B cycle 35] uart_tx 0, model 1
+FAIL 676280000 [D4 run B cycle 36] uart_tx 0, model 1
+FAIL 676290000 [D4 run B cycle 37] uart_tx 0, model 1
+FAIL 676300000 [D4 run B cycle 38] uart_tx 0, model 1
+FAIL 676310000 [D4 run B cycle 39] uart_tx 0, model 1
+FAIL 676320000 [D4 run B cycle 40] uart_tx 0, model 1
+FAIL 676330000 [D4 run B cycle 41] uart_tx 0, model 1
+FAIL 678410000 [D4 run B cycle 249] uart_tx 0, model 1
+FAIL 678420000 [D4 run B cycle 250] uart_tx 0, model 1
+FAIL 678430000 [D4 run B cycle 251] uart_tx 0, model 1
+FAIL 678440000 [D4 run B cycle 252] uart_tx 0, model 1
+FAIL 806225000 REQ-IF-007: [D4] first failure of this row: run stopped (+stop_row)
+[806225000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart.u_b4.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 31 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 54 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL

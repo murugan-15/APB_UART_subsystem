@@ -1,0 +1,39 @@
+# command: make synth
+# commit: f830fda
+# date: 2026-12-11T16:58:17Z
+# tools: Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)
+# inputs: ca242d92fd6099f7 (sha256 of the package, rtl/*.sv, synth_check.py, synth_limits.json)
+# flow: read_verilog -sv; chparam -set DEPTH <d> apb_uart; synth_xilinx -top apb_uart -family xc7 -flatten; netlists and statistics in build/synth/
+  ok   the correct fixture: passes
+  ok   LUT limit violated: DEPTH 16: LUT_TOTAL 136 exceeds the limit 100
+  ok   flop limit violated: DEPTH 16: FF 144 exceeds the limit 100
+  ok   no limit for a resource: DEPTH 16: no ff limit in the limits file
+  ok   no limits for the depth: DEPTH 16: no lut_total limit in the limits file
+  ok   block RAM: DEPTH 16: block RAM in the mapped netlist (2 cells): D-072 requires none
+  ok   FIFO in flops (no distributed RAM): DEPTH 16: no distributed RAM (RAM32M/RAM64M) in the mapped netlist: the FIFO storage is not in LUT RAM (D-072)
+  ok   LUT limit met by logic LUTs alone but exceeded by the total: DEPTH 16: LUT_TOTAL 280 exceeds the limit 200
+  ok   a RAM primitive with no LUT cost: DEPTH 16: RAM primitive(s) RAM128X1S have no LUT cost in RAM_LUTS: the total cannot be computed
+  ok   a latch: DEPTH 16: 1 latch cells (REQ-NF-004)
+  ok   an unmapped cell: DEPTH 16: unmapped cells $mem_v2
+  ok   a new warning: DEPTH 16: unexpected Yosys warning: Warning: Replacing memory x with list of registers
+  ok   empty statistics: DEPTH 16: no LUT or flop found in the statistics (lut 0, ff 0): nothing was measured
+  ok   statistics with pads only: DEPTH 16: no LUT or flop found in the statistics (lut 0, ff 0): nothing was measured
+  ok   the approved limits file: accepted
+  ok   limits not JSON: limits file is not valid JSON: Expecting value: line 1 column 8 (char 7)
+  ok   limits not an object: limits file is not a JSON object
+  ok   limits without a depth: limits file has no entry for DEPTH 256
+  ok   limits with a missing key: limits file DEPTH 16: keys must be exactly lut_total and ff, found ['lut_total', 'x']
+  ok   limits with an extra key: limits file DEPTH 16: keys must be exactly lut_total and ff, found ['bram', 'ff', 'lut_total']
+  ok   limits with a string value: limits file DEPTH 16: lut_total must be a positive integer, found '300'
+  ok   limits with a zero value: limits file DEPTH 256: ff must be a positive integer, found 0
+  ok   limits with a bool value: limits file DEPTH 256: ff must be a positive integer, found True
+  ok   limits for an unrequested depth: limits file has entries for unrequested depths ['32']
+synth_check self-test: 25 of 25 planted errors refused or correct case passed
+limits: scripts/synth_limits.json (OI-14, approved by the owner): DEPTH 16: total LUT <= 300, FF <= 190; DEPTH 256: total LUT <= 450, FF <= 210
+DEPTH 16: LUT 218 (+15 INV, +16 in RAM primitives = 249 LUT total) FF 158 distributed RAM 4 block RAM 0 latches 0 CARRY4 25 MUXF7/F8 2/1; memory cells: RAM32M 4; warnings 1
+  warning (allowed: ABC maps a combinational network at the end of synth_xilinx; no flop is in that part): ABC: Warning: The network is combinational.
+DEPTH 256: LUT 246 (+14 INV, +112 in RAM primitives = 372 LUT total) FF 174 distributed RAM 28 block RAM 0 latches 0 CARRY4 31 MUXF7/F8 0/0; memory cells: RAM64M 28; warnings 1
+  warning (allowed: ABC maps a combinational network at the end of synth_xilinx; no flop is in that part): ABC: Warning: The network is combinational.
+RESULT PASS
+self-test: synth_check refuses tb/mutants/fifo_flops.patch (FIFO storage in flip-flops)
+# exit code 0; verdict PASS

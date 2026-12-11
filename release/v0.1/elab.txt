@@ -1,0 +1,10 @@
+# command: make elab
+# commit: f830fda
+# date: 2026-12-11T16:58:15Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050; Icarus Verilog version 13.0 (stable) (v13_0-dirty); Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)
+elab_check: 126 runs on verilator,icarus,yosys: 102 of 102 legal values elaborate, 24 of 24 illegal values stop with the parameter check; 0 unexpected
+self-test: elab_check refuses tb/mutants/depth_any.patch on DEPTH 512 (3 tools, no other failure)
+self-test: elab_check refuses tb/mutants/addrw_any.patch on ADDR_W 33 (3 tools, no other failure)
+# evidence: sim REQ-PAR-001, REQ-PAR-002#elab
+# evidence: script REQ-NF-004
+# exit code 0; verdict PASS

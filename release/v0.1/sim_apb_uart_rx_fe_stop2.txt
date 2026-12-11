@@ -1,0 +1,110 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS= MUT=rx_fe_stop2 PLUSARGS=+stop_row=REQ-ERR-011
+# commit: f830fda
+# date: 2026-12-11T17:29:26Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+FAIL 294250000 REQ-FUNC-016: [D4] push strobe 0, the reference 1
+FAIL 294255000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 0, 1 e2
+FAIL 294260000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294265000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294270000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294275000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294280000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294285000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294290000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294295000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294300000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294305000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294310000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294315000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294320000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294325000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294330000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294335000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294340000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294345000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294350000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294355000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294360000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294365000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294370000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294375000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294380000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294385000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 294390000 REQ-FUNC-016: [D4] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 294395000 REQ-FUNC-016: [D4] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418690000 REQ-FUNC-016: [D16] push strobe 0, the reference 1
+FAIL 418695000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 0, 1 e2
+FAIL 418700000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418705000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418710000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418715000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418720000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418725000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418730000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418735000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418740000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418745000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418750000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418755000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418760000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418765000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418770000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418775000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418780000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418785000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418790000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418795000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418800000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418805000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418810000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418815000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418820000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418825000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 418830000 REQ-FUNC-016: [D16] receiver IDLE 0, the reference 1 (tick 169 of the frame, 11 bits decided)
+FAIL 418835000 REQ-FUNC-016: [D16] [sva] IDLE 0, push 0 e2; the reference 1, 0 00
+FAIL 699260000 [D4 run B cycle 2302] prdata 00000112, model 00000012 (paddr 004)
+FAIL 699280000 [D4 run B cycle 2304] prdata 00000000, model 00000034 (paddr 004)
+FAIL 706840000 [D4 run B cycle 3060] prdata 000000f3, model 00000035 (paddr 004)
+FAIL 711240000 [D4 run B cycle 3500] prdata 00000035, model 0000005c (paddr 004)
+FAIL 713450000 [D4 run B cycle 3721] prdata 0000005c, model 00000000 (paddr 004)
+FAIL 738200000 [D4 run B cycle 6196] prdata 00000000, model 00000078 (paddr 004)
+FAIL 738220000 [D4 run B cycle 6198] prdata 00000078, model 0000009a (paddr 004)
+FAIL 738240000 [D4 run B cycle 6200] prdata 0000009a, model 00000020 (paddr 004)
+FAIL 738260000 [D4 run B cycle 6202] prdata 00000020, model 00000021 (paddr 004)
+FAIL 740410000 [D4 run B cycle 6417] prdata 00000000, model 00000136 (paddr 004)
+FAIL 740630000 [D4 run B cycle 6439] prdata 00000136, model 00000000 (paddr 004)
+FAIL 846740000 [D16 run B cycle 2302] prdata 00000112, model 00000012 (paddr 004)
+FAIL 846760000 [D16 run B cycle 2304] prdata 00000000, model 00000034 (paddr 004)
+FAIL 854320000 [D16 run B cycle 3060] prdata 000000f3, model 00000035 (paddr 004)
+FAIL 858720000 [D16 run B cycle 3500] prdata 00000035, model 0000005c (paddr 004)
+FAIL 860930000 [D16 run B cycle 3721] prdata 0000005c, model 00000000 (paddr 004)
+FAIL 906800000 [D16 run B cycle 8308] prdata 00000000, model 00000078 (paddr 004)
+FAIL 906820000 [D16 run B cycle 8310] prdata 00000078, model 0000009a (paddr 004)
+FAIL 906840000 [D16 run B cycle 8312] prdata 0000009a, model 00000020 (paddr 004)
+FAIL 906860000 [D16 run B cycle 8314] prdata 00000020, model 00000021 (paddr 004)
+FAIL 906880000 [D16 run B cycle 8316] prdata 00000021, model 00000022 (paddr 004)
+FAIL 906900000 [D16 run B cycle 8318] prdata 00000022, model 00000023 (paddr 004)
+FAIL 906920000 [D16 run B cycle 8320] prdata 00000023, model 00000024 (paddr 004)
+FAIL 906940000 [D16 run B cycle 8322] prdata 00000024, model 00000025 (paddr 004)
+FAIL 906960000 [D16 run B cycle 8324] prdata 00000025, model 00000026 (paddr 004)
+FAIL 906980000 [D16 run B cycle 8326] prdata 00000026, model 00000027 (paddr 004)
+FAIL 907000000 [D16 run B cycle 8328] prdata 00000027, model 00000028 (paddr 004)
+FAIL 907020000 [D16 run B cycle 8330] prdata 00000028, model 00000029 (paddr 004)
+FAIL 907040000 [D16 run B cycle 8332] prdata 00000029, model 0000002a (paddr 004)
+FAIL 907060000 [D16 run B cycle 8334] prdata 0000002a, model 0000002b (paddr 004)
+FAIL 907080000 [D16 run B cycle 8336] prdata 0000002b, model 0000002c (paddr 004)
+FAIL 2027180000 REQ-ERR-011: [D4] first failure of this row: run stopped (+stop_row)
+[2027180000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart.u_b4.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 122 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 205 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL

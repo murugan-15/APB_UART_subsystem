@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_regs SEED=1 DEFS= MUT=regs_loop_ok PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:22:37Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 1650000 [D4] pslverr 0, expected 1 (paddr 0c pwrite 1 pwdata 000004a4)
+FAIL 1650000 first failure: run stopped (+stop_row=any)
+[1650000] %Fatal: tb_uart_regs.sv:170: Assertion failed in tb_uart_regs.g_bench[0].g_bench[0].check_cycle: stop_row
+%Error: tb/tests/tb_uart_regs.sv:170: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

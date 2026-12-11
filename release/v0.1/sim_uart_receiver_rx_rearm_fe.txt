@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_receiver SEED=1 DEFS= MUT=rx_rearm_fe PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:22:10Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 207420000 idle 0 while busy 0
+FAIL 207420000 first failure: run stopped (+stop_row=any)
+[207420000] %Fatal: tb_uart_receiver.sv:185: Assertion failed in tb_uart_receiver.unnamedblk1: stop_row
+%Error: tb/tests/tb_uart_receiver.sv:185: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

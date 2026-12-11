@@ -1,0 +1,16 @@
+# command: make sim TEST=uart_sync2 SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:21Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER q rose two edges after d                         563
+COVER q fell two edges after d                         567
+COVER q held at RST_VAL in or just after reset         16
+COVER d changed between edges                          267
+COVER reset mid-cycle with both q away from RST_VAL    2
+PASS 10386 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 40us; walltime 0.014 s; speed 2.902 ms/s
+- Verilator: cpu 0.014 s on 1 threads; allocated 8 MB
+# exit code 0; verdict PASS

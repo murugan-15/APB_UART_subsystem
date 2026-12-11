@@ -1,0 +1,119 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS= MUT=tx_odd_live PLUSARGS=+stop_row=REQ-FUNC-012
+# commit: f830fda
+# date: 2026-12-11T17:21:34Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+FAIL 744580000 [D4 run B cycle 6866] uart_tx 0, model 1
+FAIL 744580000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 144)
+FAIL 744585000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744590000 [D4 run B cycle 6867] uart_tx 0, model 1
+FAIL 744590000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 144)
+FAIL 744595000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744600000 [D4 run B cycle 6868] uart_tx 0, model 1
+FAIL 744600000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 145)
+FAIL 744605000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744610000 [D4 run B cycle 6869] uart_tx 0, model 1
+FAIL 744610000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 145)
+FAIL 744615000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744620000 [D4 run B cycle 6870] uart_tx 0, model 1
+FAIL 744620000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 146)
+FAIL 744625000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744630000 [D4 run B cycle 6871] uart_tx 0, model 1
+FAIL 744630000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 146)
+FAIL 744635000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744640000 [D4 run B cycle 6872] uart_tx 0, model 1
+FAIL 744640000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 147)
+FAIL 744645000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744650000 [D4 run B cycle 6873] uart_tx 0, model 1
+FAIL 744650000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 147)
+FAIL 744655000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744660000 [D4 run B cycle 6874] uart_tx 0, model 1
+FAIL 744660000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 148)
+FAIL 744665000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744670000 [D4 run B cycle 6875] uart_tx 0, model 1
+FAIL 744670000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 148)
+FAIL 744675000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744680000 [D4 run B cycle 6876] uart_tx 0, model 1
+FAIL 744680000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 149)
+FAIL 744685000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744690000 [D4 run B cycle 6877] uart_tx 0, model 1
+FAIL 744690000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 149)
+FAIL 744695000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744700000 [D4 run B cycle 6878] uart_tx 0, model 1
+FAIL 744700000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 150)
+FAIL 744705000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744710000 [D4 run B cycle 6879] uart_tx 0, model 1
+FAIL 744710000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 150)
+FAIL 744715000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744720000 [D4 run B cycle 6880] uart_tx 0, model 1
+FAIL 744720000 REQ-FUNC-009: [D4] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 151)
+FAIL 744725000 REQ-FUNC-009: [D4] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 744730000 [D4 run B cycle 6881] uart_tx 0, model 1
+FAIL 744740000 [D4 run B cycle 6882] uart_tx 0, model 1
+FAIL 744750000 [D4 run B cycle 6883] uart_tx 0, model 1
+FAIL 744760000 [D4 run B cycle 6884] uart_tx 0, model 1
+FAIL 744770000 [D4 run B cycle 6885] uart_tx 0, model 1
+FAIL 913420000 [D16 run B cycle 9002] uart_tx 0, model 1
+FAIL 913420000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 144)
+FAIL 913425000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913430000 [D16 run B cycle 9003] uart_tx 0, model 1
+FAIL 913430000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 144)
+FAIL 913435000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913440000 [D16 run B cycle 9004] uart_tx 0, model 1
+FAIL 913440000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 145)
+FAIL 913445000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913450000 [D16 run B cycle 9005] uart_tx 0, model 1
+FAIL 913450000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 145)
+FAIL 913455000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913460000 [D16 run B cycle 9006] uart_tx 0, model 1
+FAIL 913460000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 146)
+FAIL 913465000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913470000 [D16 run B cycle 9007] uart_tx 0, model 1
+FAIL 913470000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 146)
+FAIL 913475000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913480000 [D16 run B cycle 9008] uart_tx 0, model 1
+FAIL 913480000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 147)
+FAIL 913485000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913490000 [D16 run B cycle 9009] uart_tx 0, model 1
+FAIL 913490000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 147)
+FAIL 913495000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913500000 [D16 run B cycle 9010] uart_tx 0, model 1
+FAIL 913500000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 148)
+FAIL 913505000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913510000 [D16 run B cycle 9011] uart_tx 0, model 1
+FAIL 913510000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 148)
+FAIL 913515000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913520000 [D16 run B cycle 9012] uart_tx 0, model 1
+FAIL 913520000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 149)
+FAIL 913525000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913530000 [D16 run B cycle 9013] uart_tx 0, model 1
+FAIL 913530000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 149)
+FAIL 913535000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913540000 [D16 run B cycle 9014] uart_tx 0, model 1
+FAIL 913540000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 150)
+FAIL 913545000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913550000 [D16 run B cycle 9015] uart_tx 0, model 1
+FAIL 913550000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 150)
+FAIL 913555000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913560000 [D16 run B cycle 9016] uart_tx 0, model 1
+FAIL 913560000 REQ-FUNC-009: [D16] uart_tx 0 in bit 9 of 12 of the frame 111111001000 (tick 151)
+FAIL 913565000 REQ-FUNC-009: [D16] [sva] uart_tx 0, expected 1 (TX_EN cleared since the pop)
+FAIL 913570000 [D16 run B cycle 9017] uart_tx 0, model 1
+FAIL 913580000 [D16 run B cycle 9018] uart_tx 0, model 1
+FAIL 913590000 [D16 run B cycle 9019] uart_tx 0, model 1
+FAIL 913600000 [D16 run B cycle 9020] uart_tx 0, model 1
+FAIL 913610000 [D16 run B cycle 9021] uart_tx 0, model 1
+FAIL 2418740000 REQ-FUNC-012: [D4] first failure of this row: run stopped (+stop_row)
+[2418740000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart.u_b4.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 125 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 205 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL

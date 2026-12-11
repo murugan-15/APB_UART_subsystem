@@ -1,0 +1,29 @@
+# command: make sim TEST=uart_transmitter SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:22Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER frame 8N1                                        59
+COVER frame 8E1                                        90
+COVER frame 8O1                                        76
+COVER frame 8N2                                        79
+COVER frame 8E2                                        68
+COVER frame 8O2                                        63
+COVER div 1: a tick every cycle                        48
+COVER div 5 or more                                    163
+COVER back-to-back: the pop on the first tick after a frame end 483
+COVER a byte waiting in a non-tick cycle (the pop waits for a tick) 1122
+COVER a byte waiting on a tick with TX_EN 0 (no pop)   400
+COVER TX_EN 0 during a frame (the frame finishes)      2217
+COVER a format change during a frame                   12100
+COVER done: frame end with the FIFO empty              144
+COVER no done: frame end with bytes waiting            398
+COVER a push in the done cycle (done still set)        1
+COVER reset mid-frame: tx and idle 1 at once           1
+COVER one-hot bytes decoded by the monitor             26
+PASS 1329734 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 3ms; walltime 1.690 s; speed 1.957 ms/s
+- Verilator: cpu 1.690 s on 1 threads; allocated 55 MB
+# exit code 0; verdict PASS

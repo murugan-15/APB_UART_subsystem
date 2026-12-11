@@ -1,0 +1,61 @@
+# command: make sim TEST=uart_regs SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:03Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER PSLVERR: unmapped offset                         2142
+COVER PSLVERR: misaligned offset                       3349
+COVER PSLVERR: a high paddr bit                        1246
+COVER PSLVERR: write RXDATA                            7335
+COVER PSLVERR: write STATUS                            9915
+COVER PSLVERR: write VERSION                           9808
+COVER PSLVERR: read TXDATA                             3285
+COVER PSLVERR: BAUDDIV 0                               1654
+COVER PSLVERR: RX_THR 0                                890
+COVER PSLVERR: RX_THR above DEPTH                      916
+COVER PSLVERR: LOOPBACK 1                              463
+COVER PSLVERR: (no error) RX_THR equal to DEPTH accepted 1612
+COVER read RXDATA                                      12218
+COVER read STATUS                                      9795
+COVER read CTRL                                        9802
+COVER read BAUDDIV                                     9621
+COVER read INT_EN                                      9946
+COVER read INT_STATUS                                  9694
+COVER read VERSION                                     9859
+COVER write TXDATA                                     16330
+COVER write CTRL                                       7465
+COVER write BAUDDIV                                    8163
+COVER write INT_EN                                     9602
+COVER write INT_STATUS                                 9875
+COVER irq high from INT_STATUS bit 0                   105394
+COVER irq high from INT_STATUS bit 1                   238555
+COVER irq high from INT_STATUS bit 2                   148713
+COVER irq high from INT_STATUS bit 3                   63194
+COVER irq high from INT_STATUS bit 4                   162177
+COVER irq high from INT_STATUS bit 5                   38941
+COVER irq high from INT_STATUS bit 6                   41329
+COVER irq high from INT_STATUS bit 7                   209747
+COVER INT_STATUS bit 3 set, then read as 1             689
+COVER INT_STATUS bit 4 set, then read as 1             1611
+COVER INT_STATUS bit 5 set, then read as 1             433
+COVER INT_STATUS bit 6 set, then read as 1             447
+COVER INT_STATUS bit 7 set, then read as 1             2282
+COVER TX_OVF beside a transmitter pop: tx_push 0 (D-029) 40
+COVER RX push stored beside a read of a full RX FIFO (D-036) 637
+COVER W1C clears a set bit: read as 0                  3901
+COVER W1C and a set of the same bit: read as 1 (the set wins) 339
+COVER PENABLE with PSEL low (another slave's Access): no effect 10226
+COVER BAUDDIV load                                     4321
+COVER BAUDDIV pending while a state machine is busy    213835
+COVER BAUDDIV write in the load cycle stays pending    38
+COVER STATUS read in the load cycle: BAUD_PEND 1       51
+COVER RX timeout hit with the RX FIFO empty: no live bit 7210
+COVER RXDATA read of an empty RX FIFO                  617
+COVER RX level equal to RX_THR: live bit 1             63137
+COVER reset between edges: CTRL fields, div, irq at once 3
+PASS 3613017 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 2ms; walltime 2.396 s; speed 626.175 us/s
+- Verilator: cpu 2.388 s on 1 threads; allocated 162 MB
+# exit code 0; verdict PASS

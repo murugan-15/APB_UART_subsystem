@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_transmitter SEED=1 DEFS= MUT=tx_sync_rst PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:22:00Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 183803000 tx or idle not 1 at once after a reset mid-frame
+FAIL 183803000 first failure: run stopped (+stop_row=any)
+[183803000] %Fatal: tb_uart_transmitter.sv:297: Assertion failed in tb_uart_transmitter.unnamedblk5: stop_row
+%Error: tb/tests/tb_uart_transmitter.sv:297: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

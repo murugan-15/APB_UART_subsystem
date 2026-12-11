@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_fifo SEED=1 DEFS= MUT=fifo_pop_empty PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:11:29Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 50000 D4: empty 0 at count 0
+FAIL 50000 first failure: run stopped (+stop_row=any)
+[50000] %Fatal: tb_uart_fifo.sv:87: Assertion failed in tb_uart_fifo.g_cfg[0]: stop_row
+%Error: tb/tests/tb_uart_fifo.sv:87: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

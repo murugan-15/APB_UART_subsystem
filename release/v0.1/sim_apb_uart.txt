@@ -1,0 +1,246 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T16:58:39Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-IF-001   D4   TXDATA write, TX FIFO full                           375
+COVER REQ-IF-001   D4   transfer, RX FIFO empty                              18230
+COVER REQ-IF-001   D4   transfer, RX FIFO full                               3181
+COVER REQ-IF-002   D4   TXDATA write at TX level 0, mid, D-1, D              4 of 4
+COVER REQ-IF-002   D4   TXDATA write, TX full, shifter pop                   2
+COVER REQ-IF-003   D4   empty read, no push                                  322
+COVER REQ-IF-003   D4   empty read with a push, then that byte read          4
+COVER REQ-IF-003   D4   empty read after a nonzero pop                       324
+COVER REQ-IF-004   D4   RXDATA read at RX level 0 to D                       5 of 5
+COVER REQ-IF-004   D4   RXDATA read, RX full, push                           32
+COVER REQ-IF-004   D4   RXDATA read, RX empty, push                          4
+COVER REQ-IF-005   D4   RXDATA read at RX level 1 to D                       4 of 4
+COVER REQ-IF-005   D4   RXDATA read, RX full, push                           32
+COVER REQ-IF-006   D4   read at model level 3 to D, then a read              2 of 2
+COVER REQ-IF-006   D4   read at level 2, a push, then a read                 4
+COVER REQ-IF-006   D4   RXDATA read, RX full, push                           32
+COVER REQ-IF-007   D4   TXDATA write at model level 0 to D-1                 4 of 4
+COVER REQ-IF-007   D4   TXDATA write at D-1, shifter pop                     1
+COVER REQ-IF-008   D4   errored read: no register, PADDR[1:0], TXDATA        3 of 3
+COVER REQ-IF-009   D4   legal offset and direction pairs                     12 of 12
+COVER REQ-IF-009   D4   BAUDDIV write of 1                                   100
+COVER REQ-IF-009   D4   CTRL write, RX_THR 1                                 209
+COVER REQ-IF-009   D4   CTRL write, RX_THR DEPTH                             74
+COVER REQ-IF-011   D4   pair then read-back, TX_OVF clear                    12 of 12
+COVER REQ-IF-011   D4   pair then read-back, TX_OVF set                      12 of 12
+COVER REQ-IF-012   D4   idle cycle, TX full, TX_OVF clear                    8652
+COVER REQ-IF-012   D4   Setup cycle of each legal pair                       12 of 12
+COVER REQ-IF-012   D4   transfers back to back                               20240
+COVER REQ-IF-013   D4   unnamed bits written, then read: CTRL BAUD EN INT    4 of 4
+COVER REQ-IF-013   D4   RXDATA read of a byte with FE and PE                 4
+COVER REQ-IF-013   D4   VERSION read                                         182
+COVER REQ-FUNC-001 D4   INT_STATUS[3]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D4   INT_STATUS[4]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D4   INT_STATUS[5]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D4   INT_STATUS[6]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D4   INT_STATUS[7]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D4   INT_STATUS[4] set in its W1C clear cycle, then read  8
+COVER REQ-FUNC-001 D4   INT_STATUS[5] set in its W1C clear cycle, then read  3
+COVER REQ-FUNC-001 D4   INT_STATUS[6] set in its W1C clear cycle, then read  1
+COVER REQ-FUNC-001 D4   INT_STATUS[7] set in its W1C clear cycle, then read  1
+COVER REQ-FUNC-002 D4   read at full beside a push, then DEPTH reads to it   1
+COVER REQ-FUNC-003 D4   read with entries behind: FE, PE, both, clean after  4 of 4
+COVER REQ-FUNC-004 D4   BAUDDIV write: TX frame, RX frame, both, idle        4 of 4
+COVER REQ-FUNC-004 D4   BAUDDIV write while one is held                      246
+COVER REQ-FUNC-004 D4   0x55 8N1 frame popped in a load cycle                1
+COVER REQ-FUNC-004 D4   load cycle during a break on uart_rx                 4
+COVER REQ-FUNC-005 D4   BAUDDIV read: reset, held, loaded, after a 0         4 of 4
+COVER REQ-FUNC-006 D4   STATUS read: held, load cycle, loaded, after 0, none 5 of 5
+COVER REQ-FUNC-007 D4   irq raised by each source alone                      8 of 8
+COVER REQ-FUNC-007 D4   each source active with its INT_EN bit 0             8 of 8
+COVER REQ-FUNC-007 D4   RX level at RX_THR, at RX_THR - 1                    2 of 2
+COVER REQ-FUNC-007 D4   two sources, one cleared, irq stays high             99
+COVER REQ-FUNC-008 D4   filled with TX_EN 0, enabled, all sent               3
+COVER REQ-FUNC-008 D4   TX_EN cleared with bytes in the TX FIFO              26
+COVER REQ-FUNC-009 D4   TX_EN cleared: pop cycle, data, parity, last stop    4 of 4
+COVER REQ-FUNC-013 D4   end empty, end bytes left, write at end, last pop, TX_EN 0 5 of 5
+COVER REQ-FUNC-013 D4   TX_DONE set with INT_EN 0x80 (irq marks the cycle)   2
+COVER REQ-FUNC-015 D4   whole frames: 8N1, 8E1, 8O1, 8N2, 8E2                5 of 5
+COVER REQ-FUNC-015 D4   bytes 00, FF, 55, AA, one-hot bit 0 to 7             12 of 12
+COVER REQ-FUNC-015 D4   BAUDDIV 1, BAUDDIV 109                               2 of 2
+COVER REQ-FUNC-015 D4   popped at the first tick after a frame's end         99
+COVER REQ-FUNC-017 D4   STATUS read: TX full, TX D-1, TX empty, RX full, RX empty 5 of 5
+COVER REQ-FUNC-018 D4   STATUS read: empty mid-frame, empty idle, waiting TX_EN 0 3 of 3
+COVER REQ-FUNC-019 D4   INT_STATUS read: each live bit, after a write of 1   4 of 4
+COVER REQ-ERR-001  D4   write at full, no pop; with a pop; each then drained 2 of 2
+COVER REQ-ERR-002  D4   TX_OVF cleared, write at full (no pop, pop), read set 2 of 2
+COVER REQ-ERR-003  D4   empty read (no push, push), STATUS read, byte read   2 of 2
+COVER REQ-ERR-004  D4   read of each offset with no register: 4088 of 4088   4088
+COVER REQ-ERR-004  D4   write of each offset with no register: 4088 of 4088  4088
+COVER REQ-ERR-005  D4   write RX, STATUS, VERSION: RX empty; RX not, TX full 6 of 6
+COVER REQ-ERR-006  D4   TXDATA read: TX empty, TX full                       2 of 2
+COVER REQ-ERR-007  D4   each error kind, TX full, RX not empty, TX_OVF 0     12 of 12
+COVER REQ-ERR-008  D4   one, in a row, new byte, before read, after rd+push; rd+push 6 of 6
+COVER REQ-ERR-009  D4   RX_OVR set, read, cleared, set again; set in its clear 2 of 2
+COVER REQ-ERR-010  D4   overrun of a byte with FE, PE, both (both bits 0 before) 3 of 3
+COVER REQ-ERR-013  D4   FE alone, PE alone, both, set while set, set in its clear 5 of 5
+COVER REQ-ERR-014  D4   BAUDDIV write of 0, DIV 0 high bits set, of 1, 0 held 4 of 4
+COVER REQ-ERR-015  D4   CTRL RX_THR 0, DEPTH + 1, 511, other fields differ   3 of 3
+COVER REQ-ERR-016  D4   LOOPBACK 1: legal fields differ; RX_THR bad; CTRL read 2 of 2
+COVER REQ-TIM-001  D4   reached 640 704 768; one short of each; read at it; format 8 of 8
+COVER REQ-TIM-002  D4   restart: stored, dropped, read, then reached; empty rd; rd+push 5 of 5
+COVER REQ-TIM-003  D4   3+ intervals at N 1, 2, 1000+, 65535; load below the count 5 of 5
+COVER line         D4   frames decoded on uart_tx                            20
+COVER line         D4   frames decoded on uart_rx                            17
+COVER REQ-FUNC-023 D4   VERSION read, this build's DEPTH                     182
+COVER REQ-FUNC-023 D4   VERSION read after a write to VERSION                156
+COVER REQ-FUNC-010 D4   RX_EN 0: frame, drain read, cleared edge to tick; set 4 of 4
+COVER REQ-FUNC-011 D4   RX_EN cleared: after the tick, data, parity, stop, full 5 of 5
+COVER REQ-FUNC-012 D4   format written: TX frame, TX shortened, pop, RX, edge 5 of 5
+COVER REQ-FUNC-012 D4   field written alone in a TX frame with a byte queued, the next frame shows it and matches the reference: PARITY_EN, PARITY_ODD, STOP2 3 of 3
+COVER REQ-FUNC-012 D4   field written alone in an RX frame, push checked: PARITY_EN, PARITY_ODD, STOP2 3 of 3
+COVER REQ-FUNC-016 D4   format x byte class, push the reference and the scoreboard accept 72 of 72
+COVER REQ-FUNC-016 D4   back-to-back frame accepted, per format              6 of 6
+COVER REQ-FUNC-016 D4   falling edge at each cycle position, BAUDDIV 4       4 of 4
+COVER REQ-FUNC-016 D4   0x00 with a high spike at tick 8, received 0x00      1
+COVER REQ-FUNC-020 D4   false start of 1 to 7 ticks                          7 of 7
+COVER REQ-FUNC-020 D4   a frame at once after a 7-tick pulse                 1
+COVER REQ-FUNC-021 D4   re-arm 8N1, 8E1; good stop no re-arm; at a false start 4 of 4
+COVER REQ-ERR-011  D4   FE: 8N1, parity, STOP2; second stop bit 0 (UB-03)    4 of 4
+COVER REQ-ERR-012  D4   PE: [odd][wrong][odd ones]                           8 of 8
+COVER REQ-ERR-012  D4   PARITY_EN 0, data a check would flag                 65
+COVER REQ-RST-001  D4   reset in a TX frame, an RX frame, both FIFOs not empty, a sticky bit set, idle after traffic, between edges 6 of 6
+COVER REQ-RST-001  D4   Setup at the second edge: read, write; first read of STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS 7 of 7
+COVER REQ-IF-001   D16  TXDATA write, TX FIFO full                           363
+COVER REQ-IF-001   D16  transfer, RX FIFO empty                              18314
+COVER REQ-IF-001   D16  transfer, RX FIFO full                               3162
+COVER REQ-IF-002   D16  TXDATA write at TX level 0, mid, D-1, D              4 of 4
+COVER REQ-IF-002   D16  TXDATA write, TX full, shifter pop                   2
+COVER REQ-IF-003   D16  empty read, no push                                  322
+COVER REQ-IF-003   D16  empty read with a push, then that byte read          4
+COVER REQ-IF-003   D16  empty read after a nonzero pop                       324
+COVER REQ-IF-004   D16  RXDATA read at RX level 0 to D                       17 of 17
+COVER REQ-IF-004   D16  RXDATA read, RX full, push                           32
+COVER REQ-IF-004   D16  RXDATA read, RX empty, push                          4
+COVER REQ-IF-005   D16  RXDATA read at RX level 1 to D                       16 of 16
+COVER REQ-IF-005   D16  RXDATA read, RX full, push                           32
+COVER REQ-IF-006   D16  read at model level 3 to D, then a read              14 of 14
+COVER REQ-IF-006   D16  read at level 2, a push, then a read                 4
+COVER REQ-IF-006   D16  RXDATA read, RX full, push                           32
+COVER REQ-IF-007   D16  TXDATA write at model level 0 to D-1                 16 of 16
+COVER REQ-IF-007   D16  TXDATA write at D-1, shifter pop                     1
+COVER REQ-IF-008   D16  errored read: no register, PADDR[1:0], TXDATA        3 of 3
+COVER REQ-IF-009   D16  legal offset and direction pairs                     12 of 12
+COVER REQ-IF-009   D16  BAUDDIV write of 1                                   100
+COVER REQ-IF-009   D16  CTRL write, RX_THR 1                                 148
+COVER REQ-IF-009   D16  CTRL write, RX_THR DEPTH                             24
+COVER REQ-IF-011   D16  pair then read-back, TX_OVF clear                    12 of 12
+COVER REQ-IF-011   D16  pair then read-back, TX_OVF set                      12 of 12
+COVER REQ-IF-012   D16  idle cycle, TX full, TX_OVF clear                    1666
+COVER REQ-IF-012   D16  Setup cycle of each legal pair                       12 of 12
+COVER REQ-IF-012   D16  transfers back to back                               20504
+COVER REQ-IF-013   D16  unnamed bits written, then read: CTRL BAUD EN INT    4 of 4
+COVER REQ-IF-013   D16  RXDATA read of a byte with FE and PE                 4
+COVER REQ-IF-013   D16  VERSION read                                         182
+COVER REQ-FUNC-001 D16  INT_STATUS[3]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D16  INT_STATUS[4]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D16  INT_STATUS[5]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D16  INT_STATUS[6]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D16  INT_STATUS[7]: write 1 set, 0 set, 1 clear; read     3 of 3
+COVER REQ-FUNC-001 D16  INT_STATUS[4] set in its W1C clear cycle, then read  8
+COVER REQ-FUNC-001 D16  INT_STATUS[5] set in its W1C clear cycle, then read  3
+COVER REQ-FUNC-001 D16  INT_STATUS[6] set in its W1C clear cycle, then read  1
+COVER REQ-FUNC-001 D16  INT_STATUS[7] set in its W1C clear cycle, then read  1
+COVER REQ-FUNC-002 D16  read at full beside a push, then DEPTH reads to it   1
+COVER REQ-FUNC-003 D16  read with entries behind: FE, PE, both, clean after  4 of 4
+COVER REQ-FUNC-004 D16  BAUDDIV write: TX frame, RX frame, both, idle        4 of 4
+COVER REQ-FUNC-004 D16  BAUDDIV write while one is held                      246
+COVER REQ-FUNC-004 D16  0x55 8N1 frame popped in a load cycle                1
+COVER REQ-FUNC-004 D16  load cycle during a break on uart_rx                 4
+COVER REQ-FUNC-005 D16  BAUDDIV read: reset, held, loaded, after a 0         4 of 4
+COVER REQ-FUNC-006 D16  STATUS read: held, load cycle, loaded, after 0, none 5 of 5
+COVER REQ-FUNC-007 D16  irq raised by each source alone                      8 of 8
+COVER REQ-FUNC-007 D16  each source active with its INT_EN bit 0             8 of 8
+COVER REQ-FUNC-007 D16  RX level at RX_THR, at RX_THR - 1                    2 of 2
+COVER REQ-FUNC-007 D16  two sources, one cleared, irq stays high             86
+COVER REQ-FUNC-008 D16  filled with TX_EN 0, enabled, all sent               3
+COVER REQ-FUNC-008 D16  TX_EN cleared with bytes in the TX FIFO              26
+COVER REQ-FUNC-009 D16  TX_EN cleared: pop cycle, data, parity, last stop    4 of 4
+COVER REQ-FUNC-013 D16  end empty, end bytes left, write at end, last pop, TX_EN 0 5 of 5
+COVER REQ-FUNC-013 D16  TX_DONE set with INT_EN 0x80 (irq marks the cycle)   2
+COVER REQ-FUNC-015 D16  whole frames: 8N1, 8E1, 8O1, 8N2, 8E2                5 of 5
+COVER REQ-FUNC-015 D16  bytes 00, FF, 55, AA, one-hot bit 0 to 7             12 of 12
+COVER REQ-FUNC-015 D16  BAUDDIV 1, BAUDDIV 109                               2 of 2
+COVER REQ-FUNC-015 D16  popped at the first tick after a frame's end         182
+COVER REQ-FUNC-017 D16  STATUS read: TX full, TX D-1, TX empty, RX full, RX empty 5 of 5
+COVER REQ-FUNC-018 D16  STATUS read: empty mid-frame, empty idle, waiting TX_EN 0 3 of 3
+COVER REQ-FUNC-019 D16  INT_STATUS read: each live bit, after a write of 1   4 of 4
+COVER REQ-ERR-001  D16  write at full, no pop; with a pop; each then drained 2 of 2
+COVER REQ-ERR-002  D16  TX_OVF cleared, write at full (no pop, pop), read set 2 of 2
+COVER REQ-ERR-003  D16  empty read (no push, push), STATUS read, byte read   2 of 2
+COVER REQ-ERR-004  D16  read of each offset with no register: 4088 of 4088   4088
+COVER REQ-ERR-004  D16  write of each offset with no register: 4088 of 4088  4088
+COVER REQ-ERR-005  D16  write RX, STATUS, VERSION: RX empty; RX not, TX full 6 of 6
+COVER REQ-ERR-006  D16  TXDATA read: TX empty, TX full                       2 of 2
+COVER REQ-ERR-007  D16  each error kind, TX full, RX not empty, TX_OVF 0     12 of 12
+COVER REQ-ERR-008  D16  one, in a row, new byte, before read, after rd+push; rd+push 6 of 6
+COVER REQ-ERR-009  D16  RX_OVR set, read, cleared, set again; set in its clear 2 of 2
+COVER REQ-ERR-010  D16  overrun of a byte with FE, PE, both (both bits 0 before) 3 of 3
+COVER REQ-ERR-013  D16  FE alone, PE alone, both, set while set, set in its clear 5 of 5
+COVER REQ-ERR-014  D16  BAUDDIV write of 0, DIV 0 high bits set, of 1, 0 held 4 of 4
+COVER REQ-ERR-015  D16  CTRL RX_THR 0, DEPTH + 1, 511, other fields differ   3 of 3
+COVER REQ-ERR-016  D16  LOOPBACK 1: legal fields differ; RX_THR bad; CTRL read 2 of 2
+COVER REQ-TIM-001  D16  reached 640 704 768; one short of each; read at it; format 8 of 8
+COVER REQ-TIM-002  D16  restart: stored, dropped, read, then reached; empty rd; rd+push 5 of 5
+COVER REQ-TIM-003  D16  3+ intervals at N 1, 2, 1000+, 65535; load below the count 5 of 5
+COVER line         D16  frames decoded on uart_tx                            43
+COVER line         D16  frames decoded on uart_rx                            41
+COVER REQ-FUNC-023 D16  VERSION read, this build's DEPTH                     182
+COVER REQ-FUNC-023 D16  VERSION read after a write to VERSION                156
+COVER REQ-FUNC-010 D16  RX_EN 0: frame, drain read, cleared edge to tick; set 4 of 4
+COVER REQ-FUNC-011 D16  RX_EN cleared: after the tick, data, parity, stop, full 5 of 5
+COVER REQ-FUNC-012 D16  format written: TX frame, TX shortened, pop, RX, edge 5 of 5
+COVER REQ-FUNC-012 D16  field written alone in a TX frame with a byte queued, the next frame shows it and matches the reference: PARITY_EN, PARITY_ODD, STOP2 3 of 3
+COVER REQ-FUNC-012 D16  field written alone in an RX frame, push checked: PARITY_EN, PARITY_ODD, STOP2 3 of 3
+COVER REQ-FUNC-016 D16  format x byte class, push the reference and the scoreboard accept 72 of 72
+COVER REQ-FUNC-016 D16  back-to-back frame accepted, per format              6 of 6
+COVER REQ-FUNC-016 D16  falling edge at each cycle position, BAUDDIV 4       4 of 4
+COVER REQ-FUNC-016 D16  0x00 with a high spike at tick 8, received 0x00      1
+COVER REQ-FUNC-020 D16  false start of 1 to 7 ticks                          7 of 7
+COVER REQ-FUNC-020 D16  a frame at once after a 7-tick pulse                 1
+COVER REQ-FUNC-021 D16  re-arm 8N1, 8E1; good stop no re-arm; at a false start 4 of 4
+COVER REQ-ERR-011  D16  FE: 8N1, parity, STOP2; second stop bit 0 (UB-03)    4 of 4
+COVER REQ-ERR-012  D16  PE: [odd][wrong][odd ones]                           8 of 8
+COVER REQ-ERR-012  D16  PARITY_EN 0, data a check would flag                 93
+COVER REQ-RST-001  D16  reset in a TX frame, an RX frame, both FIFOs not empty, a sticky bit set, idle after traffic, between edges 6 of 6
+COVER REQ-RST-001  D16  Setup at the second edge: read, write; first read of STATUS, CTRL, BAUDDIV, INT_EN, INT_STATUS 7 of 7
+COVER run A replayed, DEPTH 4 (cycles)                 28833
+COVER run B replayed, DEPTH 4 (cycles)                 12846
+COVER run A replayed, DEPTH 16 (cycles)                29001
+COVER run B replayed, DEPTH 16 (cycles)                18846
+PASS 13663860 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 11ms; walltime 37.980 s; speed 294.348 us/s
+- Verilator: cpu 37.964 s on 1 threads; allocated 309 MB
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+DECODE [D4] 8N1 BAUDDIV 1: 42 frames popped, 42 bytes decoded, match
+DECODE [D4] 8N1 BAUDDIV 2: 3 frames popped, 3 bytes decoded, match
+DECODE [D4] 8N2 BAUDDIV 1: 15 frames popped, 15 bytes decoded, match
+DECODE [D4] 8N2 BAUDDIV 2: 3 frames popped, 3 bytes decoded, match
+DECODE [D4] 8E1 BAUDDIV 1: 34 frames popped, 34 bytes decoded, match
+DECODE [D4] 8E2 BAUDDIV 1: 13 frames popped, 13 bytes decoded, match
+DECODE [D4] 8E2 BAUDDIV 109: 2 frames popped, 2 bytes decoded, match
+DECODE [D4] 8O1 BAUDDIV 1: 14 frames popped, 14 bytes decoded, match
+DECODE [D4] 8O2 BAUDDIV 1: 1 frames popped, 1 bytes decoded, match
+DECODE [D16] 8N1 BAUDDIV 1: 90 frames popped, 90 bytes decoded, match
+DECODE [D16] 8N1 BAUDDIV 2: 15 frames popped, 15 bytes decoded, match
+DECODE [D16] 8N2 BAUDDIV 1: 15 frames popped, 15 bytes decoded, match
+DECODE [D16] 8N2 BAUDDIV 2: 3 frames popped, 3 bytes decoded, match
+DECODE [D16] 8E1 BAUDDIV 1: 14 frames popped, 14 bytes decoded, match
+DECODE [D16] 8E2 BAUDDIV 1: 13 frames popped, 13 bytes decoded, match
+DECODE [D16] 8E2 BAUDDIV 109: 2 frames popped, 2 bytes decoded, match
+DECODE [D16] 8O1 BAUDDIV 1: 14 frames popped, 14 bytes decoded, match
+DECODE [D16] 8O2 BAUDDIV 1: 44 frames popped, 44 bytes decoded, match
+DECODE 18 decoder runs, 0 failed, 0 not judged
+# exit code 0; verdict PASS

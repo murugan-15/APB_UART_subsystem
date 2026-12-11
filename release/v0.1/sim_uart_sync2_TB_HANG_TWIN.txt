@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_sync2 SEED=1 DEFS=TB_HANG_TWIN MUT= PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:11:29Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 40100000 edge 4010: q3 101, expected 000
+FAIL 40100000 first failure: run stopped (+stop_row=any)
+[40100000] %Fatal: tb_uart_sync2.sv:67: Assertion failed in tb_uart_sync2: stop_row
+%Error: tb/tests/tb_uart_sync2.sv:67: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

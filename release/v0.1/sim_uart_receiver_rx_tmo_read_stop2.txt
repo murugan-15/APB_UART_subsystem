@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_receiver SEED=1 DEFS= MUT=rx_tmo_read_stop2 PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:22:26Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 7774510000 tmo_hit 1, expected 0 (count 636, limit 640)
+FAIL 7774510000 first failure: run stopped (+stop_row=any)
+[7774510000] %Fatal: tb_uart_receiver.sv:169: Assertion failed in tb_uart_receiver.unnamedblk1.timeout_ref: stop_row
+%Error: tb/tests/tb_uart_receiver.sv:169: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

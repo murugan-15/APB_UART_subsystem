@@ -1,0 +1,96 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS= MUT=tx_fmt_live PLUSARGS=+stop_row=REQ-FUNC-012
+# commit: f830fda
+# date: 2026-12-11T17:28:34Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+FAIL 739850000 [D4 run B cycle 6393] uart_tx 1, model 0
+FAIL 739860000 [D4 run B cycle 6394] uart_tx 1, model 0
+FAIL 739870000 [D4 run B cycle 6395] uart_tx 1, model 0
+FAIL 739880000 [D4 run B cycle 6396] uart_tx 1, model 0
+FAIL 739890000 [D4 run B cycle 6397] uart_tx 1, model 0
+FAIL 739900000 [D4 run B cycle 6398] uart_tx 1, model 0
+FAIL 739910000 [D4 run B cycle 6399] uart_tx 1, model 0
+FAIL 739920000 [D4 run B cycle 6400] uart_tx 1, model 0
+FAIL 739930000 [D4 run B cycle 6401] uart_tx 1, model 0
+FAIL 739940000 [D4 run B cycle 6402] uart_tx 1, model 0
+FAIL 739950000 [D4 run B cycle 6403] uart_tx 1, model 0
+FAIL 739960000 [D4 run B cycle 6404] uart_tx 1, model 0
+FAIL 739970000 [D4 run B cycle 6405] uart_tx 1, model 0
+FAIL 739980000 [D4 run B cycle 6406] uart_tx 1, model 0
+FAIL 739990000 [D4 run B cycle 6407] uart_tx 1, model 0
+FAIL 740000000 [D4 run B cycle 6408] uart_tx 1, model 0
+FAIL 740650000 [D4 run B cycle 6473] uart_tx 0, model 1
+FAIL 740660000 [D4 run B cycle 6474] uart_tx 0, model 1
+FAIL 740670000 [D4 run B cycle 6475] uart_tx 0, model 1
+FAIL 740680000 [D4 run B cycle 6476] uart_tx 0, model 1
+FAIL 741690000 REQ-FUNC-009: [D4] shifter pop while a frame is in flight
+FAIL 741695000 REQ-FUNC-009: [D4] [sva] shifter pop while a frame is in flight
+FAIL 754700000 REQ-FUNC-009: [D4] shifter pop while a frame is in flight
+FAIL 754705000 REQ-FUNC-009: [D4] [sva] shifter pop while a frame is in flight
+FAIL 762260000 REQ-FUNC-009: [D4] shifter pop while a frame is in flight
+FAIL 762265000 REQ-FUNC-009: [D4] [sva] shifter pop while a frame is in flight
+FAIL 793300000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793305000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793310000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793315000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793320000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793325000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793330000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793335000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793340000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793345000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793350000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793355000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793360000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793365000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793370000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793375000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793380000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793385000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793390000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793395000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793400000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793405000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793410000 REQ-FUNC-007: [D4] irq 0, sources 10000001, INT_EN 10110110
+FAIL 793415000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10000001, INT_EN 10110110
+FAIL 908690000 [D16 run B cycle 8529] uart_tx 1, model 0
+FAIL 908700000 [D16 run B cycle 8530] uart_tx 1, model 0
+FAIL 908710000 [D16 run B cycle 8531] uart_tx 1, model 0
+FAIL 908720000 [D16 run B cycle 8532] uart_tx 1, model 0
+FAIL 908730000 [D16 run B cycle 8533] uart_tx 1, model 0
+FAIL 908740000 [D16 run B cycle 8534] uart_tx 1, model 0
+FAIL 908750000 [D16 run B cycle 8535] uart_tx 1, model 0
+FAIL 908760000 [D16 run B cycle 8536] uart_tx 1, model 0
+FAIL 908770000 [D16 run B cycle 8537] uart_tx 1, model 0
+FAIL 908780000 [D16 run B cycle 8538] uart_tx 1, model 0
+FAIL 908790000 [D16 run B cycle 8539] uart_tx 1, model 0
+FAIL 908800000 [D16 run B cycle 8540] uart_tx 1, model 0
+FAIL 908810000 [D16 run B cycle 8541] uart_tx 1, model 0
+FAIL 908820000 [D16 run B cycle 8542] uart_tx 1, model 0
+FAIL 908830000 [D16 run B cycle 8543] uart_tx 1, model 0
+FAIL 908840000 [D16 run B cycle 8544] uart_tx 1, model 0
+FAIL 909490000 [D16 run B cycle 8609] uart_tx 0, model 1
+FAIL 909500000 [D16 run B cycle 8610] uart_tx 0, model 1
+FAIL 909510000 [D16 run B cycle 8611] uart_tx 0, model 1
+FAIL 909520000 [D16 run B cycle 8612] uart_tx 0, model 1
+FAIL 910530000 REQ-FUNC-009: [D16] shifter pop while a frame is in flight
+FAIL 910535000 REQ-FUNC-009: [D16] [sva] shifter pop while a frame is in flight
+FAIL 923540000 REQ-FUNC-009: [D16] shifter pop while a frame is in flight
+FAIL 923545000 REQ-FUNC-009: [D16] [sva] shifter pop while a frame is in flight
+FAIL 931100000 REQ-FUNC-009: [D16] shifter pop while a frame is in flight
+FAIL 931105000 REQ-FUNC-009: [D16] [sva] shifter pop while a frame is in flight
+FAIL 961830000 REQ-FUNC-012: [D16] shifter pop while a frame is in flight
+FAIL 961830000 REQ-FUNC-012: [D16] first failure of this row: run stopped (+stop_row)
+[961830000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart.u_b16.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 97 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 67 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL
