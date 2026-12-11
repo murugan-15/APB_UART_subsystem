@@ -329,7 +329,7 @@ if test and os.environ.get("TEST_EXTRA_IMPORT"):      # "pin:module", to plant a
 def inside(path):
     r = os.path.realpath(path)
     return r.startswith(os.path.realpath(pyenv) + os.sep)
-IMPORTS = {"pyslang": "pyslang", "systemrdl-compiler": "systemrdl"}
+IMPORTS = {"pyslang": "pyslang", "systemrdl-compiler": "systemrdl", "charset-normalizer": "charset_normalizer"}
 EXTRA_SCRIPTS = {"peakrdl": ["peakrdl"]}    # the `peakrdl` command comes from the dependency peakrdl-cli, not from the pinned meta package
 if test and hide:
     sys.modules[hide] = None            # the import below then fails, as for a module that is not installed
