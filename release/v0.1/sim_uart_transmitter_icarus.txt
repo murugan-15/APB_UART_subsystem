@@ -1,0 +1,27 @@
+# command: make sim TEST=uart_transmitter SEED=1 SIM=icarus DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:24Z
+# tools: Icarus Verilog version 13.0 (stable) (v13_0-dirty)
+SEED 1 (state 1)
+FST info: dumpfile build/sim/uart_transmitter_icarus/wave.fst opened for output.
+COVER frame 8N1                                        59
+COVER frame 8E1                                        90
+COVER frame 8O1                                        76
+COVER frame 8N2                                        79
+COVER frame 8E2                                        68
+COVER frame 8O2                                        63
+COVER div 1: a tick every cycle                        48
+COVER div 5 or more                                    163
+COVER back-to-back: the pop on the first tick after a frame end 483
+COVER a byte waiting in a non-tick cycle (the pop waits for a tick) 1122
+COVER a byte waiting on a tick with TX_EN 0 (no pop)   400
+COVER TX_EN 0 during a frame (the frame finishes)      2217
+COVER a format change during a frame                   12100
+COVER done: frame end with the FIFO empty              144
+COVER no done: frame end with bytes waiting            398
+COVER a push in the done cycle (done still set)        1
+COVER reset mid-frame: tx and idle 1 at once           1
+COVER one-hot bytes decoded by the monitor             26
+PASS 1329734 checks
+tb/common/tb_check.svh:97: $finish called at 3307690000 (1ps)
+# exit code 0; verdict PASS

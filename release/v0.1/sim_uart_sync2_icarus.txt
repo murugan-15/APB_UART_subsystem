@@ -1,0 +1,14 @@
+# command: make sim TEST=uart_sync2 SEED=1 SIM=icarus DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:22Z
+# tools: Icarus Verilog version 13.0 (stable) (v13_0-dirty)
+SEED 1 (state 1)
+FST info: dumpfile build/sim/uart_sync2_icarus/wave.fst opened for output.
+COVER q rose two edges after d                         563
+COVER q fell two edges after d                         567
+COVER q held at RST_VAL in or just after reset         16
+COVER d changed between edges                          267
+COVER reset mid-cycle with both q away from RST_VAL    2
+PASS 10387 checks
+tb/common/tb_check.svh:97: $finish called at 40005000 (1ps)
+# exit code 0; verdict PASS

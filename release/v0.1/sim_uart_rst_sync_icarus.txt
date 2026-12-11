@@ -1,0 +1,17 @@
+# command: make sim TEST=uart_rst_sync SEED=1 SIM=icarus DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:21Z
+# tools: Icarus Verilog version 13.0 (stable) (v13_0-dirty)
+SEED 1 (state 1)
+FST info: dumpfile build/sim/uart_rst_sync_icarus/wave.fst opened for output.
+COVER power-up: rst_n low at 20 falling edges          1
+COVER D-098: rst_n released two edges after presetn rises at an edge 206
+COVER rst_n released at the second edge after a rise inside a cycle 190
+COVER rst_n released at the second edge after a rise at an edge 206
+COVER rst_n low at once after an assertion inside a cycle 404
+COVER rst_n low at once in the release window (one edge high) 10
+COVER rst_n low and held with the clock stopped        1
+COVER glitch shorter than a cycle pulled rst_n low, released two edges later 1
+PASS 10497 checks
+tb/common/tb_check.svh:97: $finish called at 80760000 (1ps)
+# exit code 0; verdict PASS

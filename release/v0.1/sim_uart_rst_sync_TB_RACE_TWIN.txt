@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_rst_sync SEED=1 DEFS=TB_RACE_TWIN MUT= PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:11:28Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 240000 asynchronous stimulus on a clock edge at 240000
+FAIL 240000 first failure: run stopped (+stop_row=any)
+[240000] %Fatal: tb_check.svh:71: Assertion failed in tb_uart_rst_sync.tb_async: stop_row
+%Error: tb/common/tb_check.svh:71: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

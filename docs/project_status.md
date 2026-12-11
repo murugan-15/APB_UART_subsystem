@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 5 — Stage 1 RTL, M1.1 to M1.6 built (M1.5+M1.6 batch read fixed 2026-12-07; D-107 to D-109) (Gate 4 closed 2026-12-01; Gate 3 closed 2026-12-01)
-Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
+Current phase/gate: 6 — v0.1 cut passed; Gate 5 owner sign-off recorded 2026-12-11
+Target release cut: v0.1, staged v0.1 → v0.5 → v1.0 (D-003)
 Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
-Last updated:       2026-12-07
+Last updated:       2026-12-11
 ```
 
 ## Gate checklist
@@ -64,6 +64,16 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Synthesis | not run | `make synth` (not implemented) | |
 | Timing | not run | — | |
 | FPGA bring-up | not run | — | |
+
+## v0.1 cut status (2026-12-11)
+
+The local `v0.1` cut passed on tested commit `f830fdafb378b7576ef980fffbab0a56916d51c4`. It passed 59 requirement
+rows with 0 problems; 58 of 126 method entries have current evidence, and the 68 remaining entries are documented
+gaps in `docs/cut_gaps.md`. The 245 stamped cut reports are archived in `release/v0.1/` under D-101.
+
+Gate 5 owner sign-off is complete based on the five selected assessment questions. Local `tx_odd_live` plant detection
+is separately evidenced at `5c5fef8c8245aaf576fea1e99b4e5876429de313`; hosted D-111 planted-failure workflow validation
+remains open and no hosted validation result is claimed. The v0.1 cut is local evidence and does not close D-111.
 
 ## Decisions
 

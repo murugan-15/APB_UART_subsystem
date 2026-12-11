@@ -1,0 +1,49 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS=SVA_ONLY MUT=regs_no_err_flag PLUSARGS=+stop_row=REQ-ERR-013
+# commit: f830fda
+# date: 2026-12-11T17:49:10Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+FAIL 250805000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250805000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250815000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250815000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250825000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250825000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250835000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250835000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250845000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250845000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250855000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250855000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250865000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250865000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250875000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250875000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250885000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250885000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250895000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250895000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250905000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250905000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250915000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250915000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250925000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250925000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250935000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250935000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 250945000 REQ-ERR-010: [D4] [sva] irq 0 after a dropped byte, PE FE 01
+FAIL 250945000 REQ-FUNC-007: [D4] [sva] irq 0, sources 10111011, INT_EN 01100000
+FAIL 251015000 REQ-ERR-013: [D4] [sva] first failure of this row: run stopped (+stop_row)
+[251015000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart.u_b4.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 18 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 48 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL

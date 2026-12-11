@@ -1,0 +1,11 @@
+# command: make clk-check
+# commit: f830fda
+# date: 2026-12-11T16:58:17Z
+# tools: Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)
+clock pclk: 66 storage cell clock pins
+clk_check: apb_uart: 66 clock pins on 1 net(s), clock pclk; 0 violation(s)
+self-test: clk_check refuses tb/mutants/clk_two.sv (a flop on a second clock)
+self-test: clk_check refuses tb/mutants/clk_latch.sv (a latch)
+self-test: clk_check refuses tb/mutants/clk_comb_latch.sv (a latch from always_comb)
+# evidence: script REQ-NF-001
+# exit code 0; verdict PASS

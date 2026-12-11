@@ -1,0 +1,19 @@
+# command: make sim TEST=uart_rst_sync SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:11:21Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER power-up: rst_n low at 20 falling edges          1
+COVER D-098: rst_n released two edges after presetn rises at an edge 206
+COVER rst_n released at the second edge after a rise inside a cycle 190
+COVER rst_n released at the second edge after a rise at an edge 206
+COVER rst_n low at once after an assertion inside a cycle 404
+COVER rst_n low at once in the release window (one edge high) 10
+COVER rst_n low and held with the clock stopped        1
+COVER glitch shorter than a cycle pulled rst_n low, released two edges later 1
+PASS 10495 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 81us; walltime 0.026 s; speed 3.150 ms/s
+- Verilator: cpu 0.026 s on 1 threads; allocated 9 MB
+# exit code 0; verdict PASS

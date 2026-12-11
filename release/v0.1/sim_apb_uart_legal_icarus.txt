@@ -1,0 +1,17 @@
+# command: make sim TEST=apb_uart_legal SEED=1 SIM=icarus DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:01:48Z
+# tools: Icarus Verilog version 13.0 (stable) (v13_0-dirty)
+SEED 1 (state 1)
+FST info: dumpfile build/sim/apb_uart_legal_icarus/wave.fst opened for output.
+COVER REQ-FUNC-023 D8   VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D8   VERSION read after a write to VERSION                2
+COVER REQ-FUNC-023 D32  VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D32  VERSION read after a write to VERSION                2
+COVER REQ-FUNC-023 D64  VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D64  VERSION read after a write to VERSION                2
+COVER REQ-FUNC-023 D128 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D128 VERSION read after a write to VERSION                2
+PASS 3668 checks
+tb/common/tb_check.svh:97: $finish called at 1186000 (1ps)
+# exit code 0; verdict PASS

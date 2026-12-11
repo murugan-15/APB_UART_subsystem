@@ -1,0 +1,56 @@
+# command: make sim TEST=uart_receiver SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:10:48Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER frame 8N1/8N2 taken (no parity)                  950
+COVER frame 8E taken                                   163
+COVER frame 8O taken                                   100
+COVER two stop bits: pushed as sent (the second not looked at) 181
+COVER div 1: a tick every cycle                        30
+COVER div 5 or more                                    168
+COVER spike at tick 7 of a data bit: outvoted, pushed as sent 79
+COVER spike at tick 8 of a data bit: outvoted, pushed as sent 82
+COVER spike at tick 9 of a data bit: outvoted, pushed as sent 66
+COVER spike at tick 7 of the start bit: outvoted, pushed as sent 1
+COVER spike at tick 8 of the start bit: outvoted, pushed as sent 1
+COVER spike at tick 9 of the start bit: outvoted, pushed as sent 1
+COVER spike at tick 7 of the parity bit: outvoted, pushed as sent 1
+COVER spike at tick 8 of the parity bit: outvoted, pushed as sent 1
+COVER spike at tick 9 of the parity bit: outvoted, pushed as sent 1
+COVER spike at tick 7 of the first stop bit: outvoted, pushed as sent 1
+COVER spike at tick 8 of the first stop bit: outvoted, pushed as sent 1
+COVER spike at tick 9 of the first stop bit: outvoted, pushed as sent 1
+COVER false start rejected                             498
+COVER low pulse between two ticks: the DUT stayed in IDLE 3
+COVER framing error                                    225
+COVER parity error, even                               34
+COVER parity error, odd                                15
+COVER break: one byte, then nothing                    1
+COVER re-arm at the stop bit's tick 9                  48
+COVER no re-arm: framing error with the line low       207
+COVER no re-arm: rx_en 0                               1
+COVER re-arm at a false start's tick 9                 16
+COVER no re-arm at a false start: rx_en 0              1
+COVER rx_en 0 at a falling edge (no start)             9
+COVER frames pushed that saw rx_en 0 (each finishes)   1
+COVER frames pushed that saw a format change           5
+COVER line fell 0 cycles before the detecting tick's cycle (div 5) 1
+COVER line fell 1 cycles before the detecting tick's cycle (div 5) 1
+COVER line fell 2 cycles before the detecting tick's cycle (div 5) 1
+COVER line fell 3 cycles before the detecting tick's cycle (div 5) 11
+COVER line fell 4 cycles before the detecting tick's cycle (div 5) 47
+COVER far-end frames at +-3 % pushed as sent (BAUDDIV 27 and 54, each format) 72
+COVER reset mid-frame: idle 1, push 0 at once          1
+COVER RX timeout reached at 640 ticks (8N1)            2
+COVER RX timeout reached at 704 ticks (parity or two stop bits) 4
+COVER RX timeout reached at 768 ticks (parity and two stop bits) 2
+COVER RX timeout cleared by a read                     4
+COVER RX timeout cleared by a push                     4
+COVER RX timeout count saturated at 1023               956
+PASS 3346115 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 11ms; walltime 4.119 s; speed 2.707 ms/s
+- Verilator: cpu 4.117 s on 1 threads; allocated 255 MB
+# exit code 0; verdict PASS

@@ -1,0 +1,20 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS=RC_STEER_MISS MUT= PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:21:34Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D256 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D256 VERSION read after a write to VERSION                2
+COVER REQ-PAR-002  D256 read at each offset of 5 bits with no register: PSLVERR 32 of 32
+COVER REQ-PAR-002  D256 write at each offset of 5 bits with no register: PSLVERR 32 of 32
+FAIL 818696000 run D: the steered corner 'TXDATA write at D-1 in a shifter pop cycle' did not land
+FAIL 818696000 replay: first failure: run stopped (+stop_row=any)
+[818696000] %Fatal: tb_apb_uart_run_d.svh:26: Assertion failed in tb_apb_uart.u_b4.landed: stop_row
+%Error: tb/common/tb_apb_uart_run_d.svh:26: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 39 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 54 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL

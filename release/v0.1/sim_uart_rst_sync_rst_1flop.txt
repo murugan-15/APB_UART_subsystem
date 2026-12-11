@@ -1,0 +1,11 @@
+# command: make sim TEST=uart_rst_sync SEED=1 DEFS= MUT=rst_1flop PLUSARGS=+stop_row=any
+# commit: f830fda
+# date: 2026-12-11T17:11:28Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 220000 D-098: rst_n 1 after E0 + 1
+FAIL 220000 first failure: run stopped (+stop_row=any)
+[220000] %Fatal: tb_uart_rst_sync.sv:103: Assertion failed in tb_uart_rst_sync.release_at_edge: stop_row
+%Error: tb/tests/tb_uart_rst_sync.sv:103: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

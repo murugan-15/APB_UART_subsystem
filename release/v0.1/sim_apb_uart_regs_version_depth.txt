@@ -1,0 +1,17 @@
+# command: make sim TEST=apb_uart SEED=1 DEFS= MUT=regs_version_depth PLUSARGS=+stop_row=REQ-FUNC-023
+# commit: f830fda
+# date: 2026-12-11T17:28:14Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+# decoder: sigrok-cli 0.7.2; - libsigrokdecode 0.5.3/6:1:2 (rt: 0.5.3/6:1:2).
+SEED 1 (state 1)
+FAIL 160000 REQ-IF-011: [D256] read-back of 1c: 55040001, model 55080001
+FAIL 160000 REQ-FUNC-023: [D256] VERSION 55040001, expected 55080001
+FAIL 160000 REQ-FUNC-023: [D256] first failure of this row: run stopped (+stop_row)
+[160000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart.u_b256.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+tx_decode self-test: 10 cases as expected (correct frames accepted; a wrong byte, a flipped parity bit and a first stop bit of 0 each refused for its own reason)
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D4]: 0 frames written, no END marker
+NOTJUDGED decode REQ-FUNC-015: run did not reach report() [D16]: 0 frames written, no END marker
+DECODE 0 decoder runs, 0 failed, 2 not judged
+# exit code 1; verdict FAIL

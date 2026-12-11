@@ -1,0 +1,30 @@
+# command: make sim TEST=uart_fifo SEED=1 SIM=icarus DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:10:45Z
+# tools: Icarus Verilog version 13.0 (stable) (v13_0-dirty)
+SEED 1 (state 1)
+FST info: dumpfile build/sim/uart_fifo_icarus/wave.fst opened for output.
+COVER D4: pop of the empty FIFO                        798
+COVER D4: push and pop together at empty               153
+COVER D4: push at full alone (dropped)                 1371
+COVER D4: push and pop together at full (kept)         283
+COVER D4: asynchronous reset with entries held         1
+COVER D4: every level 0 to DEPTH seen on wlevel        1
+COVER D4: write lap bit toggled 8 times since reset    1
+COVER D16: pop of the empty FIFO                       596
+COVER D16: push and pop together at empty              93
+COVER D16: push at full alone (dropped)                578
+COVER D16: push and pop together at full (kept)        144
+COVER D16: asynchronous reset with entries held        1
+COVER D16: every level 0 to DEPTH seen on wlevel       1
+COVER D16: write lap bit toggled 8 times since reset   1
+COVER D256: pop of the empty FIFO                      4815
+COVER D256: push and pop together at empty             779
+COVER D256: push at full alone (dropped)               3746
+COVER D256: push and pop together at full (kept)       634
+COVER D256: asynchronous reset with entries held       1
+COVER D256: every level 0 to DEPTH seen on wlevel      1
+COVER D256: write lap bit toggled 8 times since reset  1
+PASS 499446 checks
+tb/common/tb_check.svh:97: $finish called at 416185000 (1ps)
+# exit code 0; verdict PASS

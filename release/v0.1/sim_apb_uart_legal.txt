@@ -1,0 +1,19 @@
+# command: make sim TEST=apb_uart_legal SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:01:48Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER REQ-FUNC-023 D128 VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D128 VERSION read after a write to VERSION                2
+COVER REQ-FUNC-023 D64  VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D64  VERSION read after a write to VERSION                2
+COVER REQ-FUNC-023 D32  VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D32  VERSION read after a write to VERSION                2
+COVER REQ-FUNC-023 D8   VERSION read, this build's DEPTH                     3
+COVER REQ-FUNC-023 D8   VERSION read after a write to VERSION                2
+PASS 3668 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 1us; walltime 0.010 s; speed 116.666 us/s
+- Verilator: cpu 0.010 s on 1 threads; allocated 10 MB
+# exit code 0; verdict PASS

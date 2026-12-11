@@ -1,0 +1,29 @@
+# command: make sim TEST=apb_uart_rx SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:01:51Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER REQ-FUNC-010 D16  RX_EN 0: frame, drain read, cleared edge to tick; set 4 of 4
+COVER REQ-FUNC-011 D16  RX_EN cleared: after the tick, data, parity, stop, full 5 of 5
+COVER REQ-FUNC-012 D16  format written: TX frame, TX shortened, pop, RX, edge 5 of 5
+COVER REQ-FUNC-012 D16  field written alone in a TX frame with a byte queued, the next frame shows it and matches the reference: PARITY_EN, PARITY_ODD, STOP2 3 of 3
+COVER REQ-FUNC-012 D16  field written alone in an RX frame, push checked: PARITY_EN, PARITY_ODD, STOP2 3 of 3
+COVER REQ-FUNC-016 D16  format x byte class, push the reference and the scoreboard accept 72 of 72
+COVER REQ-FUNC-016 D16  back-to-back frame accepted, per format              6 of 6
+COVER REQ-FUNC-016 D16  falling edge at each cycle position, BAUDDIV 4       4 of 4
+COVER REQ-FUNC-016 D16  0x00 with a high spike at tick 8, received 0x00      1
+COVER REQ-FUNC-020 D16  false start of 1 to 7 ticks                          7 of 7
+COVER REQ-FUNC-020 D16  a frame at once after a 7-tick pulse                 1
+COVER REQ-FUNC-021 D16  re-arm 8N1, 8E1; good stop no re-arm; at a false start 4 of 4
+COVER REQ-ERR-011  D16  FE: 8N1, parity, STOP2; second stop bit 0 (UB-03)    4 of 4
+COVER REQ-ERR-012  D16  PE: [odd][wrong][odd ones]                           8 of 8
+COVER REQ-ERR-012  D16  PARITY_EN 0, data a check would flag                 130
+COVER REQ-TIM-004  D16  bursts read back: rate x format x limit              72 of 72
+COVER REQ-TIM-004  D16  230400 8N1/8E1: first edge, every third position     9 of 9
+COVER run E, DEPTH 16 (cycles)                         12037924
+PASS 72235698 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 120ms; walltime 69.892 s; speed 1.722 ms/s
+- Verilator: cpu 69.872 s on 1 threads; allocated 7 MB
+# exit code 0; verdict PASS

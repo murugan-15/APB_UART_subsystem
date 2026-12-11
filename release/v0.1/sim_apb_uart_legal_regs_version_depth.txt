@@ -1,0 +1,12 @@
+# command: make sim TEST=apb_uart_legal SEED=1 DEFS= MUT=regs_version_depth PLUSARGS=+stop_row=REQ-FUNC-023
+# commit: f830fda
+# date: 2026-12-11T17:50:22Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+FAIL 160000 REQ-IF-011: [D128] read-back of 01c: 55040001, model 55070001
+FAIL 160000 REQ-FUNC-023: [D128] VERSION 55040001, expected 55070001
+FAIL 160000 REQ-FUNC-023: [D128] first failure of this row: run stopped (+stop_row)
+[160000] %Fatal: tb_row_chk.svh:133: Assertion failed in tb_apb_uart_legal.u_b128.u_chk.row_fail: stop_row
+%Error: tb/common/tb_row_chk.svh:133: Verilog $stop
+Aborting...
+# exit code 1; verdict FAIL

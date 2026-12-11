@@ -1,0 +1,24 @@
+# command: make lint
+# commit: f830fda
+# date: 2026-12-11T16:58:14Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050; slang (pyslang) 12.1.0; svlint 0.9.5; Yosys 0.69 (git sha1 9f75ca1f9, Release, GNU /usr/bin/c++ 13.3.0)
+verilator -Wall apb_uart: 0 warnings
+verilator -Wall uart_baud: 0 warnings
+verilator -Wall uart_fifo: 0 warnings
+verilator -Wall uart_receiver: 0 warnings
+verilator -Wall uart_regs: 0 warnings
+verilator -Wall uart_rst_sync: 0 warnings
+verilator -Wall uart_sync2: 0 warnings
+verilator -Wall uart_transmitter: 0 warnings
+Build succeeded: 0 errors, 0 warnings
+slang: 0 errors, 0 warnings
+svlint (.svlint.toml): 0 failures
+waivers in rtl/: 1 (at most 1)
+waivers in tb/ (testbench only, each with its reason): 7
+self-test: 3 of 3 readers reject the planted file tb/mutants/lint_twin.sv for its planted fault
+self-test: verilator -Wall rejects tb/mutants/lint_latch.sv for its inferred latch (REQ-NF-004)
+yosys read (rule 1): every rtl/ file parses
+self-test: yosys refuses tb/mutants/yosys_twin.sv for its planted header import (rule 1)
+pass: uart_transmitter.tx driven by $adff.Q (D-085: uart_tx registered)
+self-test: reg_out_check rejects tb/mutants/tx_comb.patch
+LINT PASS

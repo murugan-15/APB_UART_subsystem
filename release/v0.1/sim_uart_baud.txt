@@ -1,0 +1,23 @@
+# command: make sim TEST=uart_baud SEED=1 DEFS= MUT=
+# commit: f830fda
+# date: 2026-12-11T17:10:42Z
+# tools: Verilator 5.050 2026-07-01 rev v5.050
+SEED 1 (state 1)
+COVER first tick 54 cycles after release (reset divisor) 2
+COVER N = 1: a tick every cycle                        4699
+COVER N = 2                                            1373
+COVER N = 3                                            1020
+COVER N = 65535: a full interval                       2
+COVER tick at once after a load to a smaller divisor   991
+COVER load to a smaller divisor, count below it        511
+COVER load to a larger divisor                         1464
+COVER N = 1000: a large divisor, unchanged intervals   3
+COVER load in a tick cycle (c = 0: next tick after N)  358
+COVER load in the cycle after a tick                   201
+COVER reset in a tick cycle drops tick at once         1
+PASS 310598 checks
+- tb/common/tb_check.svh:97: Verilog $finish
+- S i m u l a t i o n   R e p o r t: Verilator 5.050 2026-07-01
+- Verilator: $finish at 3ms; walltime 0.896 s; speed 3.332 ms/s
+- Verilator: cpu 0.896 s on 1 threads; allocated 68 MB
+# exit code 0; verdict PASS
