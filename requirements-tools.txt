@@ -15,4 +15,5 @@ fusesoc==2.4.7               # IP packaging
 edalize==0.6.8
 wavedrom==2.0.3.post3        # timing diagrams from text
 reuse==6.3.0                 # SPDX / license header check (make license)
+charset-normalizer==3.5.3    # REUSE 6.3.0 encoding detection backend
 ruff==0.17.5                 # Python lint for scripts/

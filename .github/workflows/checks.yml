@@ -20,6 +20,7 @@ jobs:
           # Ubuntu 24.04 ships shellcheck 0.9.0 (conventions section 1.1); another version fails here.
           shellcheck --version | grep -q '^version: 0.9.0$'
           pip install -q "$(grep -E '^reuse==' requirements-tools.txt | cut -d' ' -f1)" \
+                         "$(grep -E '^charset-normalizer==' requirements-tools.txt | cut -d' ' -f1)" \
                          "$(grep -E '^ruff==' requirements-tools.txt | cut -d' ' -f1)" \
                          $(grep -E '^(systemrdl-compiler|peakrdl)' requirements-tools.txt | cut -d' ' -f1)
       - name: Documents agree with each other and the repository
