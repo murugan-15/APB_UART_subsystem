@@ -17,3 +17,9 @@ path = ["tb/probes/expected.txt", "tb/probes/mac_suite/**", "**/.gitkeep", ".git
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "release/v0.1/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
+SPDX-License-Identifier = "Apache-2.0"
