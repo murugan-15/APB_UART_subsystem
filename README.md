@@ -7,10 +7,13 @@ SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 A UART peripheral with FIFOs, controlled over an AMBA APB3 bus, built in gated stages toward a
 verified block that runs on a Basys 3 FPGA board.
 
-**Status: v0.1 in progress. The current gate is 5 (Stage 1 RTL), of Gates 0 to 12, with the v0.1 row evidence
-of Gate 6 being built beside it; no release cut has been made.** The live state is in
-[`docs/project_status.md`](docs/project_status.md). Nothing in this file is claimed beyond what the
-commands below reproduce.
+**Status: v0.1 is published; Gate 7 / Phase 7 (Stage 3 production verification) is in progress for v0.5.**
+The tested source is [tag `v0.1`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.1) at
+`f830fdafb378b7576ef980fffbab0a56916d51c4`. The [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
+reports 59 requirement rows passed with 0 problems; 58/126 method entries had current evidence and 68 gaps were
+documented. The [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1)
+is stamped with the tested source. Hosted D-111 planted-failure validation remains open. Current project state is in
+[`docs/project_status.md`](docs/project_status.md).
 
 ## What exists today
 
@@ -59,8 +62,8 @@ and is released in three cuts (decision D-003):
 
 | Cut | Adds | State |
 |---|---|---|
-| v0.1 | specification, architecture, RTL, directed self-checking tests, lint, resource report | in progress (Stage 1 RTL built; row evidence and the cut checks remaining) |
-| v0.5 | constrained-random tests with logged seeds, assertions, coverage, CI | not cut; the push CI of D-111 already runs, Gates 7 and 8 are not started (`docs/project_status.md`) |
+| v0.1 | specification, architecture, RTL, directed self-checking tests, lint, resource report | published; see the linked source tag and release evidence above |
+| v0.5 | constrained-random tests with logged seeds, assertions, coverage, CI | in progress (Phase 7; modular scenario work underway) |
 | v1.0 | formal results, a UVM testbench on Verilator, FPGA bring-up evidence, design review | not started |
 
 Two limits are known already and will be stated with the results: no free tool does CDC sign-off
