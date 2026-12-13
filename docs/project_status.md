@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 6 — v0.1 cut passed; Gate 5 owner sign-off recorded 2026-12-11
-Target release cut: v0.1, staged v0.1 → v0.5 → v1.0 (D-003)
-Active milestone:   M1 — Stage 1 RTL of the v0.1 block with directed tests (card approved 2026-12-01)
-Last updated:       2026-12-11
+Current phase/gate: 7 — Stage 3 production verification for v0.5; v0.1 published
+Target release cut: v0.5, staged v0.1 → v0.5 → v1.0 (D-003)
+Active milestone:   Phase 7 requirement scenarios, DUT-observed coverage, and traceability
+Last updated:       2026-12-13
 ```
 
 ## Gate checklist
@@ -19,9 +19,9 @@ Last updated:       2026-12-11
 | 2 Requirements | done (2026-11-30) | `docs/spec.md`: 54 rows, second read 0 ERROR (private spec_read.md); input: `docs/uart_spec_seed.md`, `docs/context_note.md`; entry: the check_docs basis and layout rule (D-021, D-023; check 8, done 2026-11-27) and the guide-freeze rule in the private guide_check.py (D-022; done 2026-11-27); revisit items are asked only where a decision depends on them (sprint cut, 2026-11-27) |
 | 3 Architecture | done (2026-12-01, approved by the owner) | `docs/architecture.md`, `docs/register_map.md` (from `rdl/uart_regs.rdl`, D-071), D-071 to D-093 in four decision sets; every second-read chain closed at 0 ERROR (private set2_read, d078_read, set3_read, set3_fix_read, set4_read, set4_fix_read); model 88 of 88 planted bugs over 57 rows; verify record 61 rows agreed; checkpoint graded (private learning_log) |
 | 4 Verification plan | done (2026-12-01, approved by the owner) | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
-| 5 Stage 1 RTL | in progress (M1.1 done 2026-12-01, M1.2 done 2026-12-02, M1.3 and M1.4 built 2026-12-02, their batch read fixed 2026-12-07; M1.5 and M1.6 built 2026-12-07, their batch read fixed the same day) | M1.5+M1.6 second read (private m1_5_6_read.md): 1 ERROR (M156-07, the Yosys rule-1 self-test), 9 WARN, 11 NOTE, all fixed or dispositioned. M1.3+M1.4 second read (private m1_3_4_read.md): 1 ERROR (M134-01, the tx_no_gap plant), 8 WARN, 8 NOTE, all fixed except M134-03 (decided by the owner 2026-12-07: the START re-arm; a false start whose tick-9 sample is 0, modelled in `scripts/rx_model.py` part 6); ERROR re-read 0 ERROR (m1_3_4_fix_read.md), chain closed. Since then `make lint` also checks that uart_tx is a flop (`scripts/reg_out_check.py`, twin `tb/mutants/tx_comb.patch`), the counter widths are `$clog2` expressions (D-091), the TX monitor decodes from the pin alone and the RX covers count what the DUT did. M1.4: `rtl/uart_receiver.sv` (D-017, D-073, D-078, D-089) with `tb/tests/tb_uart_receiver.sv` (per-cycle reference, scoreboard of the frames sent, tick and far-end line drivers; `make sim SIM=both SEED=1` passes on both simulators, 2180663 checks since 2026-12-07), 11 rx_* mutants caught. M1.3: `rtl/uart_transmitter.sv` with `tb/tests/tb_uart_transmitter.sv` (1329734 checks, both simulators), 10 tx_* mutants caught. M1.2: `rtl/uart_fifo.sv` (D-102 guards, D-103 rdata 0 when empty) with `tb/tests/tb_uart_fifo.sv` (DEPTH 4 x 8, 16 x 10 and 256 x 10 side by side; `make sim SIM=both SEED=1` passes with identical check and cover counts on both simulators; Verilator seed sweep in the Directed tests row), 6 named mutants caught and its DEPTH check (DEPTH 12) stops the Verilator build with its USERERROR (the row turns MISSED with the check removed); second read 1 ERROR (M12-08) fixed, re-read 0 ERROR, chain closed (private m1_2_read.md, m1_2_fix_read.md). M1.1: `rtl/uart_sync2.sv`, `rtl/uart_rst_sync.sv`, `rtl/uart_baud.sv`, each with its directed test in `tb/tests/` (`make sim SIM=both SEED=1` passes on Verilator and Icarus; Verilator seeds 1 to 200 pass for uart_sync2 and uart_rst_sync, 1 to 50 for uart_baud), `make lint` 0 warnings and 0 waivers in rtl/ with its twin rejected by all three readers for their planted codes, `make mutants` 9 of 9 as expected; second read 1 ERROR fixed (private m1_1_read.md); next M1.2 (uart_fifo) |
-| 6 Stage 2 RTL | not started | |
-| 7 Stage 3 verification | not started | |
+| 5 Stage 1 RTL | done (v0.1 cut passed and published 2026-12-12) | The tested v0.1 cut passed 59 requirement rows with 0 problems; see the v0.1 cut status below. |
+| 6 Stage 2 RTL | done (v0.1 cut passed 2026-12-11) | The tested v0.1 cut passed 59 requirement rows with 0 problems; see the v0.1 cut status below. |
+| 7 Stage 3 verification | in progress (v0.5; no v0.5 cut claimed) | Phase 7 exit remains open pending required scenario evidence, coverage-hole review, traceability, and applicable checks. Current local work is still a candidate, not a release verdict. |
 | 8 Assertions & formal | not started | |
 | 5-8 v1.0 pass (D-054) | not started | the v1.0 blocks (async FIFOs, per-domain reset synchronizers, register crossings, loopback) pass Gates 5 to 8 a second time after v0.5, with formal and the CDC review |
 | 9 Automation & CI | not started | |
@@ -94,12 +94,16 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
       instance in the RTL under `ifdef FORMAL`) and how it reaches internal state in formal (the simulation instance
       of D-053 reads it by hierarchical reference, D-105); owner, Gate 8 (found by the read of the audit fixes, F-06)
 
-## Next step
+## Current v0.5 status and next step
 
-v0.1: the requirement-row benches and the synthesis report with approved OI-14 limits are built, and the
-v0.1 CHANGELOG is on main at d9563c6. Warm RTL CI passed there with all 225 mutant rows as expected.
-Confirm the independent re-read of the item-1 ERROR fixes and the D-111 RTL planted-failure run. Resume the
-owner's Gate 5 block walkthroughs when authorized and reconcile release evidence at the candidate commit.
-Then run a fresh `make cut CUT=v0.1` (D-101) with owner approval. D-110 awaits the owner by Gate 8 entry.
-Finished history:
-`docs/project_history.md`.
+The v0.1 release is published at the tested source tag [`v0.1`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.1)
+(`f830fdafb378b7576ef980fffbab0a56916d51c4); see the [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
+and the [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1).
+Gate 7 / Phase 7 production verification for v0.5 is in progress; no v0.5 cut is claimed. Local simulator and coverage
+results: one Verilator 5.050 seed-1 parent run from candidate source 2b291a5-dirty passed 13,663,952 checks and 18
+decoder runs; RTL-only coverage measured 186/191 lines (97.4%) and 241/261 branches (92.3%). This is one run, not
+aggregate coverage or D-096 closure. The independent D-096 second-reader ruling accepted the unreachable-default
+exclusion rationale, now recorded in generated verification plan section 4. Aggregate line/branch evidence and mcy
+score evidence remain open; the saved focused FIFO mutation checks do not stand in for the required mcy campaign. Hosted D-111 planted-failure validation is separate and remains open. D-055 and the Phase 8 owner
+decisions M0/D-034/D-110 remain at their applicable gates. Continue Phase 7 from the private handoff for detailed
+local evidence.
