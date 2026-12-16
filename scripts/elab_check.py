@@ -68,7 +68,7 @@ def main():
         for w in ADDR_LEGAL + ADDR_BAD:
             if w != 12:
                 jobs.append((tool, a.rtl, "ADDR_W", w, 16, w, w in ADDR_LEGAL, a.work))
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=2) as ex:
         res = list(ex.map(run_one, jobs))
     bad = 0
     for tool, name, value, legal, ok, why in res:
