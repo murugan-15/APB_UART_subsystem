@@ -17,6 +17,9 @@ module uart_baud (
   input  logic        rst_n,
   input  logic [15:0] div,    // divisor in use, 1 to 65535
   output logic        tick    // one-cycle strobe, combinational from cnt_q and div
+`ifdef FORMAL
+  , output logic [15:0] formal_count_o // D-034: count observation for REQ-TIM-003 only
+`endif
 );
 
   localparam int unsigned DIV_MAX = 65535;               // BAUDDIV.DIV is 16 bits (D-071)
@@ -27,6 +30,10 @@ module uart_baud (
                               // can sit above the new div - 1 for the one cycle that then ticks.
   logic [CNT_W-1:0] cnt_inc;  // cnt_q + 1: the cycles since the last tick; at most 65535, no overflow
   logic [CNT_W-1:0] cnt_d;
+
+`ifdef FORMAL
+  assign formal_count_o = cnt_q;
+`endif
 
   assign cnt_inc = cnt_q + CNT_W'(1);
 

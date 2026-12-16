@@ -27,6 +27,9 @@ module uart_transmitter (
   output logic       tx,          // serial output, registered, 1 when no frame is in flight
   output logic       idle,        // the state machine is in IDLE (D-060)
   output logic       done         // the frame's last cycle with the TX FIFO empty (TX_DONE set, D-020)
+`ifdef FORMAL
+  , output logic [2:0] formal_state // D-090 proof tap; absent from simulation and synthesis interfaces
+`endif
 );
 
   localparam int unsigned TICKS  = 16;               // ticks per bit (16x oversampling, REQ-FUNC-015, -016)
@@ -43,6 +46,9 @@ module uart_transmitter (
   } state_t;                              // codes 5 to 7 unused: they go to IDLE (D-090)
 
   state_t            state_q, state_d;
+`ifdef FORMAL
+  assign formal_state = state_q;
+`endif
   logic [TCNT_W-1:0] tick_cnt_q, tick_cnt_d;  // ticks of the current bit already counted, 0 to 15 (D-091)
   logic [BIDX_W-1:0] bit_idx_q, bit_idx_d;    // data bit on tx, 0 to 7 (D-088)
   logic              stop_idx_q, stop_idx_d;  // stop bit on tx: 0 the first, 1 the second (D-088)

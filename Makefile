@@ -284,7 +284,94 @@ cut:
 	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants
+	$(MAKE) --no-print-directory formal
 	python3 scripts/cut_check.py --cut $(CUT) --archive release/$(CUT)
 
 clean:
 	rm -rf build
+
+
+# Local and CI formal checks. Negative controls must reach their named assertion.
+.PHONY: formal-tim003
+formal-tim003:
+	mkdir -p build/formal
+	sby -f -d build/formal/tim003_prove formal/tim003_tick_period.sby prove
+	sby -f -d build/formal/tim003_cover formal/tim003_tick_period.sby cover
+	@if sby -f -d build/formal/tim003_tick_off formal/tim003_tick_off.sby prove; then echo "UNEXPECTED TIM-003 tick_off PASS"; exit 1; fi
+	@grep -Eq "Assert failed in tim003_tick_period_top: tim003_tick_period_top.sv:23[.]" build/formal/tim003_tick_off/logfile.txt || { echo "TIM-003 tick_off missed tick assertion"; exit 1; }
+	@if sby -f -d build/formal/tim003_load_restart formal/tim003_load_restart.sby prove; then echo "UNEXPECTED TIM-003 load_restart PASS"; exit 1; fi
+	@grep -Eq "Assert failed in tim003_tick_period_top: tim003_tick_period_top.sv:22[.]" build/formal/tim003_load_restart/logfile.txt || { echo "TIM-003 load_restart missed count-preservation assertion"; exit 1; }
+
+.PHONY: formal-func007
+formal-func007:
+	mkdir -p build/formal
+	sby -f -d build/formal/func007_prove formal/func007_irq_mask.sby prove
+	sby -f -d build/formal/func007_cover formal/func007_irq_mask.sby cover
+	@if sby -f -d build/formal/func007_irq_mask formal/func007_irq_mask_plant.sby prove; then echo "UNEXPECTED FUNC-007 irq_mask PASS"; exit 1; fi
+	@grep -Eq "Assert failed in func007_irq_mask_top: func007_irq_mask_top.sv:50[.]" build/formal/func007_irq_mask/logfile.txt || { echo "FUNC-007 irq_mask missed IRQ relation assertion"; exit 1; }
+	@if sby -f -d build/formal/func007_thr_gt formal/func007_thr_gt_plant.sby prove; then echo "UNEXPECTED FUNC-007 thr_gt PASS"; exit 1; fi
+	@grep -Eq "Assert failed in func007_irq_mask_top: func007_irq_mask_top.sv:50[.]" build/formal/func007_thr_gt/logfile.txt || { echo "FUNC-007 thr_gt missed IRQ relation assertion"; exit 1; }
+
+.PHONY: formal-if001 formal-if012 formal-err007 formal-func004 formal-rst001 formal
+formal-if001:
+	mkdir -p build/formal
+	sby -f -d build/formal/if001_ready formal/if001_ready.sby prove
+	sby -f -d build/formal/if001_ready_cover formal/if001_ready.sby cover
+	bash formal/expect_failure.sh build/formal/if001_ready_plant formal/if001_ready_plant.sby if001_ready_top if001_ready_top.sv 44
+
+formal-if012:
+	mkdir -p build/formal
+	sby -f -d build/formal/if012_no_side_effect formal/if012_no_side_effect.sby prove
+	sby -f -d build/formal/if012_no_side_effect_cover formal/if012_no_side_effect.sby cover
+	bash formal/expect_failure.sh build/formal/if012_double_pop formal/if012_no_side_effect_regs_double_pop.sby if012_no_side_effect_top if012_no_side_effect_top.sv 71
+	bash formal/expect_failure.sh build/formal/if012_setup_push formal/if012_no_side_effect_regs_setup_push.sby if012_no_side_effect_top if012_no_side_effect_top.sv 69
+	bash formal/expect_failure.sh build/formal/if012_idle_ovf formal/if012_no_side_effect_regs_idle_ovf.sby if012_no_side_effect_top if012_no_side_effect_top.sv 72
+	bash formal/expect_failure.sh build/formal/if012_setup_ctrl formal/if012_no_side_effect_setup_ctrl.sby if012_no_side_effect_top if012_no_side_effect_top.sv 66
+
+formal-err007:
+	mkdir -p build/formal
+	sby -f -d build/formal/err007_no_err_side_effect formal/err007_no_err_side_effect.sby prove
+	sby -f -d build/formal/err007_no_err_side_effect_cover formal/err007_no_err_side_effect.sby cover
+	bash formal/expect_failure.sh build/formal/err007_err_side formal/err007_no_err_side_effect_regs_err_side.sby err007_no_err_side_effect_top err007_no_err_side_effect_top.sv 93
+	bash formal/expect_failure.sh build/formal/err007_ovf_nodecode formal/err007_no_err_side_effect_regs_ovf_nodecode.sby err007_no_err_side_effect_top err007_no_err_side_effect_top.sv 93
+	bash formal/expect_failure.sh build/formal/err007_thr0 formal/err007_no_err_side_effect_regs_thr0_store.sby err007_no_err_side_effect_top err007_no_err_side_effect_top.sv 87
+
+formal-func004:
+	mkdir -p build/formal
+	sby -f -d build/formal/func004_baud_load formal/func004_baud_load.sby prove
+	sby -f -d build/formal/func004_baud_load_cover formal/func004_baud_load.sby cover
+	bash formal/expect_failure.sh build/formal/func004_baud_load_plant formal/func004_baud_load_plant.sby func004_baud_load_top func004_baud_load_top.sv 57
+	sby -f -d build/formal/func004_integrated formal/func004_integrated.sby cover
+
+formal-rst001:
+	mkdir -p build/formal
+	sby -f -d build/formal/rst001_full formal/rst001_full.sby prove
+	bash formal/expect_failure.sh build/formal/rst001_ctrl formal/rst001_full_rst_ctrl.sby rst001_full_top rst001_full_top.sv 53
+	bash formal/expect_failure.sh build/formal/rst001_inten formal/rst001_full_rst_inten.sby rst001_full_top rst001_full_top.sv 50
+	bash formal/expect_failure.sh build/formal/rst001_baud formal/rst001_full_rst_baud.sby rst001_full_top rst001_full_top.sv 54
+	bash formal/expect_failure.sh build/formal/rst001_txdone formal/rst001_full_rst_txdone.sby rst001_full_top rst001_full_top.sv 56
+	bash formal/expect_failure.sh build/formal/rst001_rxptr formal/rst001_full_rst_rxptr.sby rst001_full_top rst001_full_top.sv 57
+	sby -f -d build/formal/rst001_shallow_cover formal/rst001_shallow.sby cover
+	sby -f -d build/formal/rst001_traffic_tx formal/rst001_traffic.sby tx
+	sby -f -d build/formal/rst001_traffic_rx formal/rst001_traffic.sby rx
+	sby -f -d build/formal/rst001_traffic_idle formal/rst001_traffic.sby idle
+	sby -f -d build/formal/rst001_boundary_read formal/rst001_boundary.sby read
+	sby -f -d build/formal/rst001_boundary_write formal/rst001_boundary.sby write
+
+.PHONY: formal
+formal: formal-tim003 formal-func007 formal-if001 formal-if012 formal-err007 formal-func004 formal-rst001
+	mkdir -p build/formal
+	sby -f -d build/formal/if010_err_idle formal/if010_err_idle.sby prove
+	sby -f -d build/formal/if010_err_idle_cover formal/if010_err_idle.sby cover
+	@if sby -f -d build/formal/if010_err_idle_plant formal/if010_err_idle_plant.sby prove; then echo "UNEXPECTED IF-010 plant PASS"; exit 1; fi
+	@grep -Eq "Assert failed in if010_err_idle_top: if010_err_idle_top.sv:20[.]" build/formal/if010_err_idle_plant/logfile.txt || { echo "IF-010 plant missed its named assertion"; exit 1; }
+	sby -f -d build/formal/reset_public_bmc formal/reset_public.sby bmc
+	sby -f -d build/formal/reset_public_cover formal/reset_public.sby cover
+	sby -f -d build/formal/d090_state formal/d090_state.sby prove
+	@for side in tx rx; do \
+	  dir=build/formal/d090_force_$$side; \
+	  if sby -f -d $$dir formal/d090_force_$$side.sby prove; then exit 1; fi; \
+	  grep -q '^FAIL' $$dir/status || exit 1; \
+	  case $$side in tx) line=30;; rx) line=31;; esac; \
+	  grep -Eq "Assert failed in d090_state_top: d090_state_top.sv:$$line[.]" $$dir/logfile.txt || exit 1; \
+	done

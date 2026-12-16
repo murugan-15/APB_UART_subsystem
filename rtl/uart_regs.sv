@@ -65,6 +65,18 @@ module uart_regs #(
   input  logic [1:0]        rx_push_err,              // {PE, FE} of that character
   input  logic              rx_tmo_hit,               // the RX timeout count has reached its limit (D-107)
   output logic              irq
+`ifdef FORMAL
+  , output logic [16:0]      formal_ctrl_o // D-034: CTRL threshold for REQ-FUNC-007 reference
+  , output logic [7:0]       formal_inten_o // D-034: interrupt masks for REQ-FUNC-007 reference
+  , output logic [7:3]       formal_sticky_o // D-034: stored interrupt sources for REQ-FUNC-007 reference
+  , output logic [16:0]      formal_ctrl_if012_o
+  , output logic [15:0]      formal_baud_if012_o
+  , output logic [7:0]       formal_inten_if012_o
+  , output logic [7:3]       formal_sticky_if012_o
+  , output logic [15:0]      formal_baud_q_iferr_o
+  , output logic [15:0]      formal_div_q_iferr_o
+  , output logic            formal_pend_q_iferr_o
+`endif
 );
 
   if (DEPTH < 4 || DEPTH > 256 || (DEPTH & (DEPTH - 1)) != 0) begin : g_chk_depth
@@ -181,6 +193,22 @@ module uart_regs #(
       sticky_q <= (sticky_q & ~((wr_ok && sel_int) ? pwdata[7:3] : 5'b0)) | sets;          // a set wins (D-042)
     end
   end
+
+`ifdef FORMAL
+  assign formal_ctrl_o   = ctrl_q;
+  assign formal_inten_o  = inten_q;
+  assign formal_sticky_o = sticky_q;
+  assign formal_ctrl_if012_o = ctrl_q;
+  assign formal_baud_if012_o = baud_q;
+  assign formal_inten_if012_o = inten_q;
+  assign formal_sticky_if012_o = sticky_q;
+  assign formal_baud_q_iferr_o = baud_q;
+  assign formal_div_q_iferr_o = div_q;
+  assign formal_pend_q_iferr_o = pend_q;
+  assign formal_ctrl_iferr_o = ctrl_q;
+  assign formal_inten_iferr_o = inten_q;
+  assign formal_sticky_iferr_o = sticky_q;
+`endif
 
   assign tx_en      = ctrl_q[uart_regs_pkg::CTRL_TX_EN_LSB];
   assign rx_en      = ctrl_q[uart_regs_pkg::CTRL_RX_EN_LSB];

@@ -1,0 +1,21 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 24
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv -D FORMAL uart_regs_pkg.sv uart_regs.sv uart_fifo.sv err007_no_err_side_effect_top.sv
+prep -top err007_no_err_side_effect_top
+
+[files]
+rdl/gen/uart_regs_pkg.sv
+formal/mutants/err007_no_err_side_effect_regs_thr0_store/uart_regs.sv
+rtl/uart_fifo.sv
+formal/err007_no_err_side_effect_top.sv

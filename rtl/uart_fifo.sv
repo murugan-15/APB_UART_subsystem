@@ -28,6 +28,11 @@ module uart_fifo #(
   output logic [WIDTH-1:0] rdata,
   output logic             empty,
   output logic [LVL_W-1:0] rlevel
+`ifdef FORMAL
+  , output logic [LVL_W-1:0] formal_wr_o
+  , output logic [LVL_W-1:0] formal_rd_o
+  , output logic [WIDTH*DEPTH-1:0] formal_mem_o
+`endif
 );
 
   if (DEPTH < 4 || DEPTH > 256 || (DEPTH & (DEPTH - 1)) != 0) begin : g_chk_depth
@@ -59,6 +64,15 @@ module uart_fifo #(
 
   // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
   assign rdata    = empty ? '0 : mem_q[rd_q[AW-1:0]];
+
+`ifdef FORMAL
+  assign formal_wr_o = wr_q;
+  assign formal_rd_o = rd_q;
+  genvar gi;
+  generate for (gi = 0; gi < DEPTH; gi = gi + 1) begin : g_formal_mem
+    assign formal_mem_o[gi*WIDTH +: WIDTH] = mem_q[gi];
+  end endgenerate
+`endif
 
   always_ff @(posedge clk) begin
     if (push_act) mem_q[wr_q[AW-1:0]] <= wdata;

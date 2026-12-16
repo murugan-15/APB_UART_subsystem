@@ -39,6 +39,9 @@ module uart_receiver (
   output logic [9:0] push_data,   // {parity error, framing error, byte}, valid with push (RX FIFO entry, D-071)
   output logic       idle,        // the state machine is in IDLE (D-060)
   output logic       tmo_hit      // the RX timeout count has reached the limit of the format in CTRL (D-061)
+`ifdef FORMAL
+  , output logic [2:0] formal_state // D-090 proof tap; absent from simulation and synthesis interfaces
+`endif
 );
 
   localparam int unsigned TICKS  = 16;               // ticks per bit (16x oversampling, REQ-FUNC-015, -016)
@@ -57,6 +60,9 @@ module uart_receiver (
   } state_t;                              // codes 5 to 7 unused: they go to IDLE (D-090)
 
   state_t            state_q, state_d;
+`ifdef FORMAL
+  assign formal_state = state_q;
+`endif
   logic [TCNT_W-1:0] tick_cnt_q, tick_cnt_d;  // ticks counted since the detecting tick, modulo 16 (D-091)
   logic [BIDX_W-1:0] bit_idx_q, bit_idx_d;    // data bit being received, 0 to 7
   logic              prev_q, prev_d;          // rx_s at the previous tick (D-017), reset 1 (D-093)

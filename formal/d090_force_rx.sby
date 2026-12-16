@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+[tasks]
+prove
+
+[options]
+prove: mode prove
+prove: depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv -D FORMAL uart_transmitter.sv uart_receiver.sv d090_state_top.sv
+prep -top d090_state_top
+
+[files]
+rtl/uart_transmitter.sv
+formal/mutants/d090_force_rx/uart_receiver.sv
+formal/d090_state_top.sv

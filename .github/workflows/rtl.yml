@@ -93,6 +93,8 @@ jobs:
           grep -E 'FAIL|PASS|REUSED' build/sweep.log | tail -n 40
           if [ -n "$m" ]; then grep -vE ' (caught|not-run)( reused)?$' build/mutants.log | tail -n 40; fi
           exit "$rc"
+      - name: Formal proofs and negative controls
+        run: make formal
       - name: Reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
@@ -100,6 +102,7 @@ jobs:
           name: reports-rtl-${{ github.sha }}-${{ github.run_attempt }}
           path: |
             build/reports/
+            build/formal/
             build/sweep.log
             build/mutants.log
           retention-days: 30

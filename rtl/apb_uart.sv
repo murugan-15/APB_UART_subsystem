@@ -31,6 +31,15 @@ module apb_uart #(
   input  logic              uart_rx,
   output logic              uart_tx,
   output logic              irq
+`ifdef FORMAL
+  , output logic formal_rst_n
+  , output logic formal_tx_idle, formal_rx_idle, formal_tx_empty, formal_rx_empty
+  , output logic [16:0] formal_ctrl
+  , output logic [15:0] formal_baud
+  , output logic [7:0] formal_inten
+  , output logic [7:3] formal_sticky
+  , output logic [15:0] formal_div_active
+`endif
 );
 
   localparam int unsigned LVL_W = $clog2(DEPTH) + 1;
@@ -58,6 +67,10 @@ module apb_uart #(
     .tx_empty(tx_empty), .rx_rd(rx_rd), .rx_rdata(rx_rdata), .rx_empty(rx_empty), .rx_full(rx_full),
     .rx_level(rx_level), .tx_idle(tx_idle), .tx_done(tx_done), .rx_idle(rx_idle), .rx_push(rx_push),
     .rx_push_err(rx_wdata[9:8]), .rx_tmo_hit(rx_tmo_hit), .irq(irq)
+`ifdef FORMAL
+    , .formal_ctrl_if012_o(formal_ctrl), .formal_baud_if012_o(formal_baud),
+    .formal_inten_if012_o(formal_inten), .formal_sticky_if012_o(formal_sticky)
+`endif
   );
 
   uart_baud u_baud (.clk(pclk), .rst_n(rst_n), .div(div), .tick(tick));
@@ -87,6 +100,14 @@ module apb_uart #(
     .tmo_hit(rx_tmo_hit)
   );
 
+`ifdef FORMAL
+  assign formal_rst_n = rst_n;
+  assign formal_tx_idle = tx_idle;
+  assign formal_rx_idle = rx_idle;
+  assign formal_tx_empty = tx_empty;
+  assign formal_rx_empty = rx_empty;
+  assign formal_div_active = div;
+`endif
 endmodule
 
 `default_nettype wire

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+cover: mode cover
+depth 12
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv uart_regs_pkg.sv apb_uart.sv uart_baud.sv uart_fifo.sv uart_regs.sv uart_receiver.sv uart_rst_sync.sv uart_sync2.sv uart_transmitter.sv reset_public_top.sv
+prep -top reset_public_top
+
+[files]
+rdl/gen/uart_regs_pkg.sv
+rtl/apb_uart.sv
+rtl/uart_baud.sv
+rtl/uart_fifo.sv
+rtl/uart_regs.sv
+rtl/uart_receiver.sv
+rtl/uart_rst_sync.sv
+rtl/uart_sync2.sv
+rtl/uart_transmitter.sv
+formal/reset_public_top.sv

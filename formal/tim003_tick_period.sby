@@ -1,0 +1,19 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+cover: mode cover
+cover: depth 20
+
+[engines]
+smtbmc z3
+
+[script]
+read_verilog -formal -sv -D FORMAL uart_baud.sv tim003_tick_period_top.sv
+prep -top tim003_tick_period_top
+
+[files]
+rtl/uart_baud.sv
+formal/tim003_tick_period_top.sv
