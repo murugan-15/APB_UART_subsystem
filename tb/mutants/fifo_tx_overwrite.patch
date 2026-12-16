@@ -4,7 +4,7 @@
 # Planted: a TXDATA write that finds the TX FIFO full overwrites the newest entry, beside a pop or not (REQ-ERR-001, push_full).
 --- a/rtl/uart_fifo.sv
 +++ b/rtl/uart_fifo.sv
-@@ -55,13 +55,14 @@
+@@ -60,7 +60,7 @@
    // D-102: a pop of an empty FIFO does nothing; a push into a full FIFO is stored only beside a pop, which frees the
    // head's slot in the same edge (the write goes to the index the head leaves: full means wr and rd share an index).
    assign pop_act  = pop && !empty;
@@ -13,6 +13,9 @@
  
    // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
    assign rdata    = empty ? '0 : mem_q[rd_q[AW-1:0]];
+--- a/rtl/uart_fifo.sv
++++ b/rtl/uart_fifo.sv
+@@ -76,6 +76,7 @@
  
    always_ff @(posedge clk) begin
      if (push_act) mem_q[wr_q[AW-1:0]] <= wdata;
@@ -22,7 +25,7 @@
    always_ff @(posedge clk or negedge rst_n) begin
 --- a/rtl/uart_regs.sv
 +++ b/rtl/uart_regs.sv
-@@ -124,7 +124,7 @@
+@@ -136,7 +136,7 @@
    assign pslverr  = done && err;
    assign wr_ok    = done && pwrite && !err;
    assign rx_rd    = done && !pwrite && !err && sel_rx;
