@@ -23,3 +23,9 @@ path = "release/v0.1/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["formal/**/*.sby", "formal/expect_failure.sh", "scripts/assertion_cut/**", "assertions/row_sva_if.svh"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
+SPDX-License-Identifier = "Apache-2.0"
