@@ -257,6 +257,7 @@ sim-sweep:
 # other plant is a testbench define. REUSE=1 (the commit chain): a row whose inputs are unchanged since it last gave
 # its expected outcome is not rerun (scripts/mutant_row.sh); make cut runs every row (REUSE=0, D-101).
 REUSE ?= 0
+MUTANTS_REPORT ?= build/reports/mutants.txt
 mutants:
 	@mkdir -p build/reports build/mutrows && rm -f build/mutrows/*.txt
 	@set -o pipefail; { rc=0; echo "# command: make mutants M=$(M) SEED=$(SEED) JOBS=$(JOBS) REUSE=$(REUSE)"; echo "# commit: $(COMMIT)"; \
@@ -267,7 +268,7 @@ mutants:
 	    || rc=1; \
 	  cat build/mutrows/*.txt; \
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \
-	} 2>&1 | tee build/reports/mutants.txt
+	} 2>&1 | tee $(MUTANTS_REPORT)
 
 # D-101: a release cut reruns every check that exists at the commit (check-docs, license, lint, every directed test on
 # both simulators, every named mutant; the regression and the formal jobs join when they exist), then cut_check.py

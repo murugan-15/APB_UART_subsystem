@@ -57,8 +57,9 @@ def main():
 
     names = ",".join(case[2] for case in CASES)
     plant_log = details / "sva_plants.log"
-    checked_run(["make", "mutants", f"M={names}", "SEED=1", "JOBS=2", "REUSE=1"], root, plant_log)
-    mutant_report = root / "build/reports/mutants.txt"
+    mutant_report = details / "sva_mutants.txt"
+    checked_run(["make", "mutants", f"M={names}", "SEED=1", "JOBS=2", "REUSE=1",
+                 f"MUTANTS_REPORT={mutant_report.relative_to(root)}"], root, plant_log)
     observed = {}
     for line in mutant_report.read_text().splitlines():
         fields = line.split()
