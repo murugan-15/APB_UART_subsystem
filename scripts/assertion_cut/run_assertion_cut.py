@@ -34,7 +34,7 @@ def main():
         dirty=subprocess.check_output(['git','status','--porcelain'],cwd=root,text=True)
         if dirty: raise SystemExit('release report requires clean source')
         try: rel=ASSETS.relative_to(root)
-        except ValueError: raise SystemExit('release assets must be inside the source tree')
+        except ValueError: raise SystemExit('release assets must be inside the source tree') from None
         subprocess.run(['git','ls-files','--error-unmatch',str(rel)],cwd=root,stdout=subprocess.DEVNULL,check=True)
     work=Path(tempfile.mkdtemp(prefix='uart_assert_cut_')); print('logs',work,flush=True)
     # All commands use isolated copies for DUT plants and vector output.
