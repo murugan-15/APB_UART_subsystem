@@ -1,0 +1,15 @@
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -75,9 +75,11 @@
+   );
+   /* verilator lint_on PINCONNECTEMPTY */
+ 
++logic tx_raw;
++  assign uart_tx = (rst_n && tx_idle && tx_en) ? 1'b0 : tx_raw;
+   uart_transmitter u_tx (
+     .clk(pclk), .rst_n(rst_n), .tick(tick), .tx_en(tx_en), .parity_en(parity_en), .parity_odd(parity_odd),
+-    .stop2(stop2), .fifo_empty(tx_empty), .fifo_rdata(tx_rdata), .pop(tx_pop), .tx(uart_tx), .idle(tx_idle),
++    .stop2(stop2), .fifo_empty(tx_empty), .fifo_rdata(tx_rdata), .pop(tx_pop), .tx(tx_raw), .idle(tx_idle),
+     .done(tx_done)
+   );
+ 

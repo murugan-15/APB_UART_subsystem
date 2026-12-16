@@ -1,0 +1,11 @@
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -151,7 +151,7 @@
+         sel_ctrl: prdata = 32'(ctrl_q);
+         sel_baud: prdata = 32'(baud_q);
+         sel_en:   prdata = 32'(inten_q);
+-        sel_int:  prdata = int_status;
++        sel_int: prdata = int_status ^ 32'h20;
+         sel_ver:  prdata = VERSION_VAL;
+         default:  ;                     // unreachable: no error means one select is 1; prdata stays 0 (M156-02)
+       endcase

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rst_txlow (tb/mutants/mutants.txt): applied by make sim MUT=rst_txlow to a copy of rtl/ in build/mut/.
+# Planted: uart_tx resets to 0 (REQ-RST-001: uart_tx high in reset).
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -131,7 +131,7 @@
+       tick_cnt_q <= '0;
+       bit_idx_q  <= '0;
+       stop_idx_q <= 1'b0;
+-      tx_q       <= 1'b1;
++      tx_q       <= 1'b0;
+     end else begin
+       state_q    <= state_d;
+       tick_cnt_q <= tick_cnt_d;

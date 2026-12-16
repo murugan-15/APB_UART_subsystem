@@ -1,0 +1,13 @@
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -90,8 +90,8 @@
+   assign par_calc   = (^shift_q) ^ maj ^ par_odd_q;   // even: odd count of ones is an error; odd: the inverse
+   assign vote_in    = {vote_q[0], rx_s};   // outside always_comb: Icarus does not support constant selects in one
+   assign shift_in   = {maj, shift_q[7:1]};
+-  assign push       = (state_q == STOP) && decide;   // the first stop bit's tick 9 (D-062)
+-  assign push_data  = {pe_q, !maj, shift_q};
++  assign push = (state_q == STOP) && (decide || (!rx_en && tick && tick_nxt == TCNT_W'(8)));   // the first stop bit's tick 9 (D-062)
++  assign push_data = {pe_q, !maj ^ 1'b1, shift_q};
+   assign idle       = (state_q == IDLE);
+ 
+   // The limit is a mux of three constants on the live format (D-061); >= so a count that saturated still compares.

@@ -395,6 +395,14 @@ module tb_row_chk #(
   bit          baud_wr = 0, baud_zero = 0, ver_wr = 0, live_w1 = 0;
   int unsigned m_prev2 = 0;     // masked irq sources in the previous cycle (REQ-FUNC-007)
 
+  // Draft IF scoreboard snapshots, captured before the model advances.
+  logic [7:0] if_next = 0, if_last = 0;
+  bit if_next_valid = 0, if_last_valid = 0;
+  bit if_gap_seen = 0, if_readback_after_gap = 0;
+  logic [31:0] if_readback = 0;
+  bit if_frame_ready = 0, if_frame_has_byte = 0;
+  logic [7:0] if_frame_observed = 0, if_frame_expected = 0;
+
   // the model's expectations for the cycle, set at its falling edge from the state as the cycle starts and read by the
   // concurrent SVA of assertions/row_sva_func_a.svh at the next rising edge (proposal 4, 2026-12-07)
   bit          x_ok = 0;        // out of reset
@@ -492,7 +500,7 @@ module tb_row_chk #(
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
-      x_ok = 0;
+      x_ok = 0; if_gap_seen = 0; if_readback_after_gap = 0;
       rr_busy = 0; rr_idle = 0; rr_thr = -1; rr_b2bf = 0; rr_prev = 1'b1; rr_last = 0; rr_en_on = 0; rs_d = 1'b1; rs_fall = 0; sbq.delete(); sbt.delete();
       sb_mute = 0;
       e1_arm = 0; e1_kind = '0; e2_pend = 0; e2_clr = 0; e2_kind = -1; e3_kind = -1; e3_st = 0; e7_irq = 0; e8_left = 0;
@@ -571,6 +579,19 @@ module tb_row_chk #(
       x_ok = 1; x_trk = !strobe_run; x_int = int_exp[7:0]; x_en = m_en[7:0]; x_st = st_exp[5:0]; x_baud = m_baud;
       x_div = m_div; x_txen = tx_en_m; x_tfon = tf_on; x_tfbit = tf_on ? tf_bits[int'(tf_nt / 16)] : 1'b1;
       x_tfen = tf_en; x_tffmt = tf_fmt; x_fp = fp_left > 0; x_rxlvl = lvl; x_head = (lvl > 0) ? rxq[0] : 10'h0;
+      if_readback_after_gap = if_gap_seen;
+      if_gap_seen = !done;
+      if_next = (lvl >= 2) ? 8'(rxq[1]) : 8'h0;
+      if_next_valid = lvl >= 2; if_last = last_rd; if_last_valid = last_v;
+      case (r)
+        R_ST: if_readback = st_exp;
+        R_CTRL: if_readback = m_ctrl;
+        R_BAUD: if_readback = m_baud;
+        R_EN: if_readback = m_en;
+        R_INT: if_readback = int_exp;
+        default: if_readback = VER_EXP;
+      endcase
+
 
       // REQ-FUNC-007: irq is the OR of the eight sources, each masked by its INT_EN bit
       `R_CHECK("REQ-FUNC-007", irq === |msk, $sformatf("irq %b, sources %b, INT_EN %b", irq, int_exp[7:0], m_en[7:0]))
@@ -1307,11 +1328,16 @@ module tb_row_chk #(
       if (lc_on && presetn && uart_tx === 1'b0) begin
         frame(1'b1, b);
         n_frames_tx++;
+        if_frame_observed = b;
+        if_frame_has_byte = txq.size() > 0;
+        if_frame_expected = (txq.size() > 0) ? txq[0] : 8'h0;
+        if_frame_ready = 1;
         if (txq.size() == 0) `R_CHECK("REQ-IF-007", 1'b0, $sformatf("frame %h on uart_tx with no byte written", b))
         else begin
           `R_CHECK("REQ-IF-007", b === txq[0], $sformatf("frame %h on uart_tx, written %h", b, txq[0]))
           void'(txq.pop_front());
         end
+        repeat (2) @(negedge pclk); if_frame_ready = 0;
         wait (uart_tx === 1'b1 || !lc_on);
       end
     end
@@ -1595,6 +1621,7 @@ module tb_row_chk #(
 `include "row_sva_func_b.svh"
 `include "row_sva_err_tim.svh"
 `include "row_sva_rst.svh"
+`include "row_sva_if.svh"
 `endif
 
 endmodule

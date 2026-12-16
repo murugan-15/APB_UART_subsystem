@@ -1,0 +1,16 @@
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -138,7 +138,12 @@
+   assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
+   assign sets[7]  = tx_done;                                                              // TX_DONE
+   assign int_status = 32'({sticky_q, live});
+-  assign irq      = |(int_status[7:0] & inten_q);
++  logic error_seen;
++  always_ff @(posedge clk or negedge rst_n) begin
++    if (!rst_n) error_seen <= 1'b0;
++    else if (done) error_seen <= err;
++  end
++  assign irq = (|(int_status[7:0] & inten_q)) ^ error_seen;
+ 
+   assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
+ 

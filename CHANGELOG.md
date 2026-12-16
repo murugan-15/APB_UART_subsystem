@@ -10,6 +10,36 @@ Each release cut (D-003) has a section "## vX.Y" written when it is cut: what it
 
 Nothing since v0.1.
 
+## v0.5
+
+Stage 2 of D-003 adds the v0.5 verification scope to the APB UART. VERSION reports 0.5 (D-104). This entry remains provisional until the fresh full cut passes and publication is approved.
+
+### Claims to confirm at cut
+
+- The approved cut command reruns directed simulations on both simulators and the required formal jobs and named controls at the clean release commit. No such full cut has passed yet.
+- The recovered 62-property runner passes its clean controls and intended plants on the current v0.5 draft across D16 and D256, including the three instrumented scoreboard properties. It covers 41 requirements. The 13 REQ-IF assertion methods now have concurrent SVA and SVA-only clean/plant checks. These are pre-commit results; the cut runners must emit current-commit reports from the clean release source. The older 62/62 frozen-candidate clean run and 46 dirty-source requirement diagnostics retain their historical scope. The three logging-instrumented scoreboard properties keep their individual limited attributions.
+- Pinned Linux `make formal` passed in 47.4 seconds on D-055 commit `827c1d0`; it predates the VERSION 0.5 source changes and is not evidence for the final v0.5 candidate. The focused `uart_regs` simulation on the draft passed 3,613,017 checks. Neither result replaces the fresh full cut.
+- D-096 mappings remain scoped to reviewed integrated D4/D16 points and their recorded comparisons. The 18-input coverage aggregate is unchanged, including 584 adjusted branch misses, ten unresolved line-130 identities and the 412 prior unmapped inventory.
+- D-097 retains all 100 raw MCY rows, with ID1 reported separately as a no-op and the approved 99-fault scoring scope. Second-reader ACCEPT records for IDs 14 and 21 apply only to their integrated D16 rationales. ID96's historical PASS and supplemental focused detection remain separately recorded. Final score and production-row binding ruling remain open.
+
+### Gaps and later gates
+
+- Hosted evidence, full-cut pass, final D-097 score/binding ruling and publication approval remain required before release.
+- REQ-IF-001 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-IF-010 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-IF-012 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-FUNC-004 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-FUNC-007 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-FUNC-015 board — 10 (see `docs/cut_gaps.md`).
+- REQ-FUNC-016 board — 10 (see `docs/cut_gaps.md`).
+- REQ-ERR-007 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-TIM-003 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-TIM-004 board — 10 (see `docs/cut_gaps.md`).
+- REQ-RST-001 formal — limitation D-101 (see `docs/cut_gaps.md`).
+- REQ-PAR-001 review — 11 (see `docs/cut_gaps.md`).
+- REQ-PAR-002 review — 11 (see `docs/cut_gaps.md`).
+- REQ-NF-001 review — 11 (see `docs/cut_gaps.md`).
+
 ## v0.1
 
 Stage 1 of D-003: the APB UART block, `rtl/apb_uart.sv` with the modules it instantiates (`uart_regs`, `uart_fifo`,

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Focused IF-010 SVA plant: PSLVERR is incorrectly high on every non-completing cycle.
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -136,1 +136,1 @@
+-  assign pslverr  = done && err;
++  assign pslverr  = !done || (done && err);

@@ -1,0 +1,11 @@
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -149,7 +149,7 @@
+         sel_rx:   prdata = 32'(rx_rdata);
+         sel_st:   prdata = status;
+         sel_ctrl: prdata = 32'(ctrl_q);
+-        sel_baud: prdata = 32'(baud_q);
++        sel_baud: prdata = 32'(div_q);
+         sel_en:   prdata = 32'(inten_q);
+         sel_int:  prdata = int_status;
+         sel_ver:  prdata = VERSION_VAL;

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant tx_msb_first (tb/mutants/mutants.txt): applied by make sim MUT=tx_msb_first to a copy of rtl/ in build/mut/.
+# Planted: the transmitter sends the data bits MSB first: the shift register moves left and the bit on tx is its top bit (REQ-FUNC-015, msb_first).
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -60,7 +60,7 @@
+   assign idle    = (state_q == IDLE);
+   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
+   assign tx      = tx_q;
+-  assign data_bit = shift_d[0];   // outside always_comb: Icarus does not support constant selects in one
++  assign data_bit = shift_d[7];   // outside always_comb: Icarus does not support constant selects in one
+ 
+   always_comb begin
+     state_d    = state_q;
+@@ -88,7 +88,7 @@
+       end
+       DATA: begin
+         if (bit_end) begin
+-          shift_d   = shift_q >> 1;
++          shift_d   = shift_q << 1;
+           bit_idx_d = bit_idx_q + BIDX_W'(1);
+           if (bit_idx_q == BIDX_W'(BITS - 1)) begin
+             if (par_en_q) state_d = PARITY;               // if/else, not ?: (Icarus needs a cast on an enum ?:)

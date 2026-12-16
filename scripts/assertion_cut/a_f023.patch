@@ -1,0 +1,11 @@
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -76,7 +76,7 @@
+ 
+   localparam int unsigned THR_W = uart_regs_pkg::CTRL_RX_THR_W;      // RX_THR: 9 bits hold DEPTH 256 (D-040)
+   localparam logic [31:0] VERSION_VAL = uart_regs_pkg::VERSION_ID_RST << uart_regs_pkg::VERSION_ID_LSB
+-                                      | 32'($clog2(DEPTH)) << uart_regs_pkg::VERSION_DEPTH_LOG2_LSB
++                                      | 32'(4) << uart_regs_pkg::VERSION_DEPTH_LOG2_LSB
+                                       | uart_regs_pkg::VERSION_MAJOR_RST << uart_regs_pkg::VERSION_MAJOR_LSB
+                                       | uart_regs_pkg::VERSION_MINOR_RST << uart_regs_pkg::VERSION_MINOR_LSB;
+ 

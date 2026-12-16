@@ -285,6 +285,8 @@ cut:
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants
 	$(MAKE) --no-print-directory formal
+	python3 scripts/assertion_cut/run_assertion_cut.py --root . --report build/reports/assertion.txt
+	python3 scripts/assertion_cut/run_if_assertions.py --root . --report build/reports/assertion_if.txt
 	python3 scripts/cut_check.py --cut $(CUT) --archive release/$(CUT)
 
 clean:

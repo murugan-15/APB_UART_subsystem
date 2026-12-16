@@ -182,8 +182,8 @@ rx_pe_sense         patch                apb_uart      REQ-ERR-012  caught
 rx_late             patch                apb_uart      REQ-TIM-004  caught
 # The FUNC-a concurrent SVA (assertions/row_sva_func_a.svh, proposal 4): each row's twin again with plant "sva",
 # the procedural checks silenced (SVA_ONLY), so the row's assertion is seen failing alone (conventions rule 18).
-# top_done_early fires the irq property of REQ-FUNC-007, as REQ-FUNC-013's cell names. regs_stall's sva row is the
-# planted error of the plant: REQ-IF-001 has no SVA here, so other rows' [sva] lines must not count it (caught-other).
+# top_done_early fires the irq property of REQ-FUNC-007, as REQ-FUNC-013's cell names. The IF rows below isolate each
+# corresponding concurrent SVA with SVA_ONLY, so procedural checker failures cannot count as assertion detections.
 regs_w1c_dead       sva                  apb_uart      REQ-FUNC-001 caught
 regs_w1c_zero       sva                  apb_uart      REQ-FUNC-001 caught
 fifo_full_pop_drop  sva                  apb_uart      REQ-FUNC-002 caught
@@ -203,7 +203,19 @@ regs_idle_fsm       sva                  apb_uart      REQ-FUNC-018 caught
 regs_live_missing   sva                  apb_uart      REQ-FUNC-019 caught
 regs_live_stuck     sva                  apb_uart      REQ-FUNC-019 caught
 regs_version_depth  sva                  apb_uart      REQ-FUNC-023 caught
-regs_stall          sva                  apb_uart      REQ-IF-001 caught-other
+regs_stall          sva                  apb_uart      REQ-IF-001 caught
+regs_err_full       sva                  apb_uart      REQ-IF-002 caught
+fifo_stale_read     sva                  apb_uart      REQ-IF-003 caught
+regs_err_rxread     sva                  apb_uart      REQ-IF-004 caught
+regs_head_wrong     sva                  apb_uart      REQ-IF-005 caught
+fifo_pop_two        sva                  apb_uart      REQ-IF-006 caught
+regs_push_corrupt   sva                  apb_uart      REQ-IF-007 caught
+regs_err_data       sva                  apb_uart      REQ-IF-008 caught
+regs_err_ctrl       sva                  apb_uart      REQ-IF-009 caught
+regs_err_idle       sva                  apb_uart      REQ-IF-010 caught
+regs_status_pop     sva                  apb_uart      REQ-IF-011 caught
+regs_setup_push     sva                  apb_uart      REQ-IF-012 caught
+regs_unnamed_kept   sva                  apb_uart      REQ-IF-013 caught
 # FUNC-b's concurrent SVA (assertions/row_sva_func_b.svh): each FUNC-b twin again with plant "sva". tx_fmt_live fires
 # FUNC-a's REQ-FUNC-012 uart_tx property; rx_late has none (REQ-TIM-004's methods are sim and board).
 rx_rxen_ignored     sva                  apb_uart      REQ-FUNC-010 caught

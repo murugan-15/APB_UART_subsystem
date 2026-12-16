@@ -1,0 +1,560 @@
+[
+  {
+    "property": "a_e001_bit",
+    "requirement": "REQ-ERR-001",
+    "diagnostic": "FAIL REQ-ERR-001: [D16] [sva] uart_tx 1, expected 0 (after a write at full)",
+    "patch": "a_e001_bit.patch",
+    "sha256": "786c1b9d031356a5ae5f46836f1e7e3f031865876248519eb5163477b1a6bfe3",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e001_line",
+    "requirement": "REQ-ERR-001",
+    "diagnostic": "FAIL REQ-ERR-001: [D16] [sva] uart_tx 0 with no frame in flight (after a write at full)",
+    "patch": "a_e001_line.patch",
+    "sha256": "60b97fae529665719f08fb38a924393908c2c36b656ab706391c2c10056a04a2",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e001_pop",
+    "requirement": "REQ-ERR-001",
+    "diagnostic": "FAIL REQ-ERR-001: [D16] [sva] shifter pop at model TX level 0 (after a write at full)",
+    "patch": "a_e001_pop.patch",
+    "sha256": "b5e3bfd55bbc5d100491cea2774443e3b8e2535aad2e3ad6f0a0b877e08aa55f",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e002_irq",
+    "requirement": "REQ-ERR-002",
+    "diagnostic": "FAIL REQ-ERR-002: [D16] [sva] irq 1, TX_OVF 0",
+    "patch": "a_e002_irq.patch",
+    "sha256": "0349cb8c69b94a19b01a5bcc5c046f73a8277dc0eb45adac24f24187fcbef1c3",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e002_rd",
+    "requirement": "REQ-ERR-002",
+    "diagnostic": "FAIL REQ-ERR-002: [D16] [sva] INT_STATUS.TX_OVF 0, model 1",
+    "patch": "a_e002_rd.patch",
+    "sha256": "907be6706b2271e982c852228a338ac7b19319d27955b42baa8b12c5f4667a32",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e003_rx",
+    "requirement": "REQ-ERR-003",
+    "diagnostic": "FAIL REQ-ERR-003: [D16] [sva] RXDATA 06a after an empty read, model 06b",
+    "patch": "a_e003_rx.patch",
+    "sha256": "50bec6a008d76e621bea0076bdd37e8ecb5944091cffb9f8d587d5474e6e1aaf",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e003_st",
+    "requirement": "REQ-ERR-003",
+    "diagnostic": "FAIL REQ-ERR-003: [D16] [sva] STATUS RX full, empty 00 after an empty read, model 01",
+    "patch": "a_e003_st.patch",
+    "sha256": "582e088be4088a7feb58bb9edaf27b44389f9cd0f8aa6361b0aad2a76877876d",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e004",
+    "requirement": "REQ-ERR-004",
+    "diagnostic": "FAIL REQ-ERR-004: [D16] [sva] PSLVERR 0 at 001, an offset with no register",
+    "patch": "a_e004.patch",
+    "sha256": "66d0ac4e4394517fc38bab710b3fcf44f582e1a18e860d2d7aa243c05c37dc3d",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e005",
+    "requirement": "REQ-ERR-005",
+    "diagnostic": "FAIL REQ-ERR-005: [D16] [sva] PSLVERR 0 on a write to read-only 008",
+    "patch": "a_e005.patch",
+    "sha256": "9753679c8e08da8205189b823fd2631eebb0785a51ce66b692b23ed29a4ca77b",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e006",
+    "requirement": "REQ-ERR-006",
+    "diagnostic": "FAIL REQ-ERR-006: [D16] [sva] PSLVERR 0 on a TXDATA read",
+    "patch": "a_e006.patch",
+    "sha256": "02b71a1159e554a73cd9b44f66b47ff2f3f9ca7f33649580aff2381d63cd5c56",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e007_irq",
+    "requirement": "REQ-ERR-007",
+    "diagnostic": "FAIL REQ-ERR-007: [D16] [sva] irq 1 after an errored transfer",
+    "patch": "a_e007_irq.patch",
+    "sha256": "75fd562dd86010e6051d65b843dc39a65c1a42d647d1c8aeb61cda63a548812c",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e007_rd",
+    "requirement": "REQ-ERR-007",
+    "diagnostic": "FAIL REQ-ERR-007: [D16] [sva] read of 018 after an errored transfer: 00000088, model 00000080",
+    "patch": "a_e007_rd.patch",
+    "sha256": "bd2718139d85a37f4c77b992e9797dd105422c7dafff36ef7404de22074f61ba",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e008",
+    "requirement": "REQ-ERR-008",
+    "diagnostic": "FAIL REQ-ERR-008: [D16] [sva] RXDATA c4 after an overrun, model 8f",
+    "patch": "a_e008.patch",
+    "sha256": "da3d055a606606f46cd35ae733d7cf7b6be99b514bae7161d6e112fd585b68db",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e009_irq",
+    "requirement": "REQ-ERR-009",
+    "diagnostic": "FAIL REQ-ERR-009: [D16] [sva] irq 0, RX_OVR 1",
+    "patch": "a_e009_irq.patch",
+    "sha256": "71ccdc16b1b12e0c7c25447c1537c0f35b0f651176ab20ee8bff5bee7bede2ec",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e009_rd",
+    "requirement": "REQ-ERR-009",
+    "diagnostic": "FAIL REQ-ERR-009: [D16] [sva] INT_STATUS.RX_OVR 1, model 0",
+    "patch": "a_e009_rd.patch",
+    "sha256": "655ca9da4579eb6bf2f3923183dcaec09fd13f809f1f18d773d09f2cb22777b1",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e010_irq",
+    "requirement": "REQ-ERR-010",
+    "diagnostic": "FAIL REQ-ERR-010: [D16] [sva] irq 1 after a dropped byte, PE FE 00",
+    "patch": "a_e010_irq.patch",
+    "sha256": "90dda935964486df6f52ba136b9debfba9c59ba61c687a99c323daf845334d13",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e010_rd",
+    "requirement": "REQ-ERR-010",
+    "diagnostic": "FAIL REQ-ERR-010: [D16] [sva] INT_STATUS PE FE 01 after a dropped byte, model 00",
+    "patch": "a_e010_rd.patch",
+    "sha256": "c0b8c2c996eccd3ffc744fb245e372255fdea63e5d657fb29a0af2a35f61eecd",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e011",
+    "requirement": "REQ-ERR-011",
+    "diagnostic": "FAIL REQ-ERR-011: [D16] [sva] pushed FE 1, the reference 0",
+    "patch": "a_e011.patch",
+    "sha256": "ec88038e6953a8a28423333db860c601a3e286a39bbc2310d295ea925b2ba87b",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e011_sb",
+    "requirement": "REQ-ERR-011",
+    "diagnostic": "",
+    "patch": "a_e011_sb.patch",
+    "sha256": "6fc382473a15e00a750ba15c78971e251873bbeae124db4099eb11f3db86e1e9",
+    "scope": "D16",
+    "format": "pushed FE %b, the driver's frame %b"
+  },
+  {
+    "property": "a_e012",
+    "requirement": "REQ-ERR-012",
+    "diagnostic": "FAIL REQ-ERR-012: [D16] [sva] pushed PE 1, the reference 0",
+    "patch": "a_e012.patch",
+    "sha256": "4a1c9ea29cc2e17e9d8a00c3267a82101fd7d1eea64a9cd6c55a79950d9a7970",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e012_sb",
+    "requirement": "REQ-ERR-012",
+    "diagnostic": "",
+    "patch": "a_e012_sb.patch",
+    "sha256": "25e036e92a0b17dcf348b424290302c08dd337bd761d437c99645cb342b3f055",
+    "scope": "D16",
+    "format": "pushed PE %b, the driver's frame %b"
+  },
+  {
+    "property": "a_e013_irq",
+    "requirement": "REQ-ERR-013",
+    "diagnostic": "FAIL REQ-ERR-013: [D16] [sva] irq 1, PE FE 00, INT_EN 01100000",
+    "patch": "a_e013_irq.patch",
+    "sha256": "8f258625230543aeb3b4518dbff4b3d8324b823c4f66080f29f60a2853780dc0",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e013_rd",
+    "requirement": "REQ-ERR-013",
+    "diagnostic": "FAIL REQ-ERR-013: [D16] [sva] INT_STATUS PE FE 01, model 00",
+    "patch": "a_e013_rd.patch",
+    "sha256": "ea4cb8bd5040f172d2fe55ba1b6ba2b1d4ab1ece1d0f25e5007345f5243ef7a1",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e014",
+    "requirement": "REQ-ERR-014",
+    "diagnostic": "FAIL REQ-ERR-014: [D16] [sva] PSLVERR 0 on a BAUDDIV write of 00000000",
+    "patch": "a_e014.patch",
+    "sha256": "605b2d2a6f8521d8d6f14830ddb1ccd44d22209ce0055f60fc5a69745af0c874",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e015",
+    "requirement": "REQ-ERR-015",
+    "diagnostic": "FAIL REQ-ERR-015: [D16] [sva] PSLVERR 0 on a CTRL write with RX_THR 0",
+    "patch": "a_e015.patch",
+    "sha256": "185cff8d05826892ab56f2da5edf086e223146a6d0cfce7e80f6bfb36bcd84d0",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e016",
+    "requirement": "REQ-ERR-016",
+    "diagnostic": "FAIL REQ-ERR-016: [D16] [sva] PSLVERR 0 on a CTRL write with LOOPBACK 1",
+    "patch": "a_e016.patch",
+    "sha256": "3351de86ba10f3a369d103abeea6fd9ab38b372f6722e4b4996fbda61f2faea8",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_e016_rd",
+    "requirement": "REQ-ERR-016",
+    "diagnostic": "FAIL REQ-ERR-016: [D16] [sva] CTRL read with LOOPBACK 1",
+    "patch": "a_e016_rd.patch",
+    "sha256": "6e608df7f214fa140a9a9badad2a4a2dbabf6f56c1ecfd0f97798544251e0b38",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f001",
+    "requirement": "REQ-FUNC-001",
+    "diagnostic": "FAIL REQ-FUNC-001: [D16] [sva] INT_STATUS[7:3] 00001, model 10001",
+    "patch": "a_f001.patch",
+    "sha256": "667708d351cce4e471ba287875b391d2f326cf07761ed92aa31029f516168094",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f002",
+    "requirement": "REQ-FUNC-002",
+    "diagnostic": "FAIL REQ-FUNC-002: [D16] [sva] RXDATA d2 in the drain, model head d1",
+    "patch": "a_f002.patch",
+    "sha256": "8eb6fdd088bea91e5bdad9ddfb0cc1c501bb4c473ecb23d0044374c55c69588d",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f003",
+    "requirement": "REQ-FUNC-003",
+    "diagnostic": "FAIL REQ-FUNC-003: [D16] [sva] RXDATA[9:0] 0b1, model head 1b1",
+    "patch": "a_f003.patch",
+    "sha256": "cfe0d124466ac48cc41b03e210acaa4d80f80ad9bc469a37fd0c89a118118db5",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f004",
+    "requirement": "REQ-FUNC-004",
+    "diagnostic": "FAIL REQ-FUNC-004: [D16] [sva] divisor in use 2, model 1",
+    "patch": "a_f004.patch",
+    "sha256": "b759c6bef836cacca982dab1279e50b7b763d992d4fddc16ac71954ee537a177",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f005",
+    "requirement": "REQ-FUNC-005",
+    "diagnostic": "FAIL REQ-FUNC-005: [D16] [sva] BAUDDIV read 00000001, last legal write 00000002",
+    "patch": "a_f005.patch",
+    "sha256": "e001df8f113a92ad3e8b3fa1b29803c7cc2b6bf6d7ff4256f65e291ba954acf0",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f006",
+    "requirement": "REQ-FUNC-006",
+    "diagnostic": "FAIL REQ-FUNC-006: [D16] [sva] STATUS.BAUD_PEND 0, model 1",
+    "patch": "a_f006.patch",
+    "sha256": "41e359e1bc2532f01495bcdbd321bf3fce6900f9ba1049def440e1cf8c167a6f",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f007",
+    "requirement": "REQ-FUNC-007",
+    "diagnostic": "FAIL REQ-FUNC-007: [D16] [sva] irq 1, sources 00000001, INT_EN 00000000",
+    "patch": "a_f007.patch",
+    "sha256": "6d53245c50df85ef0496e29a93374a66c8a0a470eda93efa9724e127a0e42cc3",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f008_line",
+    "requirement": "REQ-FUNC-008",
+    "diagnostic": "FAIL REQ-FUNC-008: [D16] [sva] uart_tx 0 with TX_EN 0 and no frame in flight",
+    "patch": "a_f008_line.patch",
+    "sha256": "da51d8757941ed94884029eec305258d4d07d48eefd99dad0330fc306e876555",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f008_pop",
+    "requirement": "REQ-FUNC-008",
+    "diagnostic": "FAIL REQ-FUNC-008: [D16] [sva] shifter pop with TX_EN 0",
+    "patch": "a_f008_pop.patch",
+    "sha256": "a2ff6f45141195566c69648dba047c6a4209ab7ed16588f3764cfefd60291835",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f009_bit",
+    "requirement": "REQ-FUNC-009",
+    "diagnostic": "FAIL REQ-FUNC-009: [D16] [sva] uart_tx 1, expected 0 (TX_EN cleared since the pop)",
+    "patch": "a_f009_bit.patch",
+    "sha256": "38cd402177fe248281ae94fc5d4e5c38c089ebe646a64d3716dc226547709fee",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f009_pop",
+    "requirement": "REQ-FUNC-009",
+    "diagnostic": "FAIL REQ-FUNC-009: [D16] [sva] shifter pop while a frame is in flight",
+    "patch": "a_f009_pop.patch",
+    "sha256": "db476772bf67e32b0485b944ff9f1276f8e4e29f957459e9d5429f348ad327a8",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f010",
+    "requirement": "REQ-FUNC-010",
+    "diagnostic": "FAIL REQ-FUNC-010: [D16] [sva] the receiver left IDLE in a cycle with RX_EN 0",
+    "patch": "a_f010.patch",
+    "sha256": "c8cd2a5108139814f6cbb2a8542b04b74256ac5e3cc8ddd223ac25b7e03626e0",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f011",
+    "requirement": "REQ-FUNC-011",
+    "diagnostic": "FAIL REQ-FUNC-011: [D16] [sva] RX_EN cleared in the frame: IDLE 1, push 0, the reference 0",
+    "patch": "a_f011.patch",
+    "sha256": "543968133053c8e174d1e4204da1362a607994c60b8b822e57a1785d60fffbd0",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f012_bit",
+    "requirement": "REQ-FUNC-012",
+    "diagnostic": "FAIL REQ-FUNC-012: [D16] [sva] uart_tx 0, expected 1 (format written since the pop)",
+    "patch": "a_f012_bit.patch",
+    "sha256": "a04d1492eb6f590f401e698cec51895d1a26816bd355fe473ff67970e0742897",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f012_pop",
+    "requirement": "REQ-FUNC-012",
+    "diagnostic": "FAIL REQ-FUNC-012: [D16] [sva] shifter pop while a frame is in flight (format written since its pop)",
+    "patch": "a_f012_pop.patch",
+    "sha256": "56f0b87314aa7b4dcaf38a2c7bd14eee1d26900732c2c5b8d96038d753a13a47",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f012_rx",
+    "requirement": "REQ-FUNC-012",
+    "diagnostic": "FAIL REQ-FUNC-012: [D16] [sva] format written in the RX frame: IDLE 0, push 0 09a, the reference 1 09a",
+    "patch": "a_f012_rx.patch",
+    "sha256": "f6b8eda1c3b5ee56a9bdc6258a40464b4e50033b633f0ef65978d40ebd40de37",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f013",
+    "requirement": "REQ-FUNC-013",
+    "diagnostic": "FAIL REQ-FUNC-013: [D16] [sva] INT_STATUS.TX_DONE 1, model 0",
+    "patch": "a_f013.patch",
+    "sha256": "8875f6b9297561e9cfaaf3741f579c1a901f8610586ae4d2740df1118d3d5739",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f015_bit",
+    "requirement": "REQ-FUNC-015",
+    "diagnostic": "FAIL REQ-FUNC-015: [D16] [sva] uart_tx 0, expected 1",
+    "patch": "a_f015_bit.patch",
+    "sha256": "fe0baddcb72a47f400a7071112599623b9f52a4608845feccf48977d34647125",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f015_line",
+    "requirement": "REQ-FUNC-015",
+    "diagnostic": "FAIL REQ-FUNC-015: [D16] [sva] uart_tx 0 with no frame in flight",
+    "patch": "a_f015_line.patch",
+    "sha256": "38a54d1ec762c6b9e52de5d6772ec1d8822b2fbf2f9be2ca2d5ae99b30a363f9",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f015_pop",
+    "requirement": "REQ-FUNC-015",
+    "diagnostic": "FAIL REQ-FUNC-015: [D16] [sva] shifter pop in a cycle with no baud tick",
+    "patch": "a_f015_pop.patch",
+    "sha256": "48fd6fd5c2a681a09facaee00ca585f73cc605d6e9600791a12d1a65897b6214",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f016",
+    "requirement": "REQ-FUNC-016",
+    "diagnostic": "FAIL REQ-FUNC-016: [D16] [sva] IDLE 0, push 1 d6; the reference 0, 1 6b",
+    "patch": "a_f016.patch",
+    "sha256": "006fdf26ec96a42dab989ae7177c9960359b112257c1a775414ed6cf8f659955",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f016_edge",
+    "requirement": "REQ-FUNC-016",
+    "diagnostic": "FAIL REQ-FUNC-016: [D16] [sva] the receiver left IDLE in a cycle that is not a detecting tick",
+    "patch": "a_f016_edge.patch",
+    "sha256": "fe4732c69320a7b775eb33c65989b381240c75cc51cca257093ef86237169046",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f016_sb",
+    "requirement": "REQ-FUNC-016",
+    "diagnostic": "",
+    "patch": "a_f016_sb.patch",
+    "sha256": "266ee2fbc2e1d35a5827d21e96d33838e832a3f7693cb334ecf47c235729e000",
+    "scope": "D16",
+    "format": "pushed byte %h, the driver sent %h"
+  },
+  {
+    "property": "a_f017",
+    "requirement": "REQ-FUNC-017",
+    "diagnostic": "FAIL REQ-FUNC-017: [D16] [sva] STATUS[3:0] 1010, model 1000",
+    "patch": "a_f017.patch",
+    "sha256": "9c818baadd5f70865237a79a89f2197f8afd48e38f2ec2cea9cc7fa3bb1af1c6",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f018",
+    "requirement": "REQ-FUNC-018",
+    "diagnostic": "FAIL REQ-FUNC-018: [D16] [sva] STATUS.TX_IDLE 1, model 0",
+    "patch": "a_f018.patch",
+    "sha256": "d0eb4723b35e04a631534a1ed742d41ed0af0b0e56b24eae976b8f81666565a7",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f019",
+    "requirement": "REQ-FUNC-019",
+    "diagnostic": "FAIL REQ-FUNC-019: [D16] [sva] INT_STATUS[2:0] 000, model 001",
+    "patch": "a_f019.patch",
+    "sha256": "05a59490f11f946ffc925adae3ff7b290d0cc3a38023f76edc5d8798743c37d9",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f020",
+    "requirement": "REQ-FUNC-020",
+    "diagnostic": "FAIL REQ-FUNC-020: [D16] [sva] after a false start: IDLE 0, push 0",
+    "patch": "a_f020.patch",
+    "sha256": "4185f51f036ae0b7d7f40e5aa8f286fd9ff4dbaed9957eaa7afc6e68287d938a",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f021",
+    "requirement": "REQ-FUNC-021",
+    "diagnostic": "FAIL REQ-FUNC-021: [D16] [sva] re-armed frame: IDLE 1, push 0, the reference 0",
+    "patch": "a_f021.patch",
+    "sha256": "9d80fb0922e0e90e2d09795861e3434cc4b42242e4e197d03e0d171f33f79949",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f021_fe",
+    "requirement": "REQ-FUNC-021",
+    "diagnostic": "FAIL REQ-FUNC-021: [D16] [sva] out of IDLE after a framing error (a re-arm the stop majority forbids)",
+    "patch": "a_f021_fe.patch",
+    "sha256": "e0a5a8ebaff7ff3dabe13f06cf99ea676972244376d7d717858dc1fd496b9b3d",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_f023",
+    "requirement": "REQ-FUNC-023",
+    "diagnostic": "FAIL REQ-FUNC-023: [D256] [sva] VERSION 55040005, expected 55080005",
+    "patch": "a_f023.patch",
+    "sha256": "c4f004aac58e3886bf3ed99349c6efdcb0dca0e86701cbd1088565e908e61501",
+    "scope": "D256",
+    "format": null
+  },
+  {
+    "property": "a_r001_pins",
+    "requirement": "REQ-RST-001",
+    "diagnostic": "FAIL REQ-RST-001: [D16] [sva] in reset: uart_tx 0, irq 0, TX IDLE 1, RX IDLE 1",
+    "patch": "a_r001_pins.patch",
+    "sha256": "e48e9fc1e982ba29d94ea2da70f2bfba7361cc26524b4b95fe9d2f3094319bf7",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_r001_rd",
+    "requirement": "REQ-RST-001",
+    "diagnostic": "FAIL REQ-RST-001: [D16] [sva] first read after reset 00000101, expected 00000100 (paddr 00c)",
+    "patch": "a_r001_rd.patch",
+    "sha256": "ea1d7e1d407fbe6aca75ffe2b2a02588c745b81f278eb5bb9c5cd090d5f616cd",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_t001",
+    "requirement": "REQ-TIM-001",
+    "diagnostic": "FAIL REQ-TIM-001: [D16] [sva] irq 0, timeout 1",
+    "patch": "a_t001.patch",
+    "sha256": "5b7c4ecb6fe5ad853742fb9397f885048332805829db63e8cb355e456fef2a59",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_t002",
+    "requirement": "REQ-TIM-002",
+    "diagnostic": "FAIL REQ-TIM-002: [D16] [sva] irq 1, timeout 0 (last restart a dropped byte or a read)",
+    "patch": "a_t002.patch",
+    "sha256": "8f83ffa9337a17f6f5f3f7d4841bf0f688af1cfcba9e8b9927bcee59b5d45b9c",
+    "scope": "D16",
+    "format": null
+  },
+  {
+    "property": "a_t003",
+    "requirement": "REQ-TIM-003",
+    "diagnostic": "FAIL REQ-TIM-003: [D16] [sva] baud tick 0, expected 1",
+    "patch": "a_t003.patch",
+    "sha256": "d82474c6140450933199f525d9dcdd06865cd9b2d78d48ef49498f0c48f32d34",
+    "scope": "D16",
+    "format": null
+  }
+]

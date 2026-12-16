@@ -1,0 +1,29 @@
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -54,7 +54,7 @@
+   logic             tx_idle, tx_done;
+   logic             rx_push, rx_rd, rx_full, rx_empty, rx_idle, rx_tmo_hit;
+   logic [9:0]       rx_wdata, rx_rdata;
+-  logic [LVL_W-1:0] rx_level;
++  logic [LVL_W-1:0] rx_level, tx_rlvl;
+ 
+   uart_rst_sync u_rst_sync (.clk(pclk), .arst_n(presetn), .rst_n(rst_n));
+ 
+@@ -65,7 +65,7 @@
+     .prdata(prdata), .pready(pready), .pslverr(pslverr), .tx_en(tx_en), .rx_en(rx_en), .parity_en(parity_en),
+     .parity_odd(parity_odd), .stop2(stop2), .div(div), .tx_push(tx_push), .tx_wdata(tx_wdata), .tx_full(tx_full),
+     .tx_empty(tx_empty), .rx_rd(rx_rd), .rx_rdata(rx_rdata), .rx_empty(rx_empty), .rx_full(rx_full),
+-    .rx_level(rx_level), .tx_idle(tx_idle), .tx_done(tx_done), .rx_idle(rx_idle), .rx_push(rx_push),
++    .rx_level(rx_level), .tx_idle(tx_idle), .tx_done(tx_pop && tx_rlvl == LVL_W'(1) && (tx_done || !tx_done)), .rx_idle(rx_idle), .rx_push(rx_push),
+     .rx_push_err(rx_wdata[9:8]), .rx_tmo_hit(rx_tmo_hit), .irq(irq)
+ `ifdef FORMAL
+     , .formal_ctrl_if012_o(formal_ctrl), .formal_baud_if012_o(formal_baud),
+@@ -79,7 +79,7 @@
+   /* verilator lint_off PINCONNECTEMPTY */
+   uart_fifo #(.DEPTH(DEPTH), .WIDTH(8)) u_tx_fifo (
+     .clk(pclk), .rst_n(rst_n), .push(tx_push), .wdata(tx_wdata), .full(tx_full), .wlevel(),
+-    .pop(tx_pop), .rdata(tx_rdata), .empty(tx_empty), .rlevel()
++    .pop(tx_pop), .rdata(tx_rdata), .empty(tx_empty), .rlevel(tx_rlvl)
+   );
+ 
+   uart_fifo #(.DEPTH(DEPTH), .WIDTH(10)) u_rx_fifo (

@@ -1,0 +1,16 @@
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -59,7 +59,12 @@
+   assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
+   assign idle    = (state_q == IDLE);
+   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
+-  assign tx      = tx_q;
++  logic [2:0] saved_format;
++  always_ff @(posedge clk or negedge rst_n) begin
++    if (!rst_n) saved_format <= 0;
++    else if (pop) saved_format <= {parity_en, parity_odd, stop2};
++  end
++  assign tx = tx_q ^ ((state_q != IDLE) && ({parity_en, parity_odd, stop2} != saved_format));
+   assign data_bit = shift_d[0];   // outside always_comb: Icarus does not support constant selects in one
+ 
+   always_comb begin

@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant top_full_early (tb/mutants/mutants.txt): applied by make sim MUT=top_full_early to a copy of rtl/ in build/mut/.
+# Planted: STATUS.TX_FULL reads 1 at TX level DEPTH-1 (REQ-FUNC-017, full_early).
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -45,7 +45,7 @@
+   logic             tx_idle, tx_done;
+   logic             rx_push, rx_rd, rx_full, rx_empty, rx_idle, rx_tmo_hit;
+   logic [9:0]       rx_wdata, rx_rdata;
+-  logic [LVL_W-1:0] rx_level;
++  logic [LVL_W-1:0] rx_level, tx_wlvl;
+ 
+   uart_rst_sync u_rst_sync (.clk(pclk), .arst_n(presetn), .rst_n(rst_n));
+ 
+@@ -54,7 +54,7 @@
+   uart_regs #(.DEPTH(DEPTH), .ADDR_W(ADDR_W)) u_regs (
+     .clk(pclk), .rst_n(rst_n), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
+     .prdata(prdata), .pready(pready), .pslverr(pslverr), .tx_en(tx_en), .rx_en(rx_en), .parity_en(parity_en),
+-    .parity_odd(parity_odd), .stop2(stop2), .div(div), .tx_push(tx_push), .tx_wdata(tx_wdata), .tx_full(tx_full),
++    .parity_odd(parity_odd), .stop2(stop2), .div(div), .tx_push(tx_push), .tx_wdata(tx_wdata), .tx_full(tx_full), .tx_almost(tx_wlvl == LVL_W'(DEPTH - 1)),
+     .tx_empty(tx_empty), .rx_rd(rx_rd), .rx_rdata(rx_rdata), .rx_empty(rx_empty), .rx_full(rx_full),
+     .rx_level(rx_level), .tx_idle(tx_idle), .tx_done(tx_done), .rx_idle(rx_idle), .rx_push(rx_push),
+     .rx_push_err(rx_wdata[9:8]), .rx_tmo_hit(rx_tmo_hit), .irq(irq)
+@@ -65,7 +65,7 @@
+   // Unused FIFO levels, unconnected on purpose (D-092; conventions rule 20).
+   /* verilator lint_off PINCONNECTEMPTY */
+   uart_fifo #(.DEPTH(DEPTH), .WIDTH(8)) u_tx_fifo (
+-    .clk(pclk), .rst_n(rst_n), .push(tx_push), .wdata(tx_wdata), .full(tx_full), .wlevel(),
++    .clk(pclk), .rst_n(rst_n), .push(tx_push), .wdata(tx_wdata), .full(tx_full), .wlevel(tx_wlvl),
+     .pop(tx_pop), .rdata(tx_rdata), .empty(tx_empty), .rlevel()
+   );
+ 
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -51,6 +51,7 @@
+   output logic [7:0]        tx_wdata,
+   input  logic              tx_full,
+   input  logic              tx_empty,
++  input  logic              tx_almost,
+   // RX FIFO read side
+   output logic              rx_rd,                    // a RXDATA read completes: RX FIFO pop, RX timeout restart
+   input  logic [9:0]        rx_rdata,                 // {PE, FE, byte}, 0 when empty (D-103)
+@@ -140,7 +141,7 @@
+   assign int_status = 32'({sticky_q, live});
+   assign irq      = |(int_status[7:0] & inten_q);
+ 
+-  assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
++  assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full || tx_almost, tx_empty});   // D-071 order
+ 
+   always_comb begin
+     prdata = '0;

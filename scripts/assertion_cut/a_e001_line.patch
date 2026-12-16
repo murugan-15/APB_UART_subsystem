@@ -1,0 +1,23 @@
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -75,9 +75,19 @@
+   );
+   /* verilator lint_on PINCONNECTEMPTY */
+ 
++logic tx_raw;
++
++  logic full_seen;
++  always_ff @(posedge pclk or negedge rst_n) begin
++    if (!rst_n) full_seen <= 1'b0;
++    else if (tx_push) full_seen <= 1'b0;
++    else if (psel && penable && pwrite && paddr == ADDR_W'(uart_regs_pkg::TXDATA_OFF) && tx_full)
++      full_seen <= 1'b1;
++  end
++  assign uart_tx = (full_seen && tx_idle && tx_en) ? 1'b0 : tx_raw;
+   uart_transmitter u_tx (
+     .clk(pclk), .rst_n(rst_n), .tick(tick), .tx_en(tx_en), .parity_en(parity_en), .parity_odd(parity_odd),
+-    .stop2(stop2), .fifo_empty(tx_empty), .fifo_rdata(tx_rdata), .pop(tx_pop), .tx(uart_tx), .idle(tx_idle),
++    .stop2(stop2), .fifo_empty(tx_empty), .fifo_rdata(tx_rdata), .pop(tx_pop), .tx(tx_raw), .idle(tx_idle),
+     .done(tx_done)
+   );
+ 

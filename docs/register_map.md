@@ -281,7 +281,7 @@ Don't override. Generated from: uart_regs
 
 | Bits|Identifier|Access|Reset|Name|
 |-----|----------|------|-----|----|
-| 7:0 |   MINOR  |   r  | 0x1 |  — |
+| 7:0 |   MINOR  |   r  | 0x5 |  — |
 | 15:8|   MAJOR  |   r  | 0x0 |  — |
 |19:16|DEPTH_LOG2|   r  | 0x4 |  — |
 |31:24|    ID    |   r  | 0x55|  — |

@@ -1,0 +1,11 @@
+--- a/rtl/uart_transmitter.sv
++++ b/rtl/uart_transmitter.sv
+@@ -56,7 +56,7 @@
+   logic              data_bit;                // the data bit the next cycle puts on tx: shift_d[0]
+ 
+   assign bit_end = tick && (tick_cnt_q == TCNT_W'(TICKS - 1));
+-  assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
++  assign pop = ((state_q == IDLE) && tick && tx_en && !fifo_empty) || ((state_q != IDLE) && !tx_en && bit_end);
+   assign idle    = (state_q == IDLE);
+   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
+   assign tx      = tx_q;

@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_fs_late (tb/mutants/mutants.txt): applied by make sim MUT=rx_fs_late to a copy of rtl/ in build/mut/.
+# Planted: after a false start the receiver returns to IDLE only at the start bit's 16th tick (REQ-FUNC-020 twin fs_late).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -125,9 +125,10 @@
+         // the detecting tick: handled with the re-arm below
+       end
+       START: begin
++        if (in_frame && tick && (tick_nxt == '0)) state_d = IDLE;
+         if (decide) begin
+           if (maj) begin
+-            state_d = IDLE;                                    // a false start: no push (D-073); the re-arm overrides
++            state_d = START;
+           end else begin
+             state_d   = DATA;
+             bit_idx_d = '0;

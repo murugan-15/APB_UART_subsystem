@@ -185,7 +185,7 @@ package uart_regs_pkg;
   localparam logic [31:0] VERSION_MINOR_MSK = 32'h000000FF;
   localparam int unsigned VERSION_MINOR_LSB = 0;
   localparam int unsigned VERSION_MINOR_W   = 8;
-  localparam logic [31:0] VERSION_MINOR_RST = 32'h00000001;
+  localparam logic [31:0] VERSION_MINOR_RST = 32'h00000005;
   localparam logic [31:0] VERSION_MAJOR_MSK = 32'h0000FF00;
   localparam int unsigned VERSION_MAJOR_LSB = 8;
   localparam int unsigned VERSION_MAJOR_W   = 8;
@@ -199,7 +199,7 @@ package uart_regs_pkg;
   localparam int unsigned VERSION_ID_W   = 8;
   localparam logic [31:0] VERSION_ID_RST = 32'h00000055;
   localparam logic [31:0] VERSION_MASK = 32'hFF0FFFFF;
-  localparam logic [31:0] VERSION_RST  = 32'h55040001;
+  localparam logic [31:0] VERSION_RST  = 32'h55040005;
 
 endpackage
 

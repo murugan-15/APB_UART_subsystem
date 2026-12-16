@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant rx_tmo_768 (tb/mutants/mutants.txt): applied by make sim MUT=rx_tmo_768 to a copy of rtl/ in build/mut/.
+# Planted: the RX timeout waits 768 ticks for every frame format (the rejected option of D-061).
+--- a/rtl/uart_receiver.sv
++++ b/rtl/uart_receiver.sv
+@@ -97,8 +97,8 @@
+   // The limit is a mux of three constants on the live format (D-061); >= so a count that saturated still compares.
+   always_comb begin
+     if (parity_en && stop2)      tmo_hit = (tmo_q >= TMO_W'(768));
+-    else if (parity_en || stop2) tmo_hit = (tmo_q >= TMO_W'(704));
+-    else                         tmo_hit = (tmo_q >= TMO_W'(640));
++    else if (parity_en || stop2) tmo_hit = (tmo_q >= TMO_W'(768));
++    else                         tmo_hit = (tmo_q >= TMO_W'(768));
+   end
+ 
+   // A character (push) or a read restarts the count; otherwise each tick adds one up to the top (D-047, D-063).

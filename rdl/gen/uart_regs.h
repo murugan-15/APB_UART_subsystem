@@ -160,7 +160,7 @@ extern "C" {
 #define UART_REGS__VERSION__MINOR_bm 0xff
 #define UART_REGS__VERSION__MINOR_bp 0
 #define UART_REGS__VERSION__MINOR_bw 8
-#define UART_REGS__VERSION__MINOR_reset 0x1
+#define UART_REGS__VERSION__MINOR_reset 0x5
 #define UART_REGS__VERSION__MAJOR_bm 0xff00
 #define UART_REGS__VERSION__MAJOR_bp 8
 #define UART_REGS__VERSION__MAJOR_bw 8

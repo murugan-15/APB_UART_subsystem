@@ -1,0 +1,11 @@
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -117,7 +117,7 @@
+   assign err_wr = !(sel_tx || sel_ctrl || sel_baud || sel_en || sel_int)                  // D-027, D-033, D-104
+                || (sel_baud && (pwdata[15:0] == '0))                                       // D-044
+                || (sel_ctrl && ((thr_w == '0) || (thr_w > THR_W'(DEPTH))                   // D-048
+-                                || pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB]));                            // D-057
++                                || (pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB] && pwdata[31])));              // D-057
+   assign err_rd = !(sel_rx || sel_st || sel_ctrl || sel_baud || sel_en || sel_int || sel_ver);   // D-027, D-030
+   assign err    = pwrite ? err_wr : err_rd;
+ 

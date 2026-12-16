@@ -1,0 +1,11 @@
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -138,7 +138,7 @@
+   assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
+   assign sets[7]  = tx_done;                                                              // TX_DONE
+   assign int_status = 32'({sticky_q, live});
+-  assign irq      = |(int_status[7:0] & inten_q);
++  assign irq      = (|(int_status[7:0] & inten_q)) ^ (inten_q == 8'h20 || inten_q == 8'h40 || inten_q == 8'h60);
+ 
+   assign status   = 32'({pend_q, tx_empty && tx_idle, rx_full, rx_empty, tx_full, tx_empty});   // D-071 order
+ 
