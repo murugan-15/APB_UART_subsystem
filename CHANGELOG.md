@@ -8,7 +8,15 @@ Each release cut (D-003) has a section "## vX.Y" written when it is cut: what it
 
 ## Unreleased
 
-Nothing since v0.1.
+Nothing since the published v0.5 cut.
+
+## v0.5
+
+Published from tested source [`997b7f672cf346445560dc1580f49c91a7038321`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.5).
+The [release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.5) provides the cut and hosted evidence;
+the 260 stamped reports were committed separately at local commit `62883a35274020843862817a1e162133722514b3`.
+The clean cut passed 59 requirement rows, 112/126 methods, and 0 problems.
+The approved D-097 raw score is 92/99 behavioral detections; historical production-row binding remains unresolved.
 
 ## v0.1
 

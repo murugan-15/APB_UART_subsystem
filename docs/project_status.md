@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: 7 — Stage 3 production verification for v0.5; v0.1 published
-Target release cut: v0.5, staged v0.1 → v0.5 → v1.0 (D-003)
-Active milestone:   Phase 7 requirement scenarios, DUT-observed coverage, and traceability
-Last updated:       2026-12-13
+Current phase/gate: v0.5 published; v1.0 work follows the staged plan
+Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
+Active milestone:   Reconcile post-v0.5 evidence and plan the v1.0 pass
+Last updated:       2026-12-17
 ```
 
 ## Gate checklist
@@ -21,8 +21,8 @@ Last updated:       2026-12-13
 | 4 Verification plan | done (2026-12-01, approved by the owner) | `docs/verification_plan.md`, generated from the verify record by the private `verification_plan.py` (refuses a stale plan); second read 0 ERROR, 16 WARN, 6 NOTE, all fixed or open items VP-01 to VP-07 (private plan_read.md); vector replay recorded as D-094; exit needs the owner's answers on VP-01 to VP-07 and the M1 milestone card |
 | 5 Stage 1 RTL | done (v0.1 cut passed and published 2026-12-12) | The tested v0.1 cut passed 59 requirement rows with 0 problems; see the v0.1 cut status below. |
 | 6 Stage 2 RTL | done (v0.1 cut passed 2026-12-11) | The tested v0.1 cut passed 59 requirement rows with 0 problems; see the v0.1 cut status below. |
-| 7 Stage 3 verification | in progress (v0.5; no v0.5 cut claimed) | Phase 7 exit remains open pending required scenario evidence, coverage-hole review, traceability, and applicable checks. Current local work is still a candidate, not a release verdict. |
-| 8 Assertions & formal | not started | |
+| 7 Stage 3 verification | done for v0.5 (2026-12-16) | The v0.5 clean cut passed 59 rows, 112/126 methods, and 0 problems; see the release status below. |
+| 8 Assertions & formal | done for v0.5 (2026-12-16) | The clean cut passed 62 assertion properties, 13 IF assertions, and the required formal jobs and controls; see the release evidence. |
 | 5-8 v1.0 pass (D-054) | not started | the v1.0 blocks (async FIFOs, per-domain reset synchronizers, register crossings, loopback) pass Gates 5 to 8 a second time after v0.5, with formal and the CDC review |
 | 9 Automation & CI | not started | |
 | 10 Synth / timing / CDC / FPGA | not started | |
@@ -83,27 +83,23 @@ See `docs/decisions.md` (D-001 to D-113).
 
 Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-loaded file short).
 
-- [ ] Mutant schemata (D-110, proposed: one build per test, a run-time mutant select; amends D-099): the owner chooses
-      between it and one build per row (D-099 as is) — owner, Gate 8 entry (before the v0.5 cut)
 - [ ] Soft CPU running the C driver on the board — owner, revisit after v1.0
 - [ ] Clock-domain crossings at v1.0 (D-051): every rule written for one clock that compares a PCLK event with a
       transmitter or receiver event in the same cycle (D-029, D-036, D-039, D-042, D-045, D-047, D-049; BAUD_PEND, CTRL,
       the INT_STATUS sets, the timeout restart) gets its v1.0 rule; owner, Gate 5 at the start of the v1.0 pass (D-087;
       structures D-084) (Gate 2 exit check, records R-02)
-- [ ] Where the formal checker of D-034 is instantiated (a wrapper under formal/ reading the DUT's ports, or a bind-free
-      instance in the RTL under `ifdef FORMAL`) and how it reaches internal state in formal (the simulation instance
-      of D-053 reads it by hierarchical reference, D-105); owner, Gate 8 (found by the read of the audit fixes, F-06)
 
-## Current v0.5 status and next step
+D-034's formal wrapper and D-110's per-row builds were approved for v0.5 before the cut; see the private decision record.
+
+## Published v0.5 status and next step
 
 The v0.1 release is published at the tested source tag [`v0.1`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.1)
 (`f830fdafb378b7576ef980fffbab0a56916d51c4); see the [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
 and the [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1).
-Gate 7 / Phase 7 production verification for v0.5 is in progress; no v0.5 cut is claimed. Local simulator and coverage
-results: one Verilator 5.050 seed-1 parent run from candidate source 2b291a5-dirty passed 13,663,952 checks and 18
-decoder runs; RTL-only coverage measured 186/191 lines (97.4%) and 241/261 branches (92.3%). This is one run, not
-aggregate coverage or D-096 closure. The independent D-096 second-reader ruling accepted the unreachable-default
-exclusion rationale, now recorded in generated verification plan section 4. Aggregate line/branch evidence and mcy
-score evidence remain open; the saved focused FIFO mutation checks do not stand in for the required mcy campaign. Hosted D-111 planted-failure validation is separate and remains open. D-055 and the Phase 8 owner
-decisions M0/D-034/D-110 remain at their applicable gates. Continue Phase 7 from the private handoff for detailed
-local evidence.
+The [v0.5 release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.5) is published at tested
+source tag `997b7f672cf346445560dc1580f49c91a7038321`. Its clean cut passed 59 requirement rows with
+112/126 method entries supported by current evidence and 0 problems. The separately committed
+260-report archive at local commit `62883a35274020843862817a1e162133722514b3` is stamped with that source.
+The release has cut, hosted RTL, and hosted full evidence assets.
+D-097's approved raw score is 92/99 behavioral detections, with the no-op counted separately;
+historical production-row binding remains unresolved. Continue the v1.0 pass using the private handoff.

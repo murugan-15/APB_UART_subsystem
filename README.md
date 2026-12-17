@@ -7,7 +7,12 @@ SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 A UART peripheral with FIFOs, controlled over an AMBA APB3 bus, built in gated stages toward a
 verified block that runs on a Basys 3 FPGA board.
 
-**Status: v0.1 is published; Gate 7 / Phase 7 (Stage 3 production verification) is in progress for v0.5.**
+**Status: v0.1 and v0.5 are published; v1.0 remains the next release cut.**
+The [v0.5 source tag](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.5) points to
+`997b7f672cf346445560dc1580f49c91a7038321`. Its [release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.5)
+includes the cut, hosted RTL, and hosted full evidence archives. The clean cut passed 59 requirement rows with
+0 problems and current evidence for 112/126 method entries. The 260-report archive was committed separately
+at `62883a35274020843862817a1e162133722514b3`; the release carries its cut evidence asset.
 The tested source is [tag `v0.1`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.1) at
 `f830fdafb378b7576ef980fffbab0a56916d51c4`. The [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
 reports 59 requirement rows passed with 0 problems; 58/126 method entries had current evidence and 68 gaps were
@@ -63,7 +68,7 @@ and is released in three cuts (decision D-003):
 | Cut | Adds | State |
 |---|---|---|
 | v0.1 | specification, architecture, RTL, directed self-checking tests, lint, resource report | published; see the linked source tag and release evidence above |
-| v0.5 | constrained-random tests with logged seeds, assertions, coverage, CI | in progress (Phase 7; modular scenario work underway) |
+| v0.5 | constrained-random tests with logged seeds, assertions, coverage, CI | published; see the source tag, release, and report archive above |
 | v1.0 | formal results, a UVM testbench on Verilator, FPGA bring-up evidence, design review | not started |
 
 Two limits are known already and will be stated with the results: no free tool does CDC sign-off

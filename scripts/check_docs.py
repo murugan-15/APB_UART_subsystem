@@ -326,7 +326,7 @@ def mutations(t):
         ('a decision without its Reason', 'dec', 'Reason:', 'Because:', '1'),
         ('a stale requirement count in the spec status', 'spec', '4 requirements', '3 requirements', '8'),
         ('an open item that names no decider', 'st', '- [ ] Soft CPU running the C driver on the board — owner,', '- [ ] Soft CPU running the C driver on the board —', '9'),
-        ('an open item that names no gate', 'st', 'D-105); owner, Gate 8 (found by', 'D-105); owner (found by', '9'),
+        ('an open item that names no gate', 'st', 'Gate 5 at the start of the v1.0 pass (D-087;\n      structures D-084) (Gate 2 exit check, records R-02)', 'at the start of the v1.0 pass (D-087;\n      structures D-084)', '9'),
         ('a decision that does not exist', 'st', last, 'D-999', '2'),
         ('a probe that does not exist', 'readme', 'p01_sv_basics', 'p99_nothing', '2'),
         ('a probe left out of the baseline', 'exp', 'p02_interfaces', 'pXX_interfaces', '3'),
