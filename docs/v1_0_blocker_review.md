@@ -47,6 +47,16 @@
 
 No commit, push, programming, flash or publication was performed.
 
+## Batch 16 — source-bound mailbox, event and timeout global-step proofs (17 Dec 2026, 22:53 IST)
+
+- Checkout HEAD remains `bb2e33dc457e91f52ddfd5eff77b94367b83bc5c`, uncommitted. Actual time 22:53 IST; deadline 20 Dec 17:13 IST, about 66 h 20 min remain. Original worktrees, protected releases and retained reports remain preserved. Local formal tools: Yosys 0.72+2, SBY 0.71, ABC PDR, Z3 4.15.5.
+- Reused the final mailbox-only tasks already bound to the same mailbox RTL/harness source: `cfg_mailbox_prove_v3` PASS (~1 s), `cfg_mailbox_cover_v2` PASS (~2 s; reset step 3, request/coalescing step 17, accept step 25, checked destination value step 27), `PLANT_CFG_PAYLOAD` FAIL at the intended destination-value assertion, step 27 (~13 s). Primitive source recovery is separate: host Verilator 5.050 `cfg-cdc` clean PASS plus production-sclk named corruption control caught in `build/reports/cfg_cdc.txt`; pinned guest retry remains open because OrbStack stalled. No rerun of this pair.
+- Added formal-only `FORMAL_GCLK_MODEL` plumbing for `uart_event_cdc` and `uart_tmo_restart_cdc`, preserving ordinary production branches. Each minimal DEPTH4 harness asserts reset for four global steps, blocks traffic until release, assumes independent source/destination clocks each rise within six steps, and samples event/read/tick controls only on owning sampled rising edges. Both assume no source attempt while the bounded FIFO is full and prove three-bit modulo accepted-minus-consumed occupancy stays within depth. Event ABC PDR `event_cdc_prove_v3` PASS (~12 s); covers PASS (~7 s): reset step 3, push step 11, delivery step 21, full step 25 with no overflow attempt; named `PLANT_EVENT_DROP` fails output/pop correspondence at step 21. Timeout ABC PDR `tmo_restart_prove_v2` PASS (~23 s); covers PASS (~9 s): reset step 3, read push step 11, restart step 21, full and backlog-plus-restart step 25; named `PLANT_TMO_DROP_RESTART` fails restart/pop correspondence at step 21. Final artifacts are `build/formal/{event_cdc_prove_v3,event_cdc_cover_v2,event_cdc_plant_v2,tmo_restart_prove_v2,tmo_restart_cover_v2,tmo_restart_plant_v2}`.
+- An initial event clean attempt failed at step 1 because assertions checked uninitialized overflow state before reset was sampled; harness now gates assertions until the first reset step and the final task passes. An earlier event proof/cover/plant set omitted queue-accounting invariants and is superseded. The final counted-event/timeout proofs cover bounded queue accounting and output correspondence, but not eventual no-loss under all legal traffic, overflow behavior or sticky-overflow behavior. Existing event/timeout primitive directed/coverage evidence retains overflow scope. No overflow attempt was inserted into integrated no-overflow traffic.
+- Mailbox/event/timeout proofs are module-level digital abstraction evidence, not top-level APB integration or analog CDC/timing proofs. Their macro branch models resets only at global steps and does not model metastability or arbitrary-time reset assertion. Per-file RTL SHA256s: mailbox `48f8cb5b7e3a5f8266ea5ffe91c29e8aae9f50c4184c93d3fa3ad6750de8063e`, FIFO `f0f8dc601fa02d7abca7299977bfb3cb0e0e90a39b7d20d8af8f4fc5b21ba111`, event `06cefcc25353fd3bfffb174ff5d35f4322a2f7ae55df8eb42ec9417a84487d4f`, timeout `326b020a7b8e04871f551efaf9885e2751146d01e15fd90142f202d13039a24a`. The mailbox harness SHA256 is `104439763cc0706b79cb832ede9893e4726aa41c019875dabdb4975950780f41`, event harness `444253320ee612f8b2e7987dff3621de515332bdd1af6692b1ddef97b42358de`, timeout harness `677daf3d69e06c1090505dee4baacac6486b478f1aac2c10a46fb7b9bcc66acf`.
+- Reused only matching-scope UVM seeded 16-byte clean/plant, 15/15 requirement-linked covers, 36/45 integrated generic coverage, primitive controls, FIFO order and pointer proofs, D-117 synth, and docs evidence. Verilator's collapsed repeated child cover and no-overflow timeout full-plus-read remain the two generic integrated misses. No integrated scenario was modified to attempt overflow. Broader randomized UVM scenario coverage remains open.
+- Gate 10 remains blocked by the saved -0.29 ns hold arc, xc7a50t timing data used for xc7a35t, unsupported/unreviewed physical CDC/reset/bundled-data constraints, no validated fix, and no real Basys 3 capture. Do not route yet; owner Mac JTAG check/programming remains separate and flash writes are prohibited. No route, board programming, full cut, hosted workflow, commit, push or owner sign-off was performed. Next: update private handoff; target only open integrated/UVM coverage obligations and Gate 10 evidence, seek supported timing constraints/model, and check deadline risk at each batch.
+
 ## Batch 11 — UVM APB loopback smoke (17 Dec 2026, 20:56 IST)
 
 - Added a scoped D-012 UVM 2020 APB smoke environment in `tb/v1_0/`: APB
@@ -208,3 +218,74 @@ DEPTH 16 and 256. The ordinary resource gate still fails at 492/470 and
   23 rules, baud/reset/RDL consistency, cut-check 40/40 and cut-gap 6/6.
   `git diff --check` also passes. Current source digest is recorded in
   `/private/tmp/apb_uart_v10_handoff/docs/session_state.md`.
+
+## Batch 13 — FIFO order trace resolution (17 Dec 2026, 21:33 IST)
+
+- Inspected `build/formal/fifo_order/prove/engine_0/trace.vcd` and its
+  basecase log. The step-13 assertion compares DUT `rdata=2'b10` at read index
+  0 with reference `ref_mem[0]=2'b00`; both internal accepted-operation flags
+  are high. At step 12, before `traffic_ready`, DUT pointers are write/read
+  001/011 while reference pointers are 101/111. At step 13 they are 010/100
+  versus 110/000. `wrst_n` and `rrst_n` stay high; the intended reset pulse
+  never appears in this trace.
+- The trace does not contain `wclk`, `rclk`, `push`, `pop`, or `wdata`; both
+  derived edge flags `w_rise` and `r_rise` are zero at steps 12 and 13. It
+  cannot support a sampled-edge transaction reconstruction. Preparation log
+  shows `memory_map; clk2fflogic` changes DUT pointer/synchronizer flops,
+  reference pointers, reset-control flops, and both memories to `$ff` cells
+  with `CLK=1'x`. Mapping removes `$mem_v2`, but does not restore clock-domain
+  semantics.
+- Classification: unsound harness/backend result, neither RTL defect nor
+  qualified false positive. No clean order retry, one-transaction proof or
+  `PLANT_ORDER` task was run because the current backend model cannot establish
+  meaningful sampled clock edges. No failing or vacuous run receives proof
+  credit. The limitation and trace values are documented in
+  `formal/v1_0/diagnostics/README.md`. Reuse source-matched directed dual-clock
+  FIFO scoreboard and primitive evidence only for their simulation scope;
+  retain pointer proof separately.
+- No source RTL changed and protected artifacts remain untouched. No
+  mailbox/event/timeout formal batch was attempted: independently clocked
+  state is lowered to unknown clocks, while event and timeout paths also
+  include the unsupported dual-clock RAM. A compatible backend or reviewed
+  abstraction is still needed before those safety claims can be established.
+- Gate 10 remains blocked by the saved -0.29 ns hold arc, xc7a50t delay data
+  applied to xc7a35t, unvalidated physical CDC/reset/bundled-data constraints,
+  and no real board capture. No justified physical fix is available; no route
+  was run. No full cut or hosted workflow was started.
+- Current clock 21:33 IST, 17 Dec; deadline 20 Dec 17:13 IST, about 67 h 40
+  min remain. Next: establish a formal method that preserves separate clock
+  edges without mapping dual-clock RAM to unknown-clock state. If unavailable,
+  keep the proof gates open and credit only properly scoped simulation
+  evidence. Continue with source-matched open integrated coverage/UVM
+  obligations; re-evaluate deadline risk before the clean-cut window.
+
+## Batch 14 — expanded UVM FIFO boundary exercise (17 Dec 2026, 21:42 IST)
+
+- Expanded `make uvm-apb` from a three-byte loopback to 16 distinct bytes
+  queued through TX, received into the DEPTH16 RX FIFO, polled until STATUS
+  reports RX_FULL, then drained and checked in order through the passive APB
+  monitor/scoreboard. This exercises the integrated full boundary without an
+  overflow attempt. The one-bit RXDATA corruption plant remains enabled as a
+  separate named control.
+- Pinned guest command `orb -m apb-uart-v01 ... gmake UVM_HOME=/opt/eda/share/uvm-verilator uvm-apb` completed PASS in about 62 seconds. Tool versions: Verilator 5.050, uvm-2020-3.2. Clean UVM run completed at 73.79 us with zero warnings, errors, or fatals; all 16 ordered bytes drained. The planted run produced 16 intended RXDATA scoreboard errors and zero warnings/fatals. Report: `build/reports/uvm_apb.txt`; logs: `build/uvm_apb/{build,clean,plant}.log`.
+- The first host invocation failed before compilation because host `/opt/eda/share/uvm-verilator` is absent; it is not verification evidence. The pinned guest has the required package. `gmake check-docs` was rerun after updating the UVM target description and passed: 50/50 self-test controls, 117 decisions, 30 probes, 23 rules, and the existing baud/RX/reset/RDL/cut checks. `git diff --check` passes.
+- The testbench array now defines 16 payload patterns; the sequence first writes all entries, polls STATUS bit 3 with a bounded timeout, then reads 16 RXDATA entries. This is verification stimulus only and does not change hardware behavior. Broader randomized scenario/coverage qualification remains open.
+- Integrated RTL 15/15 requirement-linked covers remain source-matched and reused. Generic integrated total is 12/15 per clock case (36/45); its remaining hits are a repeated child FIFO point collapsed by Verilator and timeout full-plus-read, which would require attempting overflow in the no-overflow integrated scenario. Matching primitive coverage remains separate; do not merge scopes.
+- No formal mailbox/event/timeout proof is credited: the backend clock-lowering limitation from Batch 13 remains. Gate 10 still has no justified hold/CDC/reset/bundled-data fix, uses xc7a50t timing data for xc7a35t, and has no real board capture. Deadline remains at risk with roughly 67 h 30 min left. No route, full cut, hosted workflow, commit, push, programming or publication was run.
+
+## Batch 17 — finite-queue sticky overflow and docs retry (17 Dec 2026, 23:22 IST)
+
+- On source-bound event and timeout modules, separate global-step proofs establish sticky overflow after a rejected full-queue push/read. Event ABC PDR `event_overflow_prove_v1` PASS (~10 s), cover PASS (~22 s: reset 3, full 25, rejected attempt 27, overflow 29), named `PLANT_EVENT_OVERFLOW_CLEAR` fails at step 31 (~46 s). Timeout `tmo_overflow_prove_v1` PASS (~14 s), cover PASS (~24 s with the same milestones), named `PLANT_TMO_OVERFLOW_CLEAR` fails at step 31 (~47 s). Final-source no-overflow clean/cover/output-drop control pairs were also rerun: event 21/7/2 s and timeout 31/11/2 s. The four-step reset, traffic-after-release, independent clock progress within six steps, source-edge acceptance, destination-edge consumption, DEPTH=4 and modulo occupancy assumptions are recorded in `formal/v1_0/diagnostics/README.md`. These are module-level digital model results; integrated APB propagation and an all-class no-overflow envelope remain open. Primitive scoreboards remain separate.
+- The recovered `make guest-check-docs` target was tried against the updated docs. Both bounded `orbctl` probes timed out at 15 s; wrapper returned transport status 125. No guest docs check ran, so the earlier pinned guest PASS is not claimed for these changed inputs. `make docs-host` then completed exit 0 in about 31 s (host Python with pinned SystemRDL/PeakRDL requirements): check_docs 50/50, RDL generator 6/6, cut-check 40/40 and cut-gaps 6/6, plus baud, RX-model and reset-release checks. This is host documentation evidence only. Log `build/reports/docs_host_target.txt`.
+- Updated diagnostics and CDC ledger wording; corrected the overflow results date to 17 Dec and clarified that integrated-top properties remain open. Host/source digest at 23:22 IST: `231b1e35d1659ad5f6887b196301505fcf46fa6d675ae57fc437e35d73250d89` over 600 tracked/nonignored paths; HEAD `bb2e33dc457e91f52ddfd5eff77b94367b83bc5c`, worktree remains uncommitted. Relevant final RTL hashes: event `d8d03e840ad1687b3e375e12f7f9a43acee8ef77a7814921d45e378f991c6c58`; timeout `7582ed600c4200ed8ca25cc373f955dc2ba7d3182dfcfc822968ccf36e336e0a`. Original worktrees and protected releases remain untouched.
+- Actual time 23:22 IST, 17 Dec; deadline 20 Dec 17:13 IST, about 65 h 51 min remains. Integrated generic coverage remains 36/45 (15/15 requirement-linked), with child FIFO coverage collapsed by Verilator and timeout full-plus-read outside the no-overflow scenario; no overflow stimulus was added there. Seeded 16-byte UVM loopback/plant remains source-matched at its documented scope; broader UVM scenario coverage is open. Gate 10 remains blocked by the saved -0.29 ns hold path, xc7a50t timing data applied to xc7a35t, unsupported/unreviewed physical constraints, and no board capture. Read-only host `openFPGALoader -b basys3 --detect` exited 1: FTDI device not found; no programming or flash write. Do not route until a supported xc7a35t model, reviewed constraints and a specific hold fix are available. Clean cut and hosted workflows remain unrun. Deadline risk is high.
+- After the final wording correction, `make docs-host` was rerun at 23:23 IST and exited 0; output confirms 50/50 docs controls, RDL 6/6, cut-check 40/40, cut-gaps 6/6, baud, RX-model and reset-release checks. `git diff --check` passed at 23:23:56 IST. The target prints to stdout and does not refresh `build/reports/docs_host_target.txt`; the older report file must not be represented as this rerun's log. The global working-source digest at 23:23:56 IST is `569b292eec6caea021bbdcb7a71279c08fe6c2d7b6aba7d665783a19b2138472` across 600 tracked/nonignored paths.
+
+## Batch 15 — explicit FIFO clock model and seeded UVM (17 Dec 2026, 22:11 IST)
+
+- Checkout `/Users/ramasubbubalamurugan/.codex/worktrees/v10_recovery/APB_UART_subsystem`, HEAD `bb2e33dc457e91f52ddfd5eff77b94367b83bc5c`, remains uncommitted. Original worktrees, protected releases, frozen coverage artifacts and MCY data remain untouched. Actual time 22:11 IST; deadline 20 Dec 17:13 IST, about 67 h remains. Deadline risk is high because integrated mailbox/event/timeout safety and Gate 10 still lack closure.
+- The original `memory_map; clk2fflogic` step-13 result remains unusable and was not rerun. Added an experimental `FORMAL_GCLK_MODEL` branch and global-step harness. Yosys prep places all DUT and reference state/RAM on `formal_gclk`; per-domain sampled `wclk`/`rclk` rising enables remain visible, with reset held for four steps, legal requests, and a maximum six-step clock gap. Cover task PASS (exit 0): reset at step 1, write and accepted push at step 11, read at step 11, accepted pop at step 21. ABC PDR clean order proof PASS (exit 0, 6 s). Named `PLANT_ORDER` BMC failed its intended data-order assertion at step 21 (exit 2): before the read edge, DUT/reference indices both 0, actual data both `2'b00`, planted `checked_data=2'b01`; one checked read is attributable. No plant or proof credit is attached to the old trace. This is a discrete digital model; no analog metastability or between-step asynchronous reset behavior is modeled.
+- A separate SMTBMC prove attempt on the new model stopped after 1m35s at step 41/80, with no base-case counterexample and an arbitrary-state induction failure. It is inconclusive. Source, assumptions, versions and retained traces are documented in `formal/v1_0/diagnostics/README.md`; no mailbox/event/timeout proof was run. Need assess whether this clock model and its assumptions can be reused for those rows before extending it.
+- Added repeatable pseudorandom payloads after four fixed boundary sentinels in the 16-byte UVM ordered loopback. First affected run failed the lint gate on implicit 32-to-8 truncation; explicit cast fixed it. Pinned `gmake UVM_HOME=/opt/eda/share/uvm-verilator uvm-apb` then PASS (exit 0): Verilator 5.050, uvm-2020-3.2, seed `0x51a72026`, clean 16-byte ordered drain, zero warnings/errors/fatals; same-seed `UVM_SCOREBOARD_PLANT` detected 16 intended RXDATA mismatches. Guest compiler process ran about 2m10s before link/simulation. Report `build/reports/uvm_apb.txt`, logs `build/uvm_apb/{build,clean,plant}.log`.
+- Reused integrated requirement-linked covers 15/15 and primitive controls only at their previously recorded source/scope. Aggregate integrated coverage stays 36/45: the repeated child FIFO full/wrap point remains collapsed by Verilator; timeout full-plus-read remains out of the no-overflow scenario. No overflow case was inserted into that scenario. UVM randomizes payload values only; broader sequence/functional scenario qualification remains open.
+- D-117 synthesis, pointer-only proof, docs and primitive controls were not rerun; their production elaboration or test sources remain unchanged apart from the formal-only macro branch in `uart_async_fifo.sv`. No route, JTAG check, programming, flash, full cut, hosted workflows, commit, push or publication. Gate 10 remains blocked by the saved -0.29 ns hold arc, xc7a50t timing data for xc7a35t, unreviewed physical CDC/reset/bundle constraints and no real board capture. Owner sign-off is not recorded. The source digest after this batch is recorded in the private session handoff.
