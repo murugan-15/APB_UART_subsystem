@@ -11,7 +11,7 @@ import uuid
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("targets", nargs="+", choices=("uvm-apb", "fifo-formal"))
+parser.add_argument("targets", nargs="+", choices=("uvm-apb", "fifo-formal", "apb-uart-v1"))
 parser.add_argument("--machine", default="apb-uart-v01")
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--timeout", type=int, default=900, help="seconds per guest command")
@@ -65,7 +65,7 @@ except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
     exit_code = 1
 finally:
     try:
-        bundle = guest(fr"cd {remote} && if [ -d build ]; then find build -type f \( -path 'build/reports/*' -o -path 'build/uvm_apb/*.log' -o -path 'build/formal/fifo_order/*/status' -o -path 'build/formal/fifo_order/*/logfile.txt' -o -path 'build/formal/fifo_order/*/engine_0/*.vcd' \) -print0 | tar --null -T - -cf -; else tar -cf - --files-from /dev/null; fi", timeout=30)
+        bundle = guest(fr"cd {remote} && if [ -d build ]; then find build -type f \( -path 'build/reports/*' -o -path 'build/uvm_apb/*.log' -o -path 'build/apb_uart_v1/*/coverage.dat' -o -path 'build/formal/fifo_order/*/status' -o -path 'build/formal/fifo_order/*/logfile.txt' -o -path 'build/formal/fifo_order/*/engine_0/*.vcd' \) -print0 | tar --null -T - -cf -; else tar -cf - --files-from /dev/null; fi", timeout=30)
         if bundle.returncode == 0:
             (output / "reports.tar").write_bytes(bundle.stdout)
         else:
