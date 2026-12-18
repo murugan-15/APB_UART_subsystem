@@ -442,5 +442,46 @@ cut:
 	$(MAKE) --no-print-directory mutants
 	python3 scripts/cut_check.py --cut $(CUT) --archive release/$(CUT)
 
+# D-012 UVM 2020 integration smoke. The clean run checks an ordered three-byte
+# loopback via a passive APB monitor and scoreboard; the planted corruption must be reported.
+UVM_HOME ?= $(EDA)/share/uvm-verilator
+.PHONY: uvm-apb fifo-formal
+uvm-apb:
+	@mkdir -p build/uvm_apb build/reports
+	@set -o pipefail; { rc=0; \
+	  echo "# command: make uvm-apb"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
+	  echo "# tools: $$(verilator --version 2>&1 | head -1); UVM=$$(cat $(UVM_HOME)/VERSION 2>/dev/null || echo missing)"; \
+	  if [ ! -f "$(UVM_HOME)/src/uvm_pkg.sv" ] || [ ! -f "$(UVM_HOME)/src/dpi/uvm_dpi.cc" ]; then \
+	    echo "FAIL: UVM_HOME $(UVM_HOME) lacks uvm-verilator sources"; rc=1; \
+	  else \
+	    verilator --binary --timing --vpi --assert -Wall -Wno-SYNCASYNCNET --timescale 1ns/1ps -j 2 \
+	      --Mdir build/uvm_apb/obj --top-module tb_apb_uart_uvm tb/v1_0/uvm.vlt \
+	      +incdir+$(UVM_HOME)/src rdl/gen/uart_regs_pkg.sv $(UVM_HOME)/src/uvm_pkg.sv \
+	      $(UVM_HOME)/src/dpi/uvm_dpi.cc rtl/*.sv tb/v1_0/apb_uart_uvm_if.sv tb/v1_0/tb_apb_uart_uvm.sv \
+	      > build/uvm_apb/build.log 2>&1 || { cat build/uvm_apb/build.log; rc=1; }; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then build/uvm_apb/obj/Vtb_apb_uart_uvm > build/uvm_apb/clean.log 2>&1 || rc=1; fi; \
+	  if [ $$rc -eq 0 ] && grep -q 'LOOPBACK_SEQUENCE_COMPLETE' build/uvm_apb/clean.log && \
+	      grep -Eq '^UVM_WARNING : +0$$' build/uvm_apb/clean.log && \
+	      grep -Eq '^UVM_ERROR : +0$$' build/uvm_apb/clean.log && \
+	      grep -Eq '^UVM_FATAL : +0$$' build/uvm_apb/clean.log; then \
+	    echo "UVM clean run: PASS (ordered loopback, zero UVM warnings/errors/fatals)"; \
+	  else echo "FAIL: clean UVM report or functional completion missing"; [ -f build/uvm_apb/clean.log ] && cat build/uvm_apb/clean.log; rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    if build/uvm_apb/obj/Vtb_apb_uart_uvm +UVM_SCOREBOARD_PLANT > build/uvm_apb/plant.log 2>&1 && \
+	       grep -q 'SCOREBOARD.*RXDATA expected' build/uvm_apb/plant.log && \
+	       grep -Eq '^UVM_ERROR : +[1-9][0-9]*$$' build/uvm_apb/plant.log; then \
+	      echo "self-test: UVM_SCOREBOARD_PLANT is detected by the ordered RX scoreboard"; \
+	    else echo "FAIL: UVM scoreboard plant was not caught for its intended cause"; cat build/uvm_apb/plant.log; rc=1; fi; \
+	  fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/uvm_apb.txt
+
+
+# Digital FIFO ordering proof with explicit global-step clock assumptions.
+.PHONY: fifo-formal
+fifo-formal:
+	@python3 scripts/run_fifo_formal.py
+
 clean:
 	rm -rf build
