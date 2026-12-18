@@ -22,6 +22,7 @@ version = subprocess.check_output(['verilator','--version'], text=True).strip()
 if not version.startswith('Verilator 5.050 '):
     raise SystemExit(f'Host Verilator version is not 5.050: {version}')
 out = args.output.resolve() / sha / uuid.uuid4().hex[:12]
+out.mkdir(parents=True, exist_ok=False)
 work = Path(tempfile.mkdtemp(prefix='apb-uart-host-'))
 archive = subprocess.check_output(['git','archive','--format=tar',sha], cwd=root)
 subprocess.run(['tar','-xf','-','-C',str(work)], input=archive, check=True)
