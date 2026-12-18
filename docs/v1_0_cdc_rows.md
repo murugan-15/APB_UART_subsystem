@@ -70,6 +70,10 @@ The primitive FIFO and one-class event transport have focused simulation and
 must-fail evidence. Top-level integration, event backlog/overflow propagation,
 formal checks, and measured row bounds remain open.
 
+## Focused current-source coverage update
+
+At committed source `b824669a10b77aa4cc15e78a70471a3ee8eea98a`, host Verilator 5.050 passed all three integrated clock/phase cases. A public RX malformed-stop frame and two BAUDDIV writes while the mailbox was active hit both previously missing top-level covers. All five top-level covers hit in each case. Full aggregate SVA coverage is 10/15, 11/15 and 11/15, or 32/45 total. The raw report and per-case coverage files are in the private `outputs/v10_host_integrated/b824669a10b77aa4cc15e78a70471a3ee8eea98a/3bc545003594` bundle; its six-file SHA256 manifest verified. These are host simulation results for this commit. Child and timeout cover misses remain to be dispositioned at their own scope. OrbStack transport timed out before a guest probe, so no pinned guest result exists for this commit.
+
 ## Current committed-source coverage check
 
 A clean host Verilator 5.050 build from commit `70bf2c256f1234571bfdfb73fb1cded2ebf8f1fb` passed all three integrated clock and phase cases. With `--coverage`, each produced 7/15 SVA cover hits, totaling 21/45. The top-level requirement-linked points at `rtl/apb_uart.sv:175,177,185` hit, while `:179,183` did not. The same two top-level misses occurred in each case. Child cover counters include a collapsed `u_*` FIFO instance, both configuration mailboxes and timeout restart. This is a current-source host result, not a pinned guest result or coverage closure. Raw per-case coverage and the full report are in the private `outputs/v10_integrated_70bf2c` bundle with a verified SHA256 manifest. Diagnose the two top-level misses and named child misses before adding targeted scenarios. The OrbStack command path timed out before the guest run began; no guest verdict exists for this commit.
