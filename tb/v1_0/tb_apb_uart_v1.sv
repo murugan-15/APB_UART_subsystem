@@ -93,6 +93,20 @@ module tb_apb_uart_v1 #(
     @(negedge pclk);
   endtask
 
+  // Send a real external 8N1 frame with an invalid low stop bit.
+  task automatic send_bad_stop(input logic [7:0] data);
+    @(negedge clk_uart); uart_rx = 1'b0;
+    repeat (16 * u_dut.div_u) @(negedge clk_uart);
+    for (int bit_index = 0; bit_index < 8; bit_index++) begin
+      uart_rx = data[bit_index];
+      repeat (16 * u_dut.div_u) @(negedge clk_uart);
+    end
+    uart_rx = 1'b0;
+    repeat (16 * u_dut.div_u) @(negedge clk_uart);
+    uart_rx = 1'b1;
+    repeat (16 * u_dut.div_u) @(negedge clk_uart);
+  endtask
+
   initial begin
     integer i;
     expected[0] = 8'hA5; expected[1] = 8'h3C; expected[2] = 8'hC3; expected[3] = 8'h96;
@@ -104,6 +118,14 @@ module tb_apb_uart_v1 #(
     apb_write(12'h010, 32'd2);
     wait_status(32'h20, 32'h00, 80);
     $display("stage BAUDDIV acknowledged div=%0d", u_dut.div_u);
+    // Update twice while the mailbox is carrying a request.
+    apb_write(12'h010, 32'd3);
+    apb_write(12'h010, 32'd4);
+    wait_status(32'h20, 32'h00, 80);
+    if (u_dut.div_u !== 16'd4) begin
+      $display("FAIL BAUDDIV latest value not applied: %0d", u_dut.div_u);
+      failed = 1'b1;
+    end
     apb_write(12'h00C, 32'h122); // RX_EN, LOOPBACK, RX_THR=1; TX disabled
     wait (u_dut.ctrl_u == 17'h00122 && u_dut.loopback_q);
     $display("stage CTRL applied");
@@ -140,6 +162,17 @@ module tb_apb_uart_v1 #(
         failed = 1'b1;
       end
     end
+
+    // Receive a malformed frame on the public RX pin after draining the FIFO.
+    apb_write(12'h00C, 32'h103); // TX/RX enabled, loopback off
+    wait (!u_dut.loopback_q);
+    send_bad_stop(8'h5A);
+    wait (u_dut.rx_push);
+    if (!u_dut.rx_wdata[8]) begin
+      $display("FAIL external bad stop did not flag framing error");
+      failed = 1'b1;
+    end
+    $display("stage external framing error received");
 
     // Reset during a live TX frame must asynchronously clear the UART output
     // and release both domains on their own clock edges.
