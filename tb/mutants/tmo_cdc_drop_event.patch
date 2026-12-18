@@ -1,0 +1,5 @@
+--- a/rtl/uart_tmo_restart_cdc.sv
++++ b/rtl/uart_tmo_restart_cdc.sv
+@@ -30 +30 @@
+-  assign push = rx_read && !full && (wlevel < LVL_W'(DEPTH));
++  assign push = 1'b0;

@@ -6,7 +6,7 @@ export PATH := $(EDA)/bin:$(PATH)
 # No bytecode cache: an edit and its undo within one second can leave a stale .pyc that a check then runs (2026-12-02)
 export PYTHONDONTWRITEBYTECODE := 1
 
-.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim mutants cut clean
+.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb cdc-check mutants cut clean
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
@@ -18,6 +18,13 @@ help:
 	@echo "make rdl           generate the C header and register docs from rdl/uart_regs.rdl"
 	@echo "make lint          the three RTL readers (verilator -Wall, slang, svlint): build/reports/lint.txt"
 	@echo "make sim TEST=<t> SEED=<n> [SIM=icarus|both] [DEFS=<define>] [MUT=<name>]  one directed test"
+	@echo "make async-fifo    focused dual-clock uart_async_fifo test at three clock ratios"
+	@echo "make event-cdc     counted event FIFO delivery and explicit-overflow control"
+	@echo "make cfg-cdc       four-phase register crossing and last-write-wins check"
+	@echo "make tmo-cdc       sticky RX-read timeout restart and queued follow-up check"
+	@echo "make apb-uart-v1   integrated APB/UART crossing checks at three unrelated clock ratios/phases"
+	@echo "make uvm-apb       UVM APB loopback sequence/driver/monitor/scoreboard and planted scoreboard control"
+	@echo "make cdc-check     two-clock netlist domains, required synchronizer stages and raw-crossing must-fail control"
 	@echo "make sim-sweep    every test on both simulators, a passing report reused when its inputs are unchanged"
 	@echo "make mutants [M=<name>[,<name>...]]  each row of tb/mutants/mutants.txt (or the named ones) must give its expected outcome"
 	@echo "make cut CUT=v0.1  rerun every check, then scripts/cut_check.py; on a pass copy the reports to release/"
@@ -137,6 +144,148 @@ lint:
 	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
 
+# Focused primitive check for the v1.0 Gray-pointer FIFO. The same directed
+# sequence runs at two depths, two data widths, and write-faster, write-slower,
+# and near-equal clocks so wrap and pointer synchronization see different cases.
+async-fifo:
+	@mkdir -p build/reports build/async_fifo
+	@set -o pipefail; { rc=0; \
+	  echo "# command: make async-fifo"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
+	  echo "# tool: $$(verilator --version)"; \
+	  for config in 4:8:5:7 16:8:7:5 4:10:5:5; do d=$${config%%:*}; tail=$${config#*:}; bits=$${tail%%:*}; tail=$${tail#*:}; wh=$${tail%%:*}; rh=$${tail##*:}; \
+	    obj=build/async_fifo/d$${d}_b$${bits}_w$${wh}_r$${rh}; \
+	    echo "# config: DEPTH=$$d WIDTH=$$bits W_HALF=$$wh R_HALF=$$rh"; \
+    verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_async_fifo \
+	      --Mdir $$obj -GDEPTH=$$d -GWIDTH=$$bits -GW_HALF=$$wh -GR_HALF=$$rh \
+	      tb/v1_0/tb_uart_async_fifo.sv rtl/uart_async_fifo.sv || { rc=1; break; }; \
+	    $$obj/Vtb_uart_async_fifo || { rc=1; break; }; \
+	  done; \
+	  if [ $$rc -eq 0 ]; then \
+	    mkdir -p build/async_fifo/mutant_src/rtl; cp rtl/uart_async_fifo.sv build/async_fifo/mutant_src/rtl/uart_async_fifo.sv; \
+	    patch -s -p1 --fuzz=0 -d build/async_fifo/mutant_src < tb/mutants/async_fifo_corrupt.patch || rc=1; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    obj=build/async_fifo/mutant; \
+    verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_async_fifo \
+	      --Mdir $$obj -GDEPTH=4 -GWIDTH=8 -GW_HALF=5 -GR_HALF=7 \
+	      tb/v1_0/tb_uart_async_fifo.sv build/async_fifo/mutant_src/rtl/uart_async_fifo.sv || rc=1; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    if $$obj/Vtb_uart_async_fifo > build/reports/async_fifo_must_fail.log 2>&1; then \
+	      echo "self-test: async_fifo_corrupt.patch passed unexpectedly: FAIL"; rc=1; \
+	    elif grep -q "read .* expected" build/reports/async_fifo_must_fail.log; then \
+	      echo "self-test: async_fifo_corrupt.patch is caught by the ordered-data check"; \
+	    else echo "self-test: async_fifo_corrupt.patch failed for an unrelated reason: FAIL"; rc=1; fi; \
+	  fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/async_fifo.txt
+
+# Counted event delivery uses uart_async_fifo plus a source-side sticky overflow
+# flag. The plant changes only that flag; the directed test must reject the loss.
+event-cdc:
+	@mkdir -p build/reports build/event_cdc/mutant_src/rtl
+	@set -o pipefail; { rc=0; \
+	  echo "# command: make event-cdc"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
+	  echo "# tool: $$(verilator --version)"; \
+	  obj=build/event_cdc/clean; \
+  verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_event_cdc \
+	    --Mdir $$obj tb/v1_0/tb_uart_event_cdc.sv rtl/uart_event_cdc.sv rtl/uart_async_fifo.sv || rc=1; \
+	  if [ $$rc -eq 0 ]; then $$obj/Vtb_uart_event_cdc || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    cp rtl/uart_event_cdc.sv build/event_cdc/mutant_src/rtl/uart_event_cdc.sv; \
+	    patch -s -p1 --fuzz=0 -d build/event_cdc/mutant_src < tb/mutants/event_cdc_overflow.patch || rc=1; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    obj=build/event_cdc/mutant; \
+    verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_event_cdc \
+	      --Mdir $$obj tb/v1_0/tb_uart_event_cdc.sv \
+	      build/event_cdc/mutant_src/rtl/uart_event_cdc.sv rtl/uart_async_fifo.sv || rc=1; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    if $$obj/Vtb_uart_event_cdc > build/reports/event_cdc_must_fail.log 2>&1; then \
+	      echo "self-test: event_cdc_overflow.patch passed unexpectedly: FAIL"; rc=1; \
+	    elif grep -q "did not flag overflow" build/reports/event_cdc_must_fail.log; then \
+	      echo "self-test: event_cdc_overflow.patch is caught by the overflow check"; \
+	    else echo "self-test: event_cdc_overflow.patch failed for an unrelated reason: FAIL"; rc=1; fi; \
+	  fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/event_cdc.txt
+
+# CTRL/BAUDDIV register mailbox primitive: stable bundled data, four-phase
+# request/acknowledge, and latest-value delivery after updates while busy.
+cfg-cdc:
+	@mkdir -p build/reports build/cfg_cdc/mutant_src/rtl
+	@set -o pipefail; { rc=0; echo "# command: make cfg-cdc"; echo "# commit: $(COMMIT)"; \
+	  echo "# tool: $$(verilator --version)"; \
+  verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_cfg_cdc \
+	    --Mdir build/cfg_cdc/clean tb/v1_0/tb_uart_cfg_cdc.sv rtl/uart_cfg_cdc.sv || rc=1; \
+	  if [ $$rc -eq 0 ]; then build/cfg_cdc/clean/Vtb_uart_cfg_cdc || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then cp rtl/uart_cfg_cdc.sv build/cfg_cdc/mutant_src/rtl/uart_cfg_cdc.sv; \
+	    patch -s -p1 --fuzz=0 -d build/cfg_cdc/mutant_src < tb/mutants/cfg_cdc_corrupt.patch || rc=1; fi; \
+  if [ $$rc -eq 0 ]; then verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_cfg_cdc \
+	    --Mdir build/cfg_cdc/mutant tb/v1_0/tb_uart_cfg_cdc.sv build/cfg_cdc/mutant_src/rtl/uart_cfg_cdc.sv || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then if build/cfg_cdc/mutant/Vtb_uart_cfg_cdc > build/reports/cfg_cdc_must_fail.log 2>&1; then \
+	    echo "self-test: cfg_cdc_corrupt.patch passed unexpectedly: FAIL"; rc=1; \
+	    elif grep -q "configuration handshake timed out" build/reports/cfg_cdc_must_fail.log; then \
+	    echo "self-test: cfg_cdc_corrupt.patch is caught by the destination-value check"; \
+	    else echo "self-test: cfg_cdc_corrupt.patch failed for an unrelated reason: FAIL"; rc=1; fi; fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/cfg_cdc.txt
+
+# Every APB RXDATA read is a distinct async-FIFO token; each UART tick consumes
+# at most one token, and a finite-queue overflow is sticky and asserted.
+tmo-cdc:
+	@mkdir -p build/reports build/tmo_cdc build/tmo_cdc/mutant_src/rtl
+	@set -o pipefail; { rc=0; echo "# command: make tmo-cdc"; echo "# commit: $(COMMIT)"; \
+	  echo "# tool: $$(verilator --version)"; \
+  verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_tmo_restart_cdc \
+	    --Mdir build/tmo_cdc/clean tb/v1_0/tb_uart_tmo_restart_cdc.sv rtl/uart_tmo_restart_cdc.sv rtl/uart_async_fifo.sv || rc=1; \
+	  if [ $$rc -eq 0 ]; then build/tmo_cdc/clean/Vtb_uart_tmo_restart_cdc || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then cp rtl/uart_tmo_restart_cdc.sv build/tmo_cdc/mutant_src/rtl/uart_tmo_restart_cdc.sv; \
+	    patch -s -p1 --fuzz=0 -d build/tmo_cdc/mutant_src < tb/mutants/tmo_cdc_drop_event.patch || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_uart_tmo_restart_cdc \
+	    --Mdir build/tmo_cdc/mutant tb/v1_0/tb_uart_tmo_restart_cdc.sv build/tmo_cdc/mutant_src/rtl/uart_tmo_restart_cdc.sv rtl/uart_async_fifo.sv || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then if build/tmo_cdc/mutant/Vtb_uart_tmo_restart_cdc > build/reports/tmo_cdc_must_fail.log 2>&1; then \
+	    echo "self-test: tmo_cdc_drop_event.patch passed unexpectedly: FAIL"; rc=1; \
+	    elif grep -q "timeout restart crossing timed out" build/reports/tmo_cdc_must_fail.log; then \
+	    echo "self-test: tmo_cdc_drop_event.patch is caught by the restart delivery check"; \
+	    else echo "self-test: tmo_cdc_drop_event.patch failed for an unrelated reason: FAIL"; rc=1; fi; fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/tmo_cdc.txt
+
+# Integrated v1.0 path: APB writes, async FIFOs, event delivery, loopback,
+# overflow semantics, BAUDDIV apply acknowledgement and reset during traffic.
+apb-uart-v1:
+	@mkdir -p build/reports build/apb_uart_v1
+	@set -o pipefail; { rc=0; echo "# command: make apb-uart-v1"; echo "# commit: $(COMMIT)"; \
+	  echo "# tool: $$(verilator --version)"; \
+	  for config in 5:7:2 5:3:1 7:8:3; do tail=$${config#*:}; ph=$${config%%:*}; uh=$${tail%%:*}; phase=$${tail##*:}; \
+	    obj=build/apb_uart_v1/p$${ph}_u$${uh}_x$${phase}; echo "# config: P_HALF=$$ph U_HALF=$$uh U_PHASE=$$phase"; \
+    verilator --binary --timing --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_apb_uart_v1 \
+	      --Mdir $$obj -GP_HALF=$$ph -GU_HALF=$$uh -GU_PHASE=$$phase \
+	      tb/v1_0/tb_apb_uart_v1.sv $(PKG_SRCS) $(RTL_SRCS) || { rc=1; break; }; \
+	    $$obj/Vtb_apb_uart_v1 || { rc=1; break; }; \
+	  done; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/apb_uart_v1.txt
+
+# Gate 5/10 source-bound structural CDC review. Every sequential cell must use
+# pclk or clk_uart, all approved two-stage chains must survive Yosys, and a raw
+# uart_rx bypass must be refused by the same checker.
+cdc-check:
+	@mkdir -p build/reports build/cdc_check/mutant
+	@set -o pipefail; { rc=0; echo "# command: make cdc-check"; echo "# commit: $(COMMIT)"; \
+	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tool: $$(yosys -V)"; \
+	  python3 scripts/cdc_check.py || rc=1; \
+	  if [ $$rc -eq 0 ]; then cp -r rtl build/cdc_check/mutant/; \
+	    patch -s -p1 --fuzz=0 -d build/cdc_check/mutant < tb/mutants/cdc_raw.patch || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then o=$$(python3 scripts/cdc_check.py --rtl build/cdc_check/mutant/rtl 2>&1); \
+	    if grep -q "u_rx_pin_sync must retain two uart_sync2.sv flops" <<< "$$o"; then \
+	      echo "self-test: cdc_raw.patch is caught by the missing synchronizer-stage check"; \
+	    else echo "self-test: cdc_raw.patch was not caught for its own cause: FAIL"; echo "$$o"; rc=1; fi; fi; \
+	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
+	} 2>&1 | tee build/reports/cdc_check.txt
+
 # REQ-PAR-001, REQ-PAR-002, REQ-NF-004 (elaboration half), Gate 6 item 3: every legal DEPTH and ADDR_W elaborates and
 # every illegal one stops, on Verilator, Icarus and Yosys (scripts/elab_check.py); then each must-fail twin (the check
 # built with its upper bound off by one, tb/mutants/depth_any.patch, addrw_any.patch) must make the script fail on the
@@ -181,17 +330,18 @@ clk-check:
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee build/reports/clk.txt
 
-# Tier 1 resources (v0.1 contents, D-072, OI-14): scripts/synth_check.py runs Yosys synth_xilinx (xc7) on apb_uart at DEPTH 16
-# and 256, checks no block RAM / FIFO storage in distributed RAM / no latch / only the allowed warnings / the OI-14 limits
-# (scripts/synth_limits.json, the owner's); its twin tb/mutants/fifo_flops.patch (FIFO storage in flops) must be refused.
+# Tier 1 resources (D-072, OI-14, D-117): Yosys synth_xilinx (xc7) on apb_uart at DEPTH 16 and 256. The current
+# v1.0 budget is in scripts/synth_limits_v1.json. Set SYNTH_LIMITS=scripts/synth_limits.json to reproduce the
+# historical v0.1 limits; the source-bound FIFO-in-flops plant must be refused in either run.
 # The verdict is PASS only with the limits file; without it the report ends LIMITS_NOT_SET (exit 1).
+SYNTH_LIMITS ?= scripts/synth_limits_v1.json
 synth:
 	@mkdir -p build/reports build/mut
 	@set -o pipefail; { rc=0; \
-	  echo "# command: make synth"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(yosys -V)"; \
-	  echo "# inputs: $$(cat rdl/gen/uart_regs_pkg.sv rtl/*.sv scripts/synth_check.py scripts/synth_limits.json 2>/dev/null | sha256sum | cut -c1-16) (sha256 of the package, rtl/*.sv, synth_check.py, synth_limits.json)"; \
+	  echo "# command: make synth SYNTH_LIMITS=$(SYNTH_LIMITS)"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(yosys -V)"; \
+	  echo "# inputs: $$(cat rdl/gen/uart_regs_pkg.sv rtl/*.sv scripts/synth_check.py $(SYNTH_LIMITS) 2>/dev/null | sha256sum | cut -c1-16) (sha256 of the package, rtl/*.sv, synth_check.py, selected limits)"; \
 	  echo "# flow: read_verilog -sv; chparam -set DEPTH <d> apb_uart; synth_xilinx -top apb_uart -family xc7 -flatten; netlists and statistics in build/synth/"; \
-	  python3 scripts/synth_check.py > build/synth.out 2>&1; r=$$?; cat build/synth.out; [ $$r -eq 0 ] || rc=1; \
+	  python3 scripts/synth_check.py --limits $(SYNTH_LIMITS) > build/synth.out 2>&1; r=$$?; cat build/synth.out; [ $$r -eq 0 ] || rc=1; \
 	  mkdir -p build/mut/fifo_flops && cp -r rtl build/mut/fifo_flops/ && patch -s -p1 --fuzz=0 -d build/mut/fifo_flops < tb/mutants/fifo_flops.patch; \
 	  o=$$(python3 scripts/synth_check.py --rtl build/mut/fifo_flops/rtl --out build/synth_fifo_flops 2>&1); \
 	  if grep -q '^FAIL: DEPTH 16: no distributed RAM' <<< "$$o"; \
@@ -279,8 +429,14 @@ cut:
 	$(MAKE) --no-print-directory license
 	$(MAKE) --no-print-directory lint
 	$(MAKE) --no-print-directory elab
-	$(MAKE) --no-print-directory clk-check
+	$(MAKE) --no-print-directory cdc-check
 	$(MAKE) --no-print-directory synth
+	$(MAKE) --no-print-directory async-fifo
+	$(MAKE) --no-print-directory event-cdc
+	$(MAKE) --no-print-directory cfg-cdc
+	$(MAKE) --no-print-directory tmo-cdc
+	$(MAKE) --no-print-directory apb-uart-v1
+	$(MAKE) --no-print-directory uvm-apb
 	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants

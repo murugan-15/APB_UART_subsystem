@@ -40,11 +40,12 @@ module tb_uart_transmitter;
   logic       tx_en = 1'b0, parity_en = 1'b0, parity_odd = 1'b0, stop2 = 1'b0;
   logic       fifo_empty;
   logic [7:0] fifo_rdata;
-  logic       pop, tx, idle, done;
+  logic       pop, tx, tx_internal, idle, done;
 
   uart_transmitter u_dut (
     .clk(clk), .rst_n(rst_n), .tick(tick), .tx_en(tx_en), .parity_en(parity_en), .parity_odd(parity_odd),
-    .stop2(stop2), .fifo_empty(fifo_empty), .fifo_rdata(fifo_rdata), .pop(pop), .tx(tx), .idle(idle), .done(done)
+    .stop2(stop2), .loopback(1'b0), .fifo_empty(fifo_empty), .fifo_rdata(fifo_rdata),
+    .pop(pop), .tx(tx), .tx_internal(tx_internal), .idle(idle), .done(done)
   );
 
   always #5 clk = ~clk;

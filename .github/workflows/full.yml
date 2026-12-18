@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
 # Workflow C (D-111): full verification, by hand, weekly and for a release candidate: the probes against their
-# baseline, the three lint readers, elaboration, the clock check, every directed test on both simulators and every row
+# baseline, the three lint readers, elaboration, the CDC structure check, every directed test on both simulators and every row
 # of tb/mutants/mutants.txt (however many it holds), with no reuse. With the input "cut" (for example v0.1) or a pushed
 # tag v*, it runs make cut instead, which reruns every check and then scripts/cut_check.py (D-101); a tag is created
 # only with the owner's approval. A green run is evidence that these checks ran at this commit, never by itself that a
@@ -54,9 +54,12 @@ jobs:
       - name: Probes against their baseline (this runner's host)
         if: inputs.cut == '' && !startsWith(github.ref, 'refs/tags/v')
         run: make probe
-      - name: Lint, elaboration, clock check
+      - name: Lint, elaboration, CDC structure check
         if: inputs.cut == '' && !startsWith(github.ref, 'refs/tags/v')
-        run: make lint && make elab && make clk-check
+        run: make lint && make elab && make cdc-check
+      - name: Focused dual-clock primitives and integrated APB/UART
+        if: inputs.cut == '' && !startsWith(github.ref, 'refs/tags/v')
+        run: make async-fifo && make event-cdc && make cfg-cdc && make tmo-cdc && make apb-uart-v1
       - name: Every directed test and every mutant row, side by side
         if: inputs.cut == '' && !startsWith(github.ref, 'refs/tags/v')
         run: |

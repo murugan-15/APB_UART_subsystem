@@ -49,6 +49,7 @@ module tb_uart_regs;
     logic [31:0]      prdata;
     logic             pready, pslverr, tx_en, rx_en, parity_en, parity_odd, stop2, tx_push, rx_rd, irq;
     logic [15:0]      div;
+    logic [16:0]      ctrl_value;
     logic [7:0]       tx_wdata;
     logic             tx_full = 1'b0, tx_empty = 1'b1, rx_empty = 1'b1, rx_full = 1'b0;
     logic [9:0]       rx_rdata = '0;
@@ -61,10 +62,12 @@ module tb_uart_regs;
     uart_regs #(.DEPTH(DEPTH), .ADDR_W(AW)) u_dut (
       .clk(clk), .rst_n(rst_n), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
       .prdata(prdata), .pready(pready), .pslverr(pslverr), .tx_en(tx_en), .rx_en(rx_en), .parity_en(parity_en),
-      .parity_odd(parity_odd), .stop2(stop2), .div(div), .tx_push(tx_push), .tx_wdata(tx_wdata), .tx_full(tx_full),
+      .parity_odd(parity_odd), .stop2(stop2), .div(div), .ctrl_value(ctrl_value),
+      .baud_apply_done(1'b0), .tx_push(tx_push), .tx_wdata(tx_wdata), .tx_full(tx_full),
       .tx_empty(tx_empty), .rx_rd(rx_rd), .rx_rdata(rx_rdata), .rx_empty(rx_empty), .rx_full(rx_full),
       .rx_level(rx_level), .tx_idle(tx_idle), .tx_done(tx_done), .rx_idle(rx_idle), .rx_push(rx_push),
-      .rx_push_err(rx_push_err), .rx_tmo_hit(rx_tmo_hit), .irq(irq)
+      .rx_push_err(rx_push_err), .event_rxovr(1'b0), .event_fe(1'b0), .event_pe(1'b0),
+      .rx_tmo_hit(rx_tmo_hit), .irq(irq)
     );
 
     // ---- FIFO models (queues at module scope: Icarus 13.0, p29) ----
@@ -178,6 +181,8 @@ module tb_uart_regs;
                 r_ctrl[CTRL_PARITY_EN_LSB], r_ctrl[CTRL_PARITY_ODD_LSB], r_ctrl[CTRL_STOP2_LSB]},
                 $sformatf("[D%0d] CTRL fields out differ from CTRL %h", DEPTH, r_ctrl))
       `TB_CHECK(div === r_div, $sformatf("[D%0d] div %0d, expected %0d", DEPTH, div, r_div))
+      `TB_CHECK(ctrl_value === r_ctrl[16:0],
+                $sformatf("[D%0d] CTRL mailbox value %h, expected %h", DEPTH, ctrl_value, r_ctrl[16:0]))
       // covers of this cycle
       if (done && err) begin
         if (!sel_ok) n_err[(base[1:0] != 0 && base < 32'h20) ? 1 : (base >= 32'h100) ? 2 : 0] += 1;

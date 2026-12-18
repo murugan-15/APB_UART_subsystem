@@ -1,0 +1,29 @@
+[tasks]
+prove
+cover
+plant
+
+[options]
+prove: mode prove
+cover: mode cover
+plant: mode bmc
+prove: depth 80
+cover: depth 80
+plant: depth 80
+multiclock on
+
+[engines]
+prove: abc pdr
+cover: smtbmc z3
+plant: smtbmc z3
+
+[script]
+prove: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL -D FORMAL_OVERFLOW_CASE uart_async_fifo.sv uart_event_cdc.sv event_cdc_formal.sv
+cover: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL -D FORMAL_OVERFLOW_CASE uart_async_fifo.sv uart_event_cdc.sv event_cdc_formal.sv
+plant: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL -D FORMAL_OVERFLOW_CASE -D PLANT_EVENT_OVERFLOW_CLEAR uart_async_fifo.sv uart_event_cdc.sv event_cdc_formal.sv
+prep -top event_cdc_formal
+
+[files]
+rtl/uart_async_fifo.sv
+rtl/uart_event_cdc.sv
+formal/v1_0/cdc/event_cdc_formal.sv

@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+`timescale 1ns/1ps
+`default_nettype none
+
+module tb_apb_uart_v1 #(
+  parameter int unsigned P_HALF = 5,
+  parameter int unsigned U_HALF = 7,
+  parameter int unsigned U_PHASE = 2
+);
+  logic pclk, clk_uart;
+  logic presetn = 1'b0;
+  logic psel = 1'b0, penable = 1'b0, pwrite = 1'b0, uart_rx = 1'b1;
+  logic [11:0] paddr = '0;
+  logic [31:0] pwdata = '0, prdata;
+  logic pready, pslverr, uart_tx, irq;
+  logic [31:0] read_value;
+  logic [7:0] expected [0:3];
+  logic failed = 1'b0;
+
+  initial begin pclk = 1'b0; forever #(P_HALF) pclk = ~pclk; end
+  initial begin clk_uart = 1'b0; #(U_PHASE); forever #(U_HALF) clk_uart = ~clk_uart; end
+
+  apb_uart #(.DEPTH(4), .ADDR_W(12)) u_dut (
+    .pclk(pclk), .clk_uart(clk_uart), .presetn(presetn), .psel(psel), .penable(penable),
+    .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata), .prdata(prdata), .pready(pready),
+    .pslverr(pslverr), .uart_rx(uart_rx), .uart_tx(uart_tx), .irq(irq)
+  );
+
+  task automatic apb_write(input logic [11:0] addr, input logic [31:0] data);
+    @(negedge pclk); psel = 1'b1; penable = 1'b0; pwrite = 1'b1; paddr = addr; pwdata = data;
+    @(negedge pclk); penable = 1'b1;
+    #1;
+    if (pready !== 1'b1) begin $display("FAIL PREADY low on write"); failed = 1'b1; end
+    if (pslverr !== 1'b0) begin
+      $display("FAIL APB write addr=%h data=%h PSLVERR=%b", addr, data, pslverr);
+      failed = 1'b1;
+    end
+    @(negedge pclk); psel = 1'b0; penable = 1'b0; pwrite = 1'b0;
+  endtask
+
+  task automatic apb_read(input logic [11:0] addr, output logic [31:0] data);
+    @(negedge pclk); psel = 1'b1; penable = 1'b0; pwrite = 1'b0; paddr = addr;
+    @(negedge pclk); penable = 1'b1;
+    #1;
+    if (pready !== 1'b1) begin $display("FAIL PREADY low on read"); failed = 1'b1; end
+    data = prdata;
+    if (pslverr !== 1'b0) begin
+      $display("FAIL APB read addr=%h PSLVERR=%b", addr, pslverr);
+      failed = 1'b1;
+    end
+    @(negedge pclk); psel = 1'b0; penable = 1'b0;
+  endtask
+
+  task automatic wait_status(input logic [31:0] mask, input logic [31:0] expected_mask, input integer limit);
+    integer i;
+    logic [31:0] status_word;
+    begin
+      status_word = '0;
+      for (i = 0; i < limit; i++) begin
+        apb_read(12'h008, status_word);
+        if ((status_word & mask) == expected_mask) i = limit;
+      end
+      if ((status_word & mask) != expected_mask) begin
+        $display("FAIL STATUS mask=%h expected=%h actual=%h", mask, expected_mask, status_word);
+        failed = 1'b1;
+      end
+    end
+  endtask
+
+  task automatic wait_int_status(input logic [31:0] mask, input logic [31:0] expected_mask, input integer limit);
+    integer i;
+    logic [31:0] value;
+    begin
+      value = '0;
+      for (i = 0; i < limit; i++) begin
+        apb_read(12'h018, value);
+        if ((value & mask) == expected_mask) i = limit;
+      end
+      if ((value & mask) != expected_mask) begin
+        $display("FAIL INT_STATUS mask=%h expected=%h actual=%h", mask, expected_mask, value);
+        failed = 1'b1;
+      end
+    end
+  endtask
+
+  task automatic reset_block;
+    presetn = 1'b0;
+    psel = 1'b0; penable = 1'b0; pwrite = 1'b0; paddr = '0; pwdata = '0; uart_rx = 1'b1;
+    repeat (3) @(posedge pclk);
+    #1 presetn = 1'b1;
+    wait (u_dut.p_rst_n && u_dut.u_rst_n);
+    @(negedge pclk);
+  endtask
+
+  initial begin
+    integer i;
+    expected[0] = 8'hA5; expected[1] = 8'h3C; expected[2] = 8'hC3; expected[3] = 8'h96;
+    reset_block();
+    $display("stage reset complete");
+
+    // BAUDDIV must remain pending until its UART-domain apply acknowledgement
+    // has crossed back to PCLK (D-115).
+    apb_write(12'h010, 32'd2);
+    wait_status(32'h20, 32'h00, 80);
+    $display("stage BAUDDIV acknowledged div=%0d", u_dut.div_u);
+    apb_write(12'h00C, 32'h122); // RX_EN, LOOPBACK, RX_THR=1; TX disabled
+    wait (u_dut.ctrl_u == 17'h00122 && u_dut.loopback_q);
+    $display("stage CTRL applied");
+    apb_write(12'h014, 32'h00000098); // enable TX_OVF, RX_OVR and TX_DONE irq sources
+    for (i = 0; i < 4; i++) apb_write(12'h000, {24'h0, expected[i]});
+    apb_write(12'h000, 32'h000000EE); // full at PCLK: drop and set TX_OVF
+    wait_status(32'h02, 32'h02, 10);
+    $display("stage TX FIFO full");
+    apb_write(12'h00C, 32'h123); // enable transmitter after FIFO fill
+
+    wait (u_dut.rx_level == 4);
+    $display("stage RX FIFO full count=%0d", u_dut.rx_level);
+    wait_status(32'h11, 32'h11, 2000); // TX FIFO empty and transmitter IDLE
+    wait (u_dut.rx_idle);
+    $display("stage first four frames received");
+    apb_write(12'h018, 32'h00000080); // clear first batch's TX_DONE before next frame
+    apb_write(12'h000, 32'h00000055);
+    wait_int_status(32'h90, 32'h90, 2000); // RX_OVR and a new TX_DONE prove the fifth frame completed
+    $display("stage overrun frame complete");
+
+    apb_read(12'h018, read_value);
+    if (!read_value[3] || !read_value[4] || !read_value[7]) begin
+      $display("FAIL event status expected TX_OVF/RX_OVR/TX_DONE, got %h", read_value);
+      failed = 1'b1;
+    end
+    if (irq !== 1'b1) begin
+      $display("FAIL IRQ did not reflect enabled sticky event sources");
+      failed = 1'b1;
+    end
+    for (i = 0; i < 4; i++) begin
+      apb_read(12'h004, read_value);
+      if (read_value[7:0] !== expected[i] || read_value[9:8] !== 2'b00) begin
+        $display("FAIL RXDATA[%0d] expected=%h/00 actual=%h", i, expected[i], read_value[9:0]);
+        failed = 1'b1;
+      end
+    end
+
+    // Reset during a live TX frame must asynchronously clear the UART output
+    // and release both domains on their own clock edges.
+    apb_write(12'h000, 32'h000000A5);
+    wait (!u_dut.tx_idle);
+    #1 presetn = 1'b0;
+    #1;
+    if (uart_tx !== 1'b1) begin
+      $display("FAIL uart_tx did not return high on asynchronous reset assertion");
+      failed = 1'b1;
+    end
+    reset_block();
+    apb_read(12'h008, read_value);
+    if (read_value !== 32'h15) begin
+      $display("FAIL reset STATUS expected 0x15, got %h", read_value);
+      failed = 1'b1;
+    end
+    if (failed) $fatal(1, "integrated APB UART v1.0 checks failed");
+    $display("PASS apb_uart_v1 P_HALF=%0d U_HALF=%0d phase=%0d", P_HALF, U_HALF, U_PHASE);
+    $finish;
+  end
+
+  initial begin
+    #500000;
+    $fatal(1, "integrated APB UART v1.0 timed out");
+  end
+endmodule
+
+`default_nettype wire

@@ -46,7 +46,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
 | 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | GHCR image and Codespaces remain at Gate 9. D-111 brought push RTL CI and weekly/manual/tag full CI forward. D-113 cold bootstrap and warm restore passed in run 48132089204 (2026-12-08). Warm run 48238824883 at d9563c6 (2026-12-09) passed lint, elaboration, clock check, both-simulator sweep and all 225 mutant rows. RTL workflow planted-failure validation remains unconfirmed. |
-| 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | not run (openXC7 pinned in `scripts/install_toolchain.sh` 2026-12-01, VP-04: builds, skips when current, made a bitstream; its probe, with a must-fail twin, is built at Gate 10 entry) |
+| 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | partial: v1.0 mapped synthesis passes revised D-117 ceilings; openXC7 board route remains hold-failing and physical CDC constraints/real Basys 3 capture are open; details in `docs/v1_0_blocker_review.md` |
 | 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | not run |
 
 ## Check results (latest)
@@ -61,9 +61,9 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Directed tests (M1) | pass — uart_sync2, uart_rst_sync, uart_baud at seed 1 on Verilator 5.050 and Icarus 13.0; Verilator seed sweeps 1 to 200 (sync2, rst_sync) and 1 to 50 (baud) all pass; `make mutants` 40 of 40 rows as expected (33 RTL mutants caught by a behaviour check, 7 planted twins), 2026-12-07 (apb_uart's whole-block rows: `make mutants` 216 of 216 rows as expected and `make sim-sweep` pass at d753c3e, 2026-12-08; T2's nine rows added: `make mutants` 225 of 225 and `make sim-sweep` pass on tree 4e659f6-dirty, 2026-12-09, development evidence, reports of tb/mutants and build/reports; `make elab` 126 runs and `make clk-check` pass, build/reports/elab.txt, clk.txt); uart_fifo added 2026-12-02 (DEPTH 4, 16, 256: seed 1 both simulators, Verilator seeds 1 to 50); uart_transmitter and uart_receiver at seed 1 on both simulators, 2026-12-07 | `make sim TEST=<t> SEED=<n> SIM=both`; `make mutants` | `build/reports/sim_<tag>.txt`, `build/reports/mutants.txt` |
 | Regression | not run | `make regression` (not implemented) | |
 | Formal | not run | `make formal` (not implemented) | |
-| Synthesis | not run | `make synth` (not implemented) | |
-| Timing | not run | — | |
-| FPGA bring-up | not run | — | |
+| Synthesis | pass — Yosys 0.72+2, v1.0 ceilings D-117, DEPTH 16/256; FIFO-in-flops plant refused | `make synth` | `build/reports/synth.txt`; input digest in report |
+| Timing | fail — openXC7 board route reports hold/min-time violations; setup Fmax alone is not closure | `make board-route` | `build/reports/board_route.txt`, `build/board/pnr.log`, `build/board/holdfix.log`; see blocker review |
+| FPGA bring-up | blocked — no real Basys 3 programming/capture evidence; no programming or flash operation performed | approved SRAM-only flow plus serial capture | Gate 10 blocker review |
 
 ## v0.1 cut status (2026-12-11)
 
@@ -77,7 +77,7 @@ remains open and no hosted validation result is claimed. The v0.1 cut is local e
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-113).
+See `docs/decisions.md` (D-001 to D-117).
 
 ## Open decisions (mine to make)
 

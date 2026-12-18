@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+// Virtual-interface fields and transaction members are referenced from UVM
+// class code, which Verilator's static unused-signal analysis cannot see.
+`verilator_config
+lint_off -rule UNUSEDSIGNAL -file "tb/v1_0/apb_uart_uvm_if.sv"
+lint_off -rule UNUSEDSIGNAL -file "tb/v1_0/tb_apb_uart_uvm.sv"
+lint_off -rule DECLFILENAME -file "tb/v1_0/tb_apb_uart_uvm.sv"

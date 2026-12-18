@@ -1,0 +1,5 @@
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -80 +80 @@
+-    if (push_act) mem_q[wbin_q[AW-1:0]] <= wdata;
++    if (push_act) mem_q[wbin_q[AW-1:0]] <= wdata ^ WIDTH'(1);

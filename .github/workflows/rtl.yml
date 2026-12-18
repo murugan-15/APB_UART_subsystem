@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 #
 # Workflow B (D-111): on a push or pull request that touches the RTL, the testbenches or the scripts, the three lint
-# readers, the elaboration sweep, the clock check, every directed test on both simulators (make sim-sweep, about 5 min
+# readers, the elaboration sweep, the two-clock CDC structure check, every directed test on both simulators (make sim-sweep, about 5 min
 # measured; apb_uart_rx in 4 shards merged by scripts/shard_merge.py) and the mutant rows the change can affect
 # (scripts/ci_mutant_rows.py: ALL when in doubt). This meets D-055's lint and regression on every push early. A green
 # run is evidence that these checks ran at this commit, never by itself that a requirement is met (cut_check.py).
@@ -77,8 +77,10 @@ jobs:
         run: make lint
       - name: Elaboration of every legal and illegal DEPTH and ADDR_W
         run: make elab
-      - name: Every flop on pclk
-        run: make clk-check
+      - name: Two-clock CDC structure and raw-crossing control
+        run: make cdc-check
+      - name: Focused dual-clock primitives and integrated APB/UART
+        run: make async-fifo && make event-cdc && make cfg-cdc && make tmo-cdc && make apb-uart-v1
       - name: Directed tests on both simulators, and the affected mutant rows, side by side
         env:
           ROWS: ${{ steps.rows.outputs.rows }}

@@ -64,7 +64,7 @@ def load():
 
 def check(t):
     probs = []
-    recs = [r for r in re.findall(r'^### (D-\d{3}) — (.+)\n((?:.+\n)+)', t['dec'], re.M) if '<title>' not in r[1]]
+    recs = [r for r in re.findall(r'^### (D-\d{3}) — (.+)\n((?:(?!^### ).+\n)+)', t['dec'], re.M) if '<title>' not in r[1]]
     ids = [r[0] for r in recs]
     if ids != [f'D-{i:03d}' for i in range(1, len(ids) + 1)]:
         probs.append(f'1 decisions.md: ids are not D-001 .. D-{len(ids):03d} in order: {ids}')
@@ -97,8 +97,8 @@ def check(t):
     for n, body in rules:
         if not re.search(r'\bp\d\d\b|BUG-\d{3}', body):
             probs.append(f'4 conventions rule {n} cites no probe and no bug')
-    targets = set(re.findall(r'^([a-z][a-z-]*):', t['mk'], re.M)) - {'help'}
-    rows = re.findall(r'^\| `make ([a-z-]+)[^|]*\|.*\| (yes|planned) \|$', t['conv'], re.M)
+    targets = set(re.findall(r'^([a-z][a-z0-9-]*):', t['mk'], re.M)) - {'help'}
+    rows = re.findall(r'^\| `make ([a-z][a-z0-9-]*)[^|]*\|.*\| (yes|planned) \|$', t['conv'], re.M)
     for name, state in rows:
         if (state == 'yes') != (name in targets):
             probs.append(f'5 make {name}: conventions says "{state}", the Makefile {"has" if name in targets else "lacks"} it')

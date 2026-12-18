@@ -1,0 +1,12 @@
+--- a/rtl/uart_cfg_cdc.sv
++++ b/rtl/uart_cfg_cdc.sv
+@@ -82,7 +82,7 @@
+   always_ff @(posedge sclk or negedge srst_n) begin
+     if (!srst_n) begin
+       state_q   <= IDLE;
+       payload_q <= RESET_VALUE;
+@@
+         IDLE: if (!ack_sync_sync_q && (source_value != sent_q)) begin
+-          payload_q <= source_value;
++          payload_q <= source_value ^ WIDTH'(1);
+           sent_q    <= source_value;

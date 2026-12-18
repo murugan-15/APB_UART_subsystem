@@ -21,10 +21,12 @@ module uart_transmitter (
   input  logic       parity_en,   // CTRL.PARITY_EN, taken at the pop (D-065)
   input  logic       parity_odd,  // CTRL.PARITY_ODD, taken at the pop
   input  logic       stop2,       // CTRL.STOP2, taken at the pop
+  input  logic       loopback,    // hold the external pin high while internal loopback is active (D-052, D-083)
   input  logic       fifo_empty,  // TX FIFO empty flag (D-092)
   input  logic [7:0] fifo_rdata,  // TX FIFO head, combinational (D-072)
   output logic       pop,         // TX FIFO pop strobe, combinational
   output logic       tx,          // serial output, registered, 1 when no frame is in flight
+  output logic       tx_internal, // raw registered serial stream for the internal loopback mux
   output logic       idle,        // the state machine is in IDLE (D-060)
   output logic       done         // the frame's last cycle with the TX FIFO empty (TX_DONE set, D-020)
 );
@@ -51,6 +53,7 @@ module uart_transmitter (
   logic              par_en_q, par_en_d;      // the frame's PARITY_EN, taken at the pop (not reset)
   logic              stop2_q, stop2_d;        // the frame's STOP2, taken at the pop (not reset)
   logic              tx_q, tx_d;              // the serial output register, reset 1
+  logic              tx_pin_q;
 
   logic              bit_end;                 // the 16th tick of the bit on tx
   logic              data_bit;                // the data bit the next cycle puts on tx: shift_d[0]
@@ -59,7 +62,8 @@ module uart_transmitter (
   assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
   assign idle    = (state_q == IDLE);
   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
-  assign tx      = tx_q;
+  assign tx      = tx_pin_q;
+  assign tx_internal = tx_q;
   assign data_bit = shift_d[0];   // outside always_comb: Icarus does not support constant selects in one
 
   always_comb begin
@@ -132,12 +136,14 @@ module uart_transmitter (
       bit_idx_q  <= '0;
       stop_idx_q <= 1'b0;
       tx_q       <= 1'b1;
+      tx_pin_q   <= 1'b1;
     end else begin
       state_q    <= state_d;
       tick_cnt_q <= tick_cnt_d;
       bit_idx_q  <= bit_idx_d;
       stop_idx_q <= stop_idx_d;
       tx_q       <= tx_d;
+      tx_pin_q   <= loopback ? 1'b1 : tx_d;
     end
   end
 
