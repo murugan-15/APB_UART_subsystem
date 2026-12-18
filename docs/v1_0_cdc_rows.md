@@ -70,6 +70,10 @@ The primitive FIFO and one-class event transport have focused simulation and
 must-fail evidence. Top-level integration, event backlog/overflow propagation,
 formal checks, and measured row bounds remain open.
 
+## Current committed-source coverage check
+
+A clean host Verilator 5.050 build from commit `70bf2c256f1234571bfdfb73fb1cded2ebf8f1fb` passed all three integrated clock and phase cases. With `--coverage`, each produced 7/15 SVA cover hits, totaling 21/45. The top-level requirement-linked points at `rtl/apb_uart.sv:175,177,185` hit, while `:179,183` did not. The same two top-level misses occurred in each case. Child cover counters include a collapsed `u_*` FIFO instance, both configuration mailboxes and timeout restart. This is a current-source host result, not a pinned guest result or coverage closure. Raw per-case coverage and the full report are in the private `outputs/v10_integrated_70bf2c` bundle with a verified SHA256 manifest. Diagnose the two top-level misses and named child misses before adding targeted scenarios. The OrbStack command path timed out before the guest run began; no guest verdict exists for this commit.
+
 ## Directed coverage snapshot
 
 Historical pinned Verilator 5.050 coverage snapshots from the lost uncommitted tree are listed below. They are leads for this reconstructed branch until matching source and report inputs are established:
