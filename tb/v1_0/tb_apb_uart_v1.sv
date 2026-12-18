@@ -167,9 +167,10 @@ module tb_apb_uart_v1 #(
     apb_write(12'h00C, 32'h103); // TX/RX enabled, loopback off
     wait (!u_dut.loopback_q);
     send_bad_stop(8'h5A);
-    wait (u_dut.rx_push);
-    if (!u_dut.rx_wdata[8]) begin
-      $display("FAIL external bad stop did not flag framing error");
+    wait_status(32'h04, 32'h00, 200); // RX FIFO gained the malformed frame
+    apb_read(12'h004, read_value);
+    if (!read_value[8]) begin
+      $display("FAIL external bad stop did not flag framing error: %h", read_value);
       failed = 1'b1;
     end
     $display("stage external framing error received");
