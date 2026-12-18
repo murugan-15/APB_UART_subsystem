@@ -3,12 +3,14 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 """Run the source-bound FIFO order proof, cover and named fault control."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 
 root = Path(__file__).resolve().parents[1]
-base = root / "build/formal/fifo_order"
-report = root / "build/reports/fifo_formal.txt"
+build = root / os.environ.get("BUILD_DIR", "build")
+base = build / "formal/fifo_order"
+report = build / "reports/fifo_formal.txt"
 base.mkdir(parents=True, exist_ok=True)
 report.parent.mkdir(parents=True, exist_ok=True)
 results = []
