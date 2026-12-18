@@ -72,7 +72,7 @@ formal checks, and measured row bounds remain open.
 
 ## Directed coverage snapshot
 
-Pinned Verilator 5.050 coverage-enabled checks currently report:
+Historical pinned Verilator 5.050 coverage snapshots from the lost uncommitted tree are listed below. They are leads for this reconstructed branch until matching source and report inputs are established:
 
 | Test | Cover-property hits | Result and limits |
 |---|---:|---|
@@ -80,14 +80,9 @@ Pinned Verilator 5.050 coverage-enabled checks currently report:
 | Event CDC primitive | 2/2 | Includes ordered delivery and finite-queue overflow behavior. |
 | Configuration mailbox primitive | 1/1 | Includes source updates while an acknowledgement is outstanding. |
 | Timeout restart primitive | 3/4 | One boundary cover remains unhit; ordering, individual restarts and overflow are directed-checker tested. |
-| Integrated top | 8/13 per clock case (24/39 total) | TX-full, RX-overrun, accepted framing error, TX/RX FIFO full/wrap, and CTRL update while busy are hit. |
+| Integrated top, early snapshot | 8/13 per clock case (24/39 total) | TX-full, RX-overrun, accepted framing error, TX/RX FIFO full/wrap, and CTRL update while busy are hit. |
 
-The latest pinned integrated run is 3/3 cover properties per clock case (9/9 total):
-TX full, RX full/overrun, and accepted framing error. The RTL compile for this target
-currently includes only these three top-level cover properties. BAUDDIV outstanding and
-timeout backlog are directed scoreboard scenarios, not cover properties in the integrated
-coverage report. Primitive coverage is reported separately and must not be credited as
-integrated-instance coverage. Coverage counters are simulation evidence, not formal proofs.
+The 9/9 figure counted only three compiled top-level cover properties across three clock cases in the early snapshot. Later, five requirement-linked top-level covers hit in each case (15/15), while the wider generic aggregate hit 12/15 per case (36/45). The latter includes child counters and two unhit generic points described in `docs/v1_0_blocker_review.md`. These denominators represent different source snapshots and scopes. None is a current-commit coverage verdict. The 36/45 reports and their exact source identity must be recovered or rerun on this branch before coverage closure is claimed. BAUDDIV outstanding and timeout backlog were directed scoreboard scenarios in the early report. Primitive coverage remains separate from integrated-instance coverage. Coverage counters are simulation evidence, not formal proofs.
 
 ## Formal and physical CDC review
 
