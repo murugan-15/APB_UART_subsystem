@@ -3,6 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 """Run selected checks on an exact Git archive in an OrbStack guest."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -64,7 +65,7 @@ except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
     exit_code = 1
 finally:
     try:
-        bundle = guest(f"cd {remote} && if [ -d build ]; then find build -type f \( -path 'build/reports/*' -o -path 'build/uvm_apb/*.log' -o -path 'build/formal/fifo_order/*/status' -o -path 'build/formal/fifo_order/*/logfile.txt' -o -path 'build/formal/fifo_order/*/engine_0/*.vcd' \) -print0 | tar --null -T - -cf -; else tar -cf - --files-from /dev/null; fi", timeout=30)
+        bundle = guest(fr"cd {remote} && if [ -d build ]; then find build -type f \( -path 'build/reports/*' -o -path 'build/uvm_apb/*.log' -o -path 'build/formal/fifo_order/*/status' -o -path 'build/formal/fifo_order/*/logfile.txt' -o -path 'build/formal/fifo_order/*/engine_0/*.vcd' \) -print0 | tar --null -T - -cf -; else tar -cf - --files-from /dev/null; fi", timeout=30)
         if bundle.returncode == 0:
             (output / "reports.tar").write_bytes(bundle.stdout)
         else:
@@ -74,5 +75,9 @@ finally:
         results["artifact_error"] = str(exc)
         exit_code = 1
     (output / "run.json").write_text(json.dumps(results, indent=2) + "\n")
+    # Paths are relative to the manifest directory so bundles can be moved.
+    files = sorted(p for p in output.iterdir() if p.is_file() and p.name != "SHA256SUMS")
+    (output / "SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))
 print(output)
 raise SystemExit(exit_code)
