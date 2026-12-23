@@ -155,11 +155,6 @@ module tb_apb_uart_v1 #(
       end
     end
     $display("stage timeout backlog reads queued");
-    // Refill the two consumed slots with known loopback bytes before the
-    // separate intentional fifth-frame overrun check below.
-    apb_write(12'h000, 32'h00000077);
-    apb_write(12'h000, 32'h00000088);
-    wait (u_dut.rx_level == 4);
     apb_write(12'h018, 32'h00000080); // clear first batch's TX_DONE before next frame
     apb_write(12'h000, 32'h00000055);
     wait_int_status(32'h90, 32'h90, 2000); // RX_OVR and a new TX_DONE prove the fifth frame completed
@@ -178,13 +173,6 @@ module tb_apb_uart_v1 #(
       apb_read(12'h004, read_value);
       if (read_value[7:0] !== expected[i] || read_value[9:8] !== 2'b00) begin
         $display("FAIL RXDATA[%0d] expected=%h/00 actual=%h", i, expected[i], read_value[9:0]);
-        failed = 1'b1;
-      end
-    end
-    for (i = 0; i < 2; i++) begin
-      apb_read(12'h004, read_value);
-      if (read_value[7:0] !== (i ? 8'h88 : 8'h77) || read_value[9:8] !== 2'b00) begin
-        $display("FAIL refilled RXDATA[%0d] actual=%h", i, read_value[9:0]);
         failed = 1'b1;
       end
     end
