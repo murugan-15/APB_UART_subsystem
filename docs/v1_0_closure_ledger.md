@@ -23,6 +23,16 @@ The historical 600-path identity is unresolved; this committed reconstruction is
 - Owner ordinary-terminal JTAG evidence (23 Dec 2026): `openFPGALoader -b basys3 --detect` succeeded at 6.00 MHz; index 0, IDCODE `0x362d093`, manufacturer Xilinx, family Artix A7 35T, model `xc7a35`, IR length 6. This is detection only; no programming or UART capture occurred. The agent-runtime FTDI failure is an environment limitation and is not retried while this path remains available.
 - Guest probe: `orbctl list` failed in agent runtime while starting OrbStack due to daemon log rename permission/transport failure. This is not a verification verdict. The pinned guest path remains `/opt/eda/bin` with UVM under `/opt/eda/share/uvm-verilator`, pending one evidence-based retry.
 
+## Gate 10 host feasibility — 23 Dec 2026
+
+- Target confirmed from owner JTAG evidence: Basys 3 / AMD-Xilinx Artix-7 `xc7a35` (full implementation part must be `xc7a35ticsg324-1L` or the board documentation's exact package/speed grade; do not infer the full part from IDCODE alone).
+- Targeted local search found no `vivado`, `vivado.sh`, `nextpnr-xilinx`, openXC7 executable, or Vivado installer in `/Applications`, `/opt`, `/usr/local`, or the user's durable project/tool locations. Host is macOS ARM64, so it is not a supported x86-64 Vivado host.
+- Repository workflows use public `ubuntu-24.04` runners for software checks, but the existing EDA action explicitly bootstraps `/opt/eda` with `SKIP_OPENXC7=1` and contains no Vivado implementation job. GitHub API/CLI access was unavailable in this runtime, so runner entitlement and actual free capacity were not claimed.
+- Host filesystem reports 281 GiB available, but this does not establish an authorized Vivado installer or supported execution host. No installer was downloaded and no billable compute was started.
+- Two source-bound checks (`make cdc-check`, `make apb-uart-v1`) did not execute because the recovery worktree's ignored `build/` path cannot be opened by the agent runtime; both stopped before command execution. This is an environment failure, not a verification verdict. Do not count these as PASS or FAIL.
+
+Owner access request: provide one of (a) an authorized x86-64 Linux host with Vivado ML Standard 2025.2 and Artix-7 device support already installed, (b) the authorized AMD 2025.2 installer/download entitlement plus a supported host, or (c) an approved hosted runner/remote host where the owner can execute the prepared batch. Without one, valid xc7a35t Vivado timing and implementation evidence cannot be produced.
+
 ## Completed batch — dependency and host documentation execution
 
 - `requirements-tools.txt` already declares `systemrdl-compiler==1.33.0`.
@@ -32,4 +42,4 @@ The historical 600-path identity is unresolved; this committed reconstruction is
 
 ## First release blocker
 
-Gate 10 has owner-confirmed board connectivity but no credible target-valid timing/bitstream path yet. Software verification continues independently; no route or flash operation is authorized by this ledger.
+Gate 10 has owner-confirmed board connectivity but no usable Vivado/open-flow implementation host. Software verification continues independently; no route or flash operation is authorized by this ledger.
