@@ -126,8 +126,11 @@ module tb_apb_uart_v1 #(
       $display("FAIL BAUDDIV latest value not applied: %0d", u_dut.div_u);
       failed = 1'b1;
     end
+    // Two legal CTRL writes without waiting for the first mailbox transfer to
+    // finish. The second value must supersede the first while WAIT_ACK is active.
     apb_write(12'h00C, 32'h122); // RX_EN, LOOPBACK, RX_THR=1; TX disabled
-    wait (u_dut.ctrl_u == 17'h00122 && u_dut.loopback_q);
+    apb_write(12'h00C, 32'h222); // RX_EN, LOOPBACK, RX_THR=2; TX remains disabled
+    wait (u_dut.ctrl_u == 17'h00222 && u_dut.loopback_q);
     $display("stage CTRL applied");
     apb_write(12'h014, 32'h00000098); // enable TX_OVF, RX_OVR and TX_DONE irq sources
     for (i = 0; i < 4; i++) apb_write(12'h000, {24'h0, expected[i]});
