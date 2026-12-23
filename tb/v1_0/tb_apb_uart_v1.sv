@@ -144,6 +144,17 @@ module tb_apb_uart_v1 #(
     wait_status(32'h11, 32'h11, 2000); // TX FIFO empty and transmitter IDLE
     wait (u_dut.rx_idle);
     $display("stage first four frames received");
+    // Two back-to-back APB reads while multiple RX bytes remain buffered.
+    // The timeout crossing must retain both read tokens and restart once per
+    // token; this is a supported no-overflow backlog scenario.
+    for (i = 0; i < 2; i++) begin
+      apb_read(12'h004, read_value);
+      if (read_value[7:0] !== expected[i] || read_value[9:8] !== 2'b00) begin
+        $display("FAIL backlog RXDATA[%0d] expected=%h/00 actual=%h", i, expected[i], read_value[9:0]);
+        failed = 1'b1;
+      end
+    end
+    $display("stage timeout backlog reads queued");
     apb_write(12'h018, 32'h00000080); // clear first batch's TX_DONE before next frame
     apb_write(12'h000, 32'h00000055);
     wait_int_status(32'h90, 32'h90, 2000); // RX_OVR and a new TX_DONE prove the fifth frame completed
@@ -158,7 +169,7 @@ module tb_apb_uart_v1 #(
       $display("FAIL IRQ did not reflect enabled sticky event sources");
       failed = 1'b1;
     end
-    for (i = 0; i < 4; i++) begin
+    for (i = 2; i < 4; i++) begin
       apb_read(12'h004, read_value);
       if (read_value[7:0] !== expected[i] || read_value[9:8] !== 2'b00) begin
         $display("FAIL RXDATA[%0d] expected=%h/00 actual=%h", i, expected[i], read_value[9:0]);
