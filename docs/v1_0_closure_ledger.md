@@ -25,8 +25,8 @@ The historical 600-path identity is unresolved; this committed reconstruction is
 
 ## Gate 10 host feasibility — 23 Dec 2026
 
-- Target confirmed from owner JTAG evidence: Basys 3 / AMD-Xilinx Artix-7 `xc7a35` (full implementation part must be `xc7a35ticsg324-1L` or the board documentation's exact package/speed grade; do not infer the full part from IDCODE alone).
-- Targeted local search found no `vivado`, `vivado.sh`, `nextpnr-xilinx`, openXC7 executable, or Vivado installer in `/Applications`, `/opt`, `/usr/local`, or the user's durable project/tool locations. Host is macOS ARM64, so it is not a supported x86-64 Vivado host.
+- Target confirmed from owner JTAG evidence and the Basys 3 board inventory: AMD-Xilinx Artix-7 `xc7a35tcpg236-1` (package CPG236, speed grade -1). The IDCODE alone identifies the family only; the board marking and exact-part chip database bind the implementation target.
+- Host is macOS ARM64, so it is not a supported x86-64 Vivado host. The official openXC7 2026-12-21 darwin-arm64 package and matching OSS CAD Suite are now installed under the durable notes tool directory and their archive hashes are recorded in `docs/v1_0_evidence/uvm_12abe9b/`; this is an open-flow preflight, not Vivado timing evidence.
 - Repository workflows use public `ubuntu-24.04` runners for software checks, but the existing EDA action explicitly bootstraps `/opt/eda` with `SKIP_OPENXC7=1` and contains no Vivado implementation job. GitHub API/CLI access was unavailable in this runtime, so runner entitlement and actual free capacity were not claimed.
 - Host filesystem reports 281 GiB available, but this does not establish an authorized Vivado installer or supported execution host. No installer was downloaded and no billable compute was started.
 - Two source-bound checks (`make cdc-check`, `make apb-uart-v1`) did not execute because the recovery worktree's ignored `build/` path cannot be opened by the agent runtime; both stopped before command execution. This is an environment failure, not a verification verdict. Do not count these as PASS or FAIL.
