@@ -9,7 +9,7 @@ export PATH := $(EDA)/bin:$(PATH)
 # No bytecode cache: an edit and its undo within one second can leave a stale .pyc that a check then runs (2026-12-02)
 export PYTHONDONTWRITEBYTECODE := 1
 
-.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb board-sim cdc-check mutants cut clean
+.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb board-sim board-sim-plant cdc-check mutants cut clean
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
@@ -516,6 +516,11 @@ board-sim:
 	@$(BUILD_DIR)/board/obj/Vtb_basys3_uart > $(BUILD_DIR)/board/run.log 2>&1
 	@grep -q BOARD_PASS $(BUILD_DIR)/board/run.log
 	@cat $(BUILD_DIR)/board/run.log
+
+board-sim-plant: board-sim
+	@! $(BUILD_DIR)/board/obj/Vtb_basys3_uart +BOARD_ECHO_PLANT > $(BUILD_DIR)/board/plant.log 2>&1
+	@grep -q BOARD_FAIL $(BUILD_DIR)/board/plant.log
+	@cat $(BUILD_DIR)/board/plant.log
 
 
 # Digital FIFO ordering proof with explicit global-step clock assumptions.
