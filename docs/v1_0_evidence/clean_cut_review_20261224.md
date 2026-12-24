@@ -13,6 +13,8 @@ The first rerun stopped at `make license` / `reuse lint`; that was repaired narr
 
 The next rerun stops at `make lint` because pinned `svlint 0.9.5` is unavailable (`/bin/bash: svlint: command not found`). Verilator, slang, Yosys structural checks, waiver checks, and lint self-tests pass before that missing tool. The recorded bootstrap requires Cargo/network installation; no substitute tool or host search was used. This is an infrastructure/tooling failure, not a DUT failure.
 
+After native `svlint 0.9.5` was restored, the full cut from `ffa2f6b` passed REUSE, lint (including 3/3 planted reader detections), and the legal/illegal elaboration matrix (102/102 legal, 24/24 illegal). It then stopped at the `depth_any` elaboration plant: the plant patches only `uart_fifo.sv` and `uart_regs.sv`, while `scripts/elab_check.py` judges the top `apb_uart` return/status and does not bind the patched child limit to a failing top-level condition. The self-test therefore reports `elab_check accepts tb/mutants/depth_any.patch`. This is a verification-harness binding failure, not a DUT failure; no plant or source behavior was changed.
+
 ## Hosted workflow disposition
 
 The candidate’s configured `origin` is a local path, not an authorized GitHub remote. `gh` is unavailable in this runtime, so no hosted workflow was dispatched and no hosted result is claimed. The repository’s `.github/workflows/full.yml` requires a push/tag or `workflow_dispatch`; an exact-SHA hosted run cannot be honestly reported from this environment.
