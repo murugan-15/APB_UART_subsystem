@@ -26,7 +26,7 @@ help:
 	@echo "make cfg-cdc       four-phase register crossing and last-write-wins check"
 	@echo "make tmo-cdc       sticky RX-read timeout restart and queued follow-up check"
 	@echo "make apb-uart-v1   integrated APB/UART crossing checks at three unrelated clock ratios/phases"
-	@echo "make uvm-apb       UVM APB loopback sequence/driver/monitor/scoreboard and planted scoreboard control"
+	@echo "make uvm-apb       UVM APB loopback, error and reset scenarios with named fault controls"
 	@echo "make cdc-check     two-clock netlist domains, required synchronizer stages and raw-crossing must-fail control"
 	@echo "make sim-sweep    every test on both simulators, a passing report reused when its inputs are unchanged"
 	@echo "make mutants [M=<name>[,<name>...]]  each row of tb/mutants/mutants.txt (or the named ones) must give its expected outcome"
@@ -477,6 +477,38 @@ uvm-apb:
 	       grep -Eq '^UVM_ERROR : +[1-9][0-9]*$$' $(BUILD_DIR)/uvm_apb/plant.log; then \
 	      echo "self-test: UVM_SCOREBOARD_PLANT is detected by the ordered RX scoreboard"; \
 	    else echo "FAIL: UVM scoreboard plant was not caught for its intended cause"; cat $(BUILD_DIR)/uvm_apb/plant.log; rc=1; fi; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    $(BUILD_DIR)/uvm_apb/obj/Vtb_apb_uart_uvm +UVM_ERROR_SCENARIO > $(BUILD_DIR)/uvm_apb/error.log 2>&1 || rc=1; \
+	    if [ $$rc -eq 0 ] && grep -q 'ERROR_SEQUENCE_COMPLETE' $(BUILD_DIR)/uvm_apb/error.log && \
+	       grep -Eq '^UVM_WARNING : +0$$' $(BUILD_DIR)/uvm_apb/error.log && \
+	       grep -Eq '^UVM_ERROR : +0$$' $(BUILD_DIR)/uvm_apb/error.log && \
+	       grep -Eq '^UVM_FATAL : +0$$' $(BUILD_DIR)/uvm_apb/error.log; then \
+	      echo "UVM error scenario: PASS (invalid transfers, zero data, no store)"; \
+	    else echo "FAIL: UVM error scenario"; cat $(BUILD_DIR)/uvm_apb/error.log; rc=1; fi; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    if $(BUILD_DIR)/uvm_apb/obj/Vtb_apb_uart_uvm +UVM_ERROR_SCENARIO +UVM_ERROR_RESPONSE_PLANT > $(BUILD_DIR)/uvm_apb/error_plant.log 2>&1 && \
+	       grep -q 'APB_ERROR.*011 expected PSLVERR=1 got 0' $(BUILD_DIR)/uvm_apb/error_plant.log && \
+	       grep -Eq '^UVM_ERROR : +[1-9][0-9]*$$' $(BUILD_DIR)/uvm_apb/error_plant.log; then \
+	      echo "self-test: UVM_ERROR_RESPONSE_PLANT detected at misaligned read"; \
+	    else echo "FAIL: UVM error response plant"; cat $(BUILD_DIR)/uvm_apb/error_plant.log; rc=1; fi; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    $(BUILD_DIR)/uvm_apb/obj/Vtb_apb_uart_uvm +UVM_RESET_SCENARIO > $(BUILD_DIR)/uvm_apb/reset.log 2>&1 || rc=1; \
+	    if [ $$rc -eq 0 ] && grep -q 'RESET_SEQUENCE_COMPLETE' $(BUILD_DIR)/uvm_apb/reset.log && \
+	       grep -Eq '^UVM_WARNING : +0$$' $(BUILD_DIR)/uvm_apb/reset.log && \
+	       grep -Eq '^UVM_ERROR : +0$$' $(BUILD_DIR)/uvm_apb/reset.log && \
+	       grep -Eq '^UVM_FATAL : +0$$' $(BUILD_DIR)/uvm_apb/reset.log; then \
+	      echo "UVM reset scenario: PASS (active reset, pins, registers and FIFO)"; \
+	    else echo "FAIL: UVM reset scenario"; cat $(BUILD_DIR)/uvm_apb/reset.log; rc=1; fi; \
+	  fi; \
+	  if [ $$rc -eq 0 ]; then \
+	    if $(BUILD_DIR)/uvm_apb/obj/Vtb_apb_uart_uvm +UVM_RESET_SCENARIO +UVM_RESET_READ_PLANT > $(BUILD_DIR)/uvm_apb/reset_plant.log 2>&1 && \
+	       grep -q 'RESET_SCENARIO.*00c reset value' $(BUILD_DIR)/uvm_apb/reset_plant.log && \
+	       grep -Eq '^UVM_ERROR : +[1-9][0-9]*$$' $(BUILD_DIR)/uvm_apb/reset_plant.log; then \
+	      echo "self-test: UVM_RESET_READ_PLANT detected at CTRL reset read"; \
+	    else echo "FAIL: UVM reset read plant"; cat $(BUILD_DIR)/uvm_apb/reset_plant.log; rc=1; fi; \
 	  fi; \
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee $(BUILD_DIR)/reports/uvm_apb.txt

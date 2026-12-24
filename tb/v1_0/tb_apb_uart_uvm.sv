@@ -33,6 +33,7 @@ module tb_apb_uart_uvm;
     rand bit [31:0] data;
     bit [31:0] read_data;
     bit slverr;
+    bit reset_event;
     `uvm_object_utils(apb_uart_uvm_item)
     function new(string name = "apb_uart_uvm_item"); super.new(name); endfunction
   endclass
@@ -60,6 +61,8 @@ module tb_apb_uart_uvm;
         #1;
         item.read_data = vif.prdata;
         item.slverr = vif.pslverr;
+        if ($test$plusargs("UVM_RESET_READ_PLANT") && !item.write && item.addr == 12'h00c)
+          item.read_data[0] = ~item.read_data[0];
         @(negedge vif.pclk);
         vif.psel = 0; vif.penable = 0; vif.pwrite = 0;
         seq_item_port.item_done();
@@ -81,17 +84,27 @@ module tb_apb_uart_uvm;
     endfunction
     task run_phase(uvm_phase phase);
       apb_uart_uvm_item item;
-      forever begin
-        @(posedge vif.pclk);
-        if (vif.psel && vif.penable && vif.pready) begin
-          item = apb_uart_uvm_item::type_id::create("observed_item");
-          item.write = vif.pwrite; item.addr = vif.paddr; item.data = vif.pwdata;
-          item.read_data = vif.prdata; item.slverr = vif.pslverr;
-          if ($test$plusargs("UVM_SCOREBOARD_PLANT") && !item.write && item.addr == 12'h004)
-            item.read_data[0] = ~item.read_data[0];
+      fork
+        forever begin
+          @(posedge vif.pclk);
+          if (vif.psel && vif.penable && vif.pready) begin
+            item = apb_uart_uvm_item::type_id::create("observed_item");
+            item.write = vif.pwrite; item.addr = vif.paddr; item.data = vif.pwdata;
+            item.read_data = vif.prdata; item.slverr = vif.pslverr;
+            if ($test$plusargs("UVM_SCOREBOARD_PLANT") && !item.write && item.addr == 12'h004)
+              item.read_data[0] = ~item.read_data[0];
+            if ($test$plusargs("UVM_ERROR_RESPONSE_PLANT") && !item.write && item.addr == 12'h011)
+              item.slverr = ~item.slverr;
+            observed.write(item);
+          end
+        end
+        forever begin
+          @(negedge vif.presetn);
+          item = apb_uart_uvm_item::type_id::create("reset_item");
+          item.reset_event = 1;
           observed.write(item);
         end
-      end
+      join
     endtask
   endclass
 
@@ -104,12 +117,29 @@ module tb_apb_uart_uvm;
     endfunction
     function void write(apb_uart_uvm_item item);
       bit [7:0] expected_byte;
-      if (item.slverr) `uvm_error("APB", $sformatf("PSLVERR at %03h", item.addr))
+      bit legal;
+      if (item.reset_event) begin
+        expected_rx.delete();
+        return;
+      end
+      if (item.write)
+        legal = (item.addr inside {12'h000,12'h00c,12'h010,12'h014,12'h018})
+             && !(item.addr == 12'h010 && item.data[15:0] == 0)
+             && !(item.addr == 12'h00c && (item.data[16:8] == 9'd0 || item.data[16:8] > 9'd16));
+      else
+        legal = item.addr inside {12'h004,12'h008,12'h00c,12'h010,
+                                  12'h014,12'h018,12'h01c};
+      if (item.slverr !== !legal)
+        `uvm_error("APB_ERROR", $sformatf("%s at %03h expected PSLVERR=%0b got %0b",
+                    item.write ? "write" : "read", item.addr, !legal, item.slverr))
+      if (!legal && !item.write && item.read_data !== 32'b0)
+        `uvm_error("APB_ERROR", $sformatf("errored read at %03h returned %08h", item.addr, item.read_data))
       if (item.write && item.addr == 12'h000) begin
         expected_rx.push_back(item.data[7:0]);
       end else if (!item.write && item.addr == 12'h004) begin
         if (expected_rx.size() == 0) begin
-          `uvm_error("SCOREBOARD", "RXDATA read without a queued TX loopback byte")
+          if (item.read_data !== 32'b0)
+            `uvm_error("SCOREBOARD", $sformatf("empty RXDATA expected 0 got %08h", item.read_data))
         end else begin
           expected_byte = expected_rx.pop_front();
           if (item.read_data[7:0] !== expected_byte || item.read_data[9:8] !== 2'b00)
@@ -190,6 +220,81 @@ module tb_apb_uart_uvm;
     endtask
   endclass
 
+  class apb_uart_uvm_error_seq extends apb_uart_uvm_loopback_seq;
+    `uvm_object_utils(apb_uart_uvm_error_seq)
+    function new(string name = "apb_uart_uvm_error_seq"); super.new(name); endfunction
+    task check_access(bit write, bit [11:0] addr, bit [31:0] data,
+                      bit expected_error, bit [31:0] expected_data);
+      apb_uart_uvm_item item = apb_uart_uvm_item::type_id::create("error_item");
+      start_item(item); item.write = write; item.addr = addr; item.data = data; finish_item(item);
+      if (item.slverr !== expected_error)
+        `uvm_error("ERROR_SCENARIO", $sformatf("%03h PSLVERR expected %0b got %0b",
+                                             addr, expected_error, item.slverr))
+      if (!write && item.read_data !== expected_data)
+        `uvm_error("ERROR_SCENARIO", $sformatf("%03h PRDATA expected %08h got %08h",
+                                             addr, expected_data, item.read_data))
+    endtask
+    task body();
+      wait (vif.presetn === 1'b1);
+      repeat (4) @(posedge vif.pclk);
+      check_access(0, 12'h00c, 0, 0, 32'h00000100);
+      check_access(0, 12'h010, 0, 0, 32'd54);
+      check_access(1, 12'h00c, 32'h00000105, 0, 0);
+      check_access(1, 12'h010, 32'hffff0000, 1, 0);
+      check_access(0, 12'h010, 0, 0, 32'd54);
+      check_access(1, 12'h00c, 32'h00000003, 1, 0);
+      check_access(0, 12'h00c, 0, 0, 32'h00000105);
+      check_access(1, 12'h00c, 32'h00001103, 1, 0);
+      check_access(0, 12'h00c, 0, 0, 32'h00000105);
+      check_access(1, 12'h004, 32'hdeadbeef, 1, 0);
+      check_access(1, 12'h008, 32'hdeadbeef, 1, 0);
+      check_access(1, 12'h01c, 32'hdeadbeef, 1, 0);
+      check_access(0, 12'h000, 0, 1, 0);
+      check_access(0, 12'h011, 0, 1, 0);
+      check_access(0, 12'h020, 0, 1, 0);
+      if (vif.irq !== 1'b0) `uvm_error("ERROR_SCENARIO", "unexpected IRQ")
+      `uvm_info("UVM_APB", "ERROR_SEQUENCE_COMPLETE", UVM_NONE)
+    endtask
+  endclass
+
+  class apb_uart_uvm_reset_seq extends apb_uart_uvm_loopback_seq;
+    `uvm_object_utils(apb_uart_uvm_reset_seq)
+    function new(string name = "apb_uart_uvm_reset_seq"); super.new(name); endfunction
+    task check_read(bit [11:0] addr, bit [31:0] expected_data);
+      bit [31:0] data;
+      read_reg(addr, data);
+      if (data !== expected_data)
+        `uvm_error("RESET_SCENARIO", $sformatf("%03h reset value expected %08h got %08h",
+                                             addr, expected_data, data))
+    endtask
+    task body();
+      wait (vif.presetn === 1'b1);
+      repeat (4) @(posedge vif.pclk);
+      write_reg(12'h010, 32'd2);
+      write_reg(12'h00c, 32'h00000123);
+      write_reg(12'h014, 32'h000000ff);
+      write_reg(12'h000, 32'h000000a5);
+      repeat (20) @(posedge vif.clk_uart);
+      @(negedge vif.pclk);
+      vif.presetn = 0;
+      #1;
+      if (vif.uart_tx !== 1'b1 || vif.irq !== 1'b0)
+        `uvm_error("RESET_SCENARIO", "uart_tx or irq not safe during asserted reset")
+      repeat (4) @(posedge vif.pclk);
+      #1 vif.presetn = 1;
+      repeat (5) @(posedge vif.pclk);
+      if (vif.uart_tx !== 1'b1 || vif.irq !== 1'b0)
+        `uvm_error("RESET_SCENARIO", "uart_tx or irq not safe after reset release")
+      check_read(12'h00c, 32'h00000100);
+      check_read(12'h010, 32'd54);
+      check_read(12'h014, 32'b0);
+      check_read(12'h008, 32'h00000015);
+      check_read(12'h018, 32'h00000001);
+      check_read(12'h004, 32'b0);
+      `uvm_info("UVM_APB", "RESET_SEQUENCE_COMPLETE", UVM_NONE)
+    endtask
+  endclass
+
   class apb_uart_uvm_test extends uvm_test;
     `uvm_component_utils(apb_uart_uvm_test)
     apb_uart_uvm_env env;
@@ -201,7 +306,12 @@ module tb_apb_uart_uvm;
     task run_phase(uvm_phase phase);
       apb_uart_uvm_loopback_seq seq;
       phase.raise_objection(this);
-      seq = apb_uart_uvm_loopback_seq::type_id::create("loopback_seq");
+      if ($test$plusargs("UVM_ERROR_SCENARIO"))
+        seq = apb_uart_uvm_error_seq::type_id::create("error_seq");
+      else if ($test$plusargs("UVM_RESET_SCENARIO"))
+        seq = apb_uart_uvm_reset_seq::type_id::create("reset_seq");
+      else
+        seq = apb_uart_uvm_loopback_seq::type_id::create("loopback_seq");
       if (!uvm_config_db#(virtual apb_uart_uvm_if)::get(this, "", "vif", seq.vif))
         `uvm_fatal("NOVIF", "APB interface was not configured on the sequence")
       seq.start(env.sequencer);
