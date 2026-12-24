@@ -162,7 +162,8 @@ module tb_apb_uart_uvm;
     endtask
     task body();
       bit [31:0] value;
-      bit [7:0] bytes[3] = '{8'hA5, 8'h3C, 8'hC3};
+      bit [7:0] bytes[16] = '{8'hA5,8'h3C,8'hC3,8'h96,8'h5A,8'h69,8'hF0,8'h0F,
+                              8'h12,8'h21,8'h34,8'h43,8'h55,8'hAA,8'h87,8'h78};
       wait (vif.presetn === 1'b1);
       repeat (4) @(posedge vif.pclk);
       write_reg(12'h010, 32'd2);
@@ -170,6 +171,9 @@ module tb_apb_uart_uvm;
       for (int i = 0; i < 100 && value[5]; i++) read_reg(12'h008, value);
       if (value[5]) `uvm_fatal("BAUD", "BAUD_PEND did not clear after apply acknowledgement")
       write_reg(12'h00C, 32'h00000123); // TX/RX enable, loopback, RX threshold 1
+      write_reg(12'h014, 32'h00000098); // enable TX_DONE, RX_OVR and TX_OVF IRQ sources
+      read_reg(12'h01C, value);          // VERSION/configuration visibility
+      read_reg(12'h008, value);          // STATUS/IRQ-independent idle observation
       #1000;
       foreach (bytes[i]) begin
         bit found;
