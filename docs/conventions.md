@@ -423,6 +423,6 @@ fails the job, and a Codespace (`.devcontainer/`) runs `make ci`.
 
 Board simulation and routing remain unavailable in this recovered checkout. Restore the D-086 board RTL, constraints and build scripts before documenting `board-sim` and `board-route` as implemented. Gate 10 remains open.
 
-For repeatable Python tool selection, install `requirements-tools.txt` into a virtual environment and run `APB_PYTHON_ENV=/absolute/path/to/environment scripts/project_make.sh check-docs`. The wrapper checks SystemRDL and PeakRDL before invoking GNU Make. EDA executables remain separate toolchain prerequisites.
+For repeatable Python tool selection, create `.apb-docs-env` with `python3 -m venv .apb-docs-env`, then install the pinned packages with `.apb-docs-env/bin/python3 -m pip install -r requirements-tools.txt`. Raw `make check-docs` and `gmake check-docs` select that environment and check SystemRDL and PeakRDL before running the suite. In an execution checkout, they also find `.apb-docs-env` or `.venv` in the nearby parent directories. Set `APB_PYTHON_ENV=/absolute/path/to/environment` to override discovery. EDA executables remain separate toolchain prerequisites.
 
 For read-only source worktrees, `make uvm-apb BUILD_DIR=/absolute/writable/path` and `make fifo-formal BUILD_DIR=/absolute/writable/path` place their outputs in the selected directory. Other targets and release cuts still use the standard `build/` layout.
