@@ -10,7 +10,8 @@
 
 module apb_uart #(
   parameter int unsigned DEPTH  = 16,
-  parameter int unsigned ADDR_W = 12
+  parameter int unsigned ADDR_W = 12,
+  parameter bit TMO_ASSERT_ON_OVERFLOW = 1'b1
 ) (
   input  logic              pclk,
   input  logic              clk_uart,
@@ -122,7 +123,7 @@ module apb_uart #(
     .clk(pclk), .rst_n(p_rst_n), .d(rx_tmo_hit_u), .q(rx_tmo_hit_p)
   );
 
-  uart_tmo_restart_cdc u_tmo_restart_cdc (
+  uart_tmo_restart_cdc #(.ASSERT_ON_OVERFLOW(TMO_ASSERT_ON_OVERFLOW)) u_tmo_restart_cdc (
     .pclk(pclk), .prst_n(p_rst_n), .rx_read(rx_rd),
     .uclk(clk_uart), .urst_n(u_rst_n), .tick(tick), .restart(rx_restart), .overflow(rx_restart_overflow)
   );
@@ -164,7 +165,7 @@ module apb_uart #(
 
 `ifndef SYNTHESIS
   always_ff @(posedge clk_uart) begin
-    assert (!any_event_overflow);
+    if (TMO_ASSERT_ON_OVERFLOW) assert (!any_event_overflow);
     assert (tx_rlevel <= LVL_W'(DEPTH));
     assert (rx_wlevel <= LVL_W'(DEPTH));
   end
