@@ -9,7 +9,7 @@ export PATH := $(EDA)/bin:$(PATH)
 # No bytecode cache: an edit and its undo within one second can leave a stale .pyc that a check then runs (2026-12-02)
 export PYTHONDONTWRITEBYTECODE := 1
 
-.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb cdc-check mutants cut clean
+.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb board-sim cdc-check mutants cut clean
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
@@ -27,6 +27,7 @@ help:
 	@echo "make tmo-cdc       sticky RX-read timeout restart and queued follow-up check"
 	@echo "make apb-uart-v1   integrated APB/UART crossing checks at three unrelated clock ratios/phases"
 	@echo "make uvm-apb       UVM APB loopback, error and reset scenarios with named fault controls"
+	@echo "make board-sim     focused Basys 3 APB setup/access and loopback self-check"
 	@echo "make cdc-check     two-clock netlist domains, required synchronizer stages and raw-crossing must-fail control"
 	@echo "make sim-sweep    every test on both simulators, a passing report reused when its inputs are unchanged"
 	@echo "make mutants [M=<name>[,<name>...]]  each row of tb/mutants/mutants.txt (or the named ones) must give its expected outcome"
@@ -506,6 +507,15 @@ uvm-apb:
 	  fi; \
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee $(BUILD_DIR)/reports/uvm_apb.txt
+
+board-sim:
+	@mkdir -p $(BUILD_DIR)/board
+	@verilator --binary --timing --assert -Wall -Wno-fatal --top-module tb_basys3_uart \
+	  --Mdir $(BUILD_DIR)/board/obj rdl/gen/uart_regs_pkg.sv rtl/*.sv rtl/board/basys3_uart.sv tb/board/tb_basys3_uart.sv \
+	  > $(BUILD_DIR)/board/build.log 2>&1
+	@$(BUILD_DIR)/board/obj/Vtb_basys3_uart > $(BUILD_DIR)/board/run.log 2>&1
+	@grep -q BOARD_PASS $(BUILD_DIR)/board/run.log
+	@cat $(BUILD_DIR)/board/run.log
 
 
 # Digital FIFO ordering proof with explicit global-step clock assumptions.

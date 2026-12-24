@@ -1,67 +1,59 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 `default_nettype none
-
 module basys3_uart (
-  input  logic       CLK100MHZ,
-  input  logic       btnC,
-  input  logic       RsRx,
-  output logic       RsTx,
-  output logic [1:0] led
+  input logic CLK100MHZ, input logic btnC, input logic RsRx,
+  output logic RsTx, output logic [1:0] led
 );
-  typedef enum logic [2:0] {S_RESET, S_BAUD, S_CTRL, S_SEND, S_WAIT, S_READ, S_ECHO} state_t;
-  state_t state_q;
-  logic [31:0] prdata;
-  logic        psel, penable, pwrite, pready, pslverr;
-  logic [11:0] paddr;
+  typedef enum logic [3:0] {B_RESET, B_CTRL, B_TX, B_STATUS, B_RX, B_ECHO, B_SETUP, B_ACCESS} state_t;
+  state_t state_q, return_q;
+  logic [31:0] prdata, pwdata_q;
+  logic [11:0] paddr_q, paddr;
   logic [31:0] pwdata;
-  logic [7:0]  message_q;
+  logic psel, penable, pwrite, pready, pslverr, irq;
+  logic write_q;
+  logic [7:0] rx_byte_q;
   logic [23:0] delay_q;
-  logic        irq;
-  logic        led_pass;
 
-  assign paddr   = (state_q == S_BAUD) ? 12'h010 :
-                   (state_q == S_CTRL) ? 12'h00c :
-                   (state_q == S_SEND) ? 12'h000 : 12'h004;
-  assign pwdata  = (state_q == S_BAUD) ? 32'd54 :
-                   (state_q == S_CTRL) ? 32'h00000123 : {24'h0, message_q};
-  assign pwrite  = (state_q == S_BAUD) || (state_q == S_CTRL) || (state_q == S_SEND);
-  assign psel    = (state_q != S_RESET) && (state_q != S_WAIT) && (state_q != S_READ) && (state_q != S_ECHO);
-  assign penable = psel;
+  assign psel = (state_q == B_SETUP) || (state_q == B_ACCESS);
+  assign penable = state_q == B_ACCESS;
+  assign paddr = paddr_q;
+  assign pwdata = pwdata_q;
+  assign pwrite = psel && write_q;
 
   always_ff @(posedge CLK100MHZ or posedge btnC) begin
     if (btnC) begin
-      state_q   <= S_RESET;
-      message_q <= "U";
-      delay_q   <= 24'd0;
-      led_pass  <= 1'b0;
+      state_q <= B_RESET; return_q <= B_RESET; paddr_q <= 0; pwdata_q <= 0; write_q <= 1'b0;
+      rx_byte_q <= 0; delay_q <= 0;
     end else begin
       case (state_q)
-        S_RESET: begin state_q <= S_BAUD; led_pass <= 1'b0; end
-        S_BAUD:  if (pready) state_q <= S_CTRL;
-        S_CTRL:  if (pready) state_q <= S_SEND;
-        S_SEND:  if (pready) state_q <= S_WAIT;
-        S_WAIT: begin
-          if (delay_q == 24'd1000000) begin delay_q <= 0; state_q <= S_READ; end
-          else delay_q <= delay_q + 1'b1;
+        B_RESET: begin paddr_q <= 12'h010; pwdata_q <= 32'd54; write_q <= 1'b1; return_q <= B_CTRL; state_q <= B_SETUP; end
+        B_CTRL: begin paddr_q <= 12'h00c; pwdata_q <= 32'h00000023; write_q <= 1'b1; return_q <= B_TX; state_q <= B_SETUP; end
+        B_TX: begin paddr_q <= 12'h000; pwdata_q <= 32'h00000055; write_q <= 1'b1; return_q <= B_STATUS; state_q <= B_SETUP; end
+        B_STATUS: begin
+          if (delay_q != 24'd1000000) delay_q <= delay_q + 1'b1;
+          else begin paddr_q <= 12'h008; pwdata_q <= 0; write_q <= 1'b0; return_q <= B_STATUS; state_q <= B_SETUP; delay_q <= 0; end
         end
-        S_READ: begin
-          if (!prdata[2]) begin message_q <= prdata[7:0]; state_q <= S_ECHO; end
-          else state_q <= S_WAIT;
+        B_RX: begin paddr_q <= 12'h004; pwdata_q <= 0; write_q <= 1'b0; return_q <= B_ECHO; state_q <= B_SETUP; end
+        B_ECHO: begin paddr_q <= 12'h008; pwdata_q <= 0; write_q <= 1'b0; return_q <= B_ECHO; state_q <= B_SETUP; end
+        B_SETUP: state_q <= B_ACCESS;
+        B_ACCESS: if (pready) begin
+          if (pslverr) state_q <= B_RESET;
+          else if (return_q == B_STATUS && !pwrite && !prdata[2]) state_q <= B_RX;
+          else if (return_q == B_ECHO && !pwrite && !prdata[1]) begin rx_byte_q <= prdata[7:0]; paddr_q <= 12'h000; pwdata_q <= {24'h0, prdata[7:0]}; write_q <= 1'b1; return_q <= B_STATUS; state_q <= B_SETUP; end
+          else state_q <= return_q;
         end
-        S_ECHO: if (!prdata[1]) begin state_q <= S_SEND; led_pass <= 1'b1; end
-        default: state_q <= S_RESET;
+        default: state_q <= B_RESET;
       endcase
     end
   end
 
   apb_uart #(.DEPTH(16), .ADDR_W(12)) u_uart (
-    .pclk(CLK100MHZ), .clk_uart(CLK100MHZ), .presetn(!btnC),
-    .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr), .pwdata(pwdata),
-    .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_rx(RsRx), .uart_tx(RsTx), .irq(irq)
+    .pclk(CLK100MHZ), .clk_uart(CLK100MHZ), .presetn(!btnC), .psel(psel), .penable(penable),
+    .pwrite(pwrite), .paddr(paddr_q), .pwdata(pwdata_q), .prdata(prdata), .pready(pready),
+    .pslverr(pslverr), .uart_rx(RsRx), .uart_tx(RsTx), .irq(irq)
   );
-  assign led[0] = led_pass;
+  assign led[0] = (state_q == B_ECHO);
   assign led[1] = pslverr | irq;
 endmodule
-
 `default_nettype wire
