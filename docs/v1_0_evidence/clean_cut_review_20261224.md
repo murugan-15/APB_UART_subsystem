@@ -9,7 +9,9 @@
 
 ## First attributable failure
 
-The rerun stopped at `make license` / `reuse lint`. The pinned `reuse` 6.3.0 executable ran and reported missing SPDX metadata in tracked v1.0 files including formal harnesses, the Basys 3 XDC, openXC7/Vivado scripts, synthesis limits, and mutation patches. It also listed generated cut logs in the writable checkout. No source correction was made: adding broad cosmetic headers would alter the frozen source and requires a focused owner-reviewed correction. This is a release-gate failure, not a DUT failure.
+The first rerun stopped at `make license` / `reuse lint`; that was repaired narrowly by exact-path REUSE annotations in `REUSE.toml`. The corrected rerun now passes REUSE for all 652 files. It also passes documentation, RDL, baud/reset model, and cut self-tests.
+
+The next rerun stops at `make lint` because pinned `svlint 0.9.5` is unavailable (`/bin/bash: svlint: command not found`). Verilator, slang, Yosys structural checks, waiver checks, and lint self-tests pass before that missing tool. The recorded bootstrap requires Cargo/network installation; no substitute tool or host search was used. This is an infrastructure/tooling failure, not a DUT failure.
 
 ## Hosted workflow disposition
 
