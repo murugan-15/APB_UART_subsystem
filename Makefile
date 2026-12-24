@@ -437,7 +437,9 @@ cut:
 	$(MAKE) --no-print-directory mutants
 	python3 scripts/cut_check.py --cut $(CUT) --archive release/$(CUT)
 
-# D-012 UVM 2020 integration smoke. The clean run checks an ordered three-byte
+# D-012 UVM 2020 integration smoke. UVM_NO_MALLOC uses the kit's stdlib.h path
+# instead of its Linux-only malloc.h, so the same DPI source builds on macOS.
+# The clean run checks an ordered three-byte
 # loopback via a passive APB monitor and scoreboard; the planted corruption must be reported.
 UVM_HOME ?= $(EDA)/share/uvm-verilator
 .PHONY: uvm-apb fifo-formal
@@ -450,6 +452,7 @@ uvm-apb:
 	    echo "FAIL: UVM_HOME $(UVM_HOME) lacks uvm-verilator sources"; rc=1; \
 	  else \
 	    verilator --binary --timing --vpi --assert -Wall -Wno-SYNCASYNCNET --timescale 1ns/1ps -j 2 \
+	      -CFLAGS -DUVM_NO_MALLOC \
 	      --Mdir $(BUILD_DIR)/uvm_apb/obj --top-module tb_apb_uart_uvm tb/v1_0/uvm.vlt \
 	      +incdir+$(UVM_HOME)/src rdl/gen/uart_regs_pkg.sv $(UVM_HOME)/src/uvm_pkg.sv \
 	      $(UVM_HOME)/src/dpi/uvm_dpi.cc rtl/*.sv tb/v1_0/apb_uart_uvm_if.sv tb/v1_0/tb_apb_uart_uvm.sv \
