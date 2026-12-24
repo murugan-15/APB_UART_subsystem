@@ -2,17 +2,18 @@
 
 Window start: 2026-12-23 18:11:32 IST / 12:41:32 UTC
 Deadline: 2026-12-26 18:11:32 IST / 12:41:32 UTC
+Current candidate: `41c61cfcf1065f3e22550ec53fc1ea63ce3bd42c` (clean at checkpoint 2026-12-24 18:12:49 IST; 172722.692 seconds remain).
 Baseline: `codex/v10-recovery-20261218` at `2b970b2646ee3a57a3278ae266faab4fcffe9cc2`.
 The historical 600-path identity is unresolved; this committed reconstruction is the qualification baseline.
 
 | Requirement / gate | Existing evidence and source binding | Next action | Acceptance criterion |
 |---|---|---|---|
-| Source identity and durable manifest | Clean baseline; historical 600-path digest not reproduced; handoff and archive retained outside this tree | Create candidate manifest and backup after approved changes | Candidate SHA, inventory, byte digests and manifest verify from documented root |
-| Integrated simulation / coverage | Host Verilator 5.050 bundle at `b824669...`, 32/45, source-matched only to that commit; current baseline differs | Reconcile all 45 predicates and run only affected current-source cases | PASS reports, checker comparisons, and explicit primitive/integrated dispositions |
+| Source identity and durable manifest | Candidate is clean at `41c61cfc`; checked bundle/archive/manifest/SHA are under `docs/v1_0_evidence/gate10_commit_c0b14f7/` | Freeze only after owner decision on open gates | Candidate SHA, inventory, byte digests and manifest verify from documented root |
+| Integrated simulation / coverage | Existing source-bound 35/45 generic covers and focused timeout/overflow evidence retained; unchanged broad checks not rerun | Preserve separate integrated/primitive scope and resolve remaining generic/UVM gaps | PASS reports, checker comparisons, and explicit primitive/integrated dispositions |
 | UVM scenarios | Historical pinned guest smoke/plant is source/config scoped; current guest transport unavailable | Run missing requirement-driven scenarios in pinned guest when transport returns | Independent scoreboard PASS and attributable planted failures for ordered traffic, FIFO, errors, config, reset, IRQ |
 | CDC and formal | Module-level proofs/controls are historical leads; top-level obligations remain open | Inventory crossings and run source-compatible checks; inspect counterexamples | Named controls PASS, assumptions recorded, top-level obligations scoped; no physical claims from digital proofs |
 | Resource budget | D-117 grouped mapped check is historical; old OI-14 limits remain unresolved | Verify candidate synthesis or obtain owner decision | Target/resource result is source-bound and accepted, with no silent budget change |
-| Gate 10 timing and constraints | Open-flow xc7a35t route reported 14 hold/min-time errors; prior -0.29 ns and xc7a50t model are not closure | Obtain supported target timing path and review constraints before route | Valid xc7a35t setup/hold/unconstrained/CDC reports and justified exceptions |
+| Gate 10 timing and constraints | Exact-source native route: 112.25 MHz setup at 100 MHz, no hold violations to fix, but log uses xc7a50t delay data and lacks target-valid unconstrained/DRC proof | Owner decision on labeled Tier 1/2 limitation or target-valid evidence | Valid xc7a35t setup/hold/unconstrained/CDC reports and justified exceptions |
 | Basys 3 capture | Owner-supplied ordinary Mac Terminal detection succeeded: `idcode 0x362d093`, Xilinx Artix A7 35T, model `xc7a35`; no programming or capture yet | Obtain valid timing/bitstream, then use the owner terminal for authorized SRAM-only programming and capture | Capture binds board, source SHA, bitstream hash, constraints, tools, procedure and UART output |
 | Clean cut and hosted workflows | Not run for this baseline | Freeze candidate, run clean writable checkout and required hosted jobs | All required jobs pass against identical final SHA; artifacts hashed and manifested |
 | Sign-off and publication | No current owner sign-off or publication authorization recorded | Request only missing decision/access in one bundled question | Recorded owner sign-off; tag, source, reports and release assets identify one SHA |
@@ -44,4 +45,12 @@ Owner access request: provide one of (a) an authorized x86-64 Linux host with Vi
 
 ## First release blocker
 
-Gate 10 has owner-confirmed board connectivity but no usable Vivado/open-flow implementation host. Software verification continues independently; no route or flash operation is authorized by this ledger.
+Gate 10 has owner-confirmed board connectivity and a usable native openXC7 implementation flow, but the installed package selects an unmeasured `xc7a50t` delay model for the exact `xc7a35t` target and lacks target-valid unconstrained/DRC evidence. Software verification continues independently; no route result is credited as closure and no flash operation is authorized by this ledger.
+
+## Current Gate 10 checkpoint — 24 Dec 2026 18:12:49 IST
+
+- Exact source `41c61cfcf1065f3e22550ec53fc1ea63ce3bd42c` is clean. The native `darwin-arm64` openXC7 package passed the exact-device database integrity test for `xc7a35tcpg236-1`; one source-bound implementation attempt synthesized, placed, routed, converted FASM/frames, and generated a bitstream.
+- The route reports setup `112.25 MHz` at the 100 MHz target and `Hold-fix: no hold violations to fix`. It also states `clock-tree: no clock delays measured for xc7a50t` and `bram-place: no clock delays measured for xc7a50t`. Therefore the result is diagnostic only, not target-valid REQ-NF-003 closure. The route has no independent unconstrained-path count and no Vivado-equivalent DRC report.
+- The reviewed Vivado Tcl defect was repaired in the smallest script-only change: unsupported `get_timing_paths -quiet -unconstrained` was replaced by `report_timing -report_unconstrained -return_string`. No Vivado run was attempted.
+- Current focused board simulation is `BOARD_PASS setup=12 access=12 captured=55/a6`; the named echo plant is detected. This is functional simulation evidence and does not prove timing closure.
+- Gate 10 is OPEN. Do not run the final clean cut or hosted workflows until the mandatory Gate 10 disposition is decided and the final source is frozen. Do not claim v1.0 completion at the deadline if this obligation remains open.
