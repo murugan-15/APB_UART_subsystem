@@ -1,10 +1,10 @@
-# Basys 3 capture procedure — pending owner approval
+# Basys 3 capture procedure — artifact approval required
 
 This is a source-bound procedure, not authorization to program hardware. If Gate 10 timing remains unqualified, the result must be labeled **experimental functional demonstration**, not timing closure.
 
 ## Current bitstream identity
 
-The retained bitstream in `build/openxc7_gate10/` is bound by `identity.txt` to source `e6c820da5c75033ebe5c8ef7f8c01e65e038727d`, exact part `xc7a35tcpg236-1`, top `basys3_uart`, XDC SHA256 `2b49cc60296ff5267c1bfa21a0b20851dc01861868ddc43a005475b4f4de4c89`, script SHA256 `12b451de525f6f814468e62ad955c49c34638e1ccfde2cdb452620ad689d58db`, Yosys 0.69, nextpnr revision `8f0c4902`, and command `scripts/openxc7/run_v1_0.sh`. It is not a final current-HEAD bitstream until the final source manifest is frozen and rechecked.
+The rebuilt bitstream in `build/openxc7_gate10/basys3_uart.bit` has SHA256 `ecb4b7d100b101f6e9d592a4e35c93b8a16c1d8e788487f018c3a0284b84a292`. Its `identity.txt` binds it to current source `8e32e4b4a04dbbc58056550b5faf141933dbe348`, exact part `xc7a35tcpg236-1`, top `basys3_uart`, XDC SHA256 `2b49cc60296ff5267c1bfa21a0b20851dc01861868ddc43a005475b4f4de4c89`, script SHA256 `75b944b6ce5275c3878fc13beabffbd8ae8ffee54508ed9a4d99dc94d19b8a6a`, Yosys 0.69, nextpnr revision `8f0c4902`, and command `scripts/openxc7/run_v1_0.sh`. RTL, generated package, board top, and XDC were unchanged from the prior `e6c820da` implementation; the script provenance discrepancy was resolved by this source-bound rebuild. The result remains indicative open-flow evidence only.
 
 The reviewed XDC maps `CLK100MHZ=W5`, `btnC=U18`, `RsRx=B18`, `RsTx=A18`, `led[0]=U16`, and `led[1]=E19`; both core clocks use the board 100 MHz oscillator. The open-flow timing result is indicative only.
 
