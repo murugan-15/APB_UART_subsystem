@@ -25,7 +25,7 @@ The generated `u_*` misses are therefore an elaboration/reporting and scope limi
 
 ## Remaining software obligations
 
-- Broader randomized and requirement-driven UVM scenarios remain open; the current host transport failure must be repaired or an owner-approved pinned guest execution must be supplied.
+- Broader randomized and requirement-driven UVM scenarios remain open; the exact-tag restoration failed on DNS/network infrastructure. The owner guest handoff is recorded in `uvm_restore_20261224.md`.
 - FIFO data-order formal and top-level mailbox/event/timeout integration obligations remain open at the scopes recorded in the ledger.
 - The repaired Vivado Tcl script has static/documentation validation only. It has not been executed by Vivado 2025.2; no Vivado report or DRC credit is claimed.
 - A final clean cut and hosted workflows must wait for source freeze and the release-scope decision. This checkpoint is not a final release result.

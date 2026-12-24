@@ -42,7 +42,7 @@ Absent or insufficient for project acceptance:
 - physical CDC/reset/bundled-data constraints and signoff;
 - independent hold closure evidence beyond the open-flow diagnostic.
 
-## Owner decision record — approval required
+## Owner decision record — APPROVED 24 Dec 2026
 
 ### Proposed Tier 1/2 scope
 
@@ -56,6 +56,10 @@ D-003 allows a staged release carrying only claims supported by evidence and say
 
 The limitation would close only with a target-qualified timing model/report that covers setup and hold, unconstrained endpoints, clock coverage, routing legality, DRC/methodology, and the reviewed physical CDC/reset/bundled-data obligations; or with Tier 3 Vivado implementation evidence against the exact source, XDC, and part. A functional hardware capture alone does not close these obligations.
 
+### Recorded owner decision
+
+On 24 Dec 2026 the owner explicitly approved the proposed Tier 1/2 release scope above, including its exclusions, under D-003 and D-035. This approval is a release-scope limitation, not a pass or waiver of `REQ-NF-003`; the full timing requirement remains open and must be visibly reported as such. It does not authorize board programming or publication. Concrete bitstream programming requires separate owner approval, and publication requires evidence review and publication authorization.
+
 ### Decision status
 
-`PENDING OWNER APPROVAL`. Until the owner approves this exact Tier 1/2 scope and its exclusions, unrestricted v1.0 completion, publication, and final release tagging remain blocked.
+`APPROVED TIER 1/2 LIMITED SCOPE; FULL TIMING QUALIFICATION OPEN`. The release must not describe 112.25 MHz as signoff Fmax and must exclude target-qualified XC7A35T-1 setup/hold, complete unconstrained-path/DRC, and physical CDC/reset/bundled-data timing closure.
