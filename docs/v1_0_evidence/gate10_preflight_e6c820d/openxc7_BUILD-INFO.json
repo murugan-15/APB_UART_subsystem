@@ -1,0 +1,22 @@
+{
+  "package-name"                   : "openxc7-toolchain",
+  "description"                    : "openXC7 toolchain for Xilinx 7-series FPGAs: nextpnr-xilinx, prjxray, fasm and the chipdb",
+  "release-tag"                    : "2026-12-21",
+  "yosys-release-tag"              : "2026-12-21",
+  "nextpnr-xilinx-revision"        : "8f0c49025bb890664169a4ed5527a95040b012de",
+  "prjxray-db-revision"            : "8d6875ce04dbc9917aae791811e2fa4a72217ab4",
+  "prjxray-revision"               : "f1b73ae7891224ea79ded1ab77d7ec864af37f2c",
+  "fasm-revision"                  : "2f57ccb1727a120e8cacbb95c578f3c71bdcc95a",
+  "eigen-version"                  : "3.4.0",
+  "chipdb-source"                  : "generated",
+  "use-cached-chipdb"              : "false",
+  "chipdb-id"                      : "c7da6dc2a81e0256",
+  "build-repo"                     : "openxc7/distribution",
+  "build-workflow"                 : "build-pre-release",
+  "workflow-run-id"                : "50863463731",
+  "workflow-run-number"            : "48",
+  "build-time"                     : "2026-12-21 18:21:57 UTC",
+  "commit"                         : "98744d5bf6dd3118dc48746a350fbf5b004cbca7",
+  "target-platform"                : "darwin-arm64",
+  "file-name"                      : "openxc7-toolchain-darwin-arm64-20261221.tgz"
+}

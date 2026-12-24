@@ -27,8 +27,8 @@ report_timing_summary -delay_type min -max_paths 50 -file [file join $out timing
 report_clock_interaction -file [file join $out clock_interaction_post_route.rpt]
 report_drc -file [file join $out drc.rpt]
 report_route_status -file [file join $out route_status.rpt]
-set unconstrained [get_timing_paths -quiet -unconstrained -max_paths 1]
-if {[llength $unconstrained] != 0} { error "TIMING_CONTROL: unconstrained paths exist" }
+set unconstrained_report [report_timing -quiet -report_unconstrained -max_paths 1 -return_string]
+if {![string match "*No paths found*" $unconstrained_report]} { error "TIMING_CONTROL: unconstrained paths exist" }
 write_bitstream -force [file join $out basys3_uart.bit]
 exec shasum -a 256 [file join $out basys3_uart.bit]
 puts "VIVADO_GATE10_PASS source=$sha part=$part"
