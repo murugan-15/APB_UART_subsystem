@@ -23,3 +23,38 @@ path = "release/v0.1/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
 SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = [
+  "formal/v1_0/cdc/cfg_mailbox_formal.sby",
+  "formal/v1_0/cdc/cfg_mailbox_formal.sv",
+  "formal/v1_0/cdc/event_cdc_formal.sby",
+  "formal/v1_0/cdc/event_cdc_formal.sv",
+  "formal/v1_0/cdc/event_overflow_formal.sby",
+  "formal/v1_0/cdc/tmo_overflow_formal.sby",
+  "formal/v1_0/cdc/tmo_restart_formal.sby",
+  "formal/v1_0/cdc/tmo_restart_formal.sv",
+  "formal/v1_0/diagnostics/README.md",
+  "formal/v1_0/diagnostics/async_mem_min.sv",
+  "formal/v1_0/fifo/fifo.sby",
+  "formal/v1_0/fifo/fifo_formal.sv",
+  "formal/v1_0/fifo/fifo_order.sby",
+  "formal/v1_0/fifo/fifo_order_clock_model.sby",
+  "formal/v1_0/fifo/fifo_order_clock_model_formal.sv",
+  "formal/v1_0/fifo/fifo_order_clock_model_pdr.sby",
+  "formal/v1_0/fifo/fifo_order_clock_model_plant.sby",
+  "formal/v1_0/fifo/fifo_order_formal.sv",
+  "rtl/board/basys3_uart.xdc",
+  "scripts/openxc7/run_v1_0.sh",
+  "scripts/synth_limits_v1.json",
+  "scripts/vivado/run_v1_0.tcl",
+  "tb/board/tb_basys3_uart.sv",
+  "tb/mutants/async_fifo_corrupt.patch",
+  "tb/mutants/cdc_raw.patch",
+  "tb/mutants/cfg_cdc_corrupt.patch",
+  "tb/mutants/event_cdc_overflow.patch",
+  "tb/mutants/tmo_cdc_drop_event.patch"
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Ramasubbu Bala Murugan"
+SPDX-License-Identifier = "Apache-2.0"
