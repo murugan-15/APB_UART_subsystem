@@ -82,6 +82,7 @@ module tb_row_chk #(
   input  logic [16:0]       ctrl_applied, // UART-domain CTRL after CDC application
   input  logic              uart_rx,
   input  logic              irq,
+  input  logic              event_rxovr_p, // PCLK-visible counted event CDC pulse
   // strobes and internal state (D-066, D-105)
   input  logic              tick,          // the baud tick
   input  logic [15:0]       div_use,       // the divisor in use, at the baud generator
@@ -1128,12 +1129,16 @@ module tb_row_chk #(
       if (wr_tx && tlvl < DEPTH) begin e1_arm = 0; e1_kind = '0; end
 
       // registers: the clears of an INT_STATUS write, then the sets of the cycle (a set wins, D-042, D-049)
-      sets = {done_ev, keep && rx_push_data[9], keep && rx_push_data[8], ovr, wr_tx && tlvl == DEPTH};
+      // UART-domain overrun is transported through the counted event CDC;
+      // model the PCLK sticky set when that event arrives, not at rx_push.
+      sets = {done_ev, keep && rx_push_data[9], keep && rx_push_data[8], event_rxovr_p, wr_tx && tlvl == DEPTH};
       clr  = (done && legal && pwrite && r == R_INT) ? pwdata[7:3] : 5'b0;
       if (done && legal && pwrite && r == R_INT)
         for (int i = 3; i < 8; i++) begin
           w1c_pend[i] = pwdata[i] ? (m_sticky[i] ? 0 : 2) : (m_sticky[i] ? 1 : -1);
-          meet_pend[i] = pwdata[i] && sets[i];
+          // Coverage records the source overrun's W1C alignment; the sticky
+          // register model itself uses the PCLK event pulse in `sets`.
+          meet_pend[i] = pwdata[i] && ((i == 4) ? ovr : sets[i]);
         end
       if (done && legal && pwrite && r == R_INT) begin
         if (pwdata[3] && m_sticky[3]) e2_clr = 1;             // TX_OVF cleared (REQ-ERR-002's cover)

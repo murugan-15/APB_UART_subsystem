@@ -66,6 +66,15 @@ to `201520000 ps`; its first failure is now `REQ-ERR-001` in the D4 internal TX
 frame monitor. This identifies the next CDC/FIFO visibility contract to repair;
 the directed run remains FAIL and no release cut was started.
 
+## Follow-up at `3114fea`
+
+The RX_OVR checker now models the PCLK-visible `evt_ovr_p` event pulse for the
+sticky register and keeps source-overrun alignment separate for coverage. The
+focused run passed the prior IRQ and W1C landing mismatch. Its next first
+failure is `REQ-FUNC-002` at `235200000 ps`: D4 RXDATA returned `d2` while the
+checker queue head was `d1`. This is the remaining async RX FIFO visibility or
+ordering contract; no release cut was started.
+
 ## Follow-up at `2602345`
 
 The D4 failure at 177340000 ps occurred immediately after the v1.0 loopback
