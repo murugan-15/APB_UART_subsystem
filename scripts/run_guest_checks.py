@@ -22,9 +22,17 @@ if args.timeout < 1:
 def git(*command):
     return subprocess.check_output(["git", *command], cwd=root)
 
-if git("status", "--porcelain", "-uall").strip():
+if git("status", "--porcelain", "--untracked-files=no").strip():
     raise SystemExit("Commit source changes before running guest checks.")
 sha = git("rev-parse", "HEAD").decode().strip()
+# Export only the committed inputs used by the selected targets. Release
+# evidence archives under docs/ are too large for the guest's /tmp filesystem.
+export_paths = {"Makefile", "rtl", "rdl/gen", "tb/v1_0"}
+if "fifo-formal" in args.targets:
+    export_paths.update(("formal/v1_0/fifo", "scripts/run_fifo_formal.py"))
+if "apb-uart-v1" in args.targets:
+    export_paths.add("scripts/cdc_coverage_summary.py")
+export_paths = sorted(export_paths)
 output = args.output.resolve() / sha / uuid.uuid4().hex[:12]
 output.mkdir(parents=True, exist_ok=False)
 remote = "/tmp/apb-uart-check-" + uuid.uuid4().hex
@@ -34,13 +42,15 @@ def guest(command, data=None, timeout=None):
     return subprocess.run([*orb, command], input=data, capture_output=True,
                           timeout=timeout or args.timeout)
 
-results = {"commit": sha, "machine": args.machine, "guest_dir": remote, "targets": {}}
+results = {"commit": sha, "machine": args.machine, "guest_dir": remote,
+           "export_paths": export_paths, "targets": {}}
 exit_code = 0
 try:
     probe = guest("true", timeout=15)
     if probe.returncode:
         raise RuntimeError(probe.stderr.decode(errors="replace"))
-    archive = git("archive", "--format=tar", sha)
+    archive = git("archive", "--format=tar", sha, *export_paths)
+    results["source_archive_sha256"] = hashlib.sha256(archive).hexdigest()
     unpack = guest(f"mkdir -p {remote} && tar -xf - -C {remote}", archive, 60)
     if unpack.returncode:
         raise RuntimeError(unpack.stderr.decode(errors="replace"))
