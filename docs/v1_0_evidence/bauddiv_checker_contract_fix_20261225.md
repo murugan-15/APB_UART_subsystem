@@ -781,3 +781,12 @@ The dedicated integrated v1.0 path was also run on the same source checkpoint:
 summary reports 35/45 SVA cover points across the three configurations; this
 is recorded as test PASS, not as full REQ-FUNC-014 coverage closure. Evidence:
 `build/reports/apb_uart_v1.txt`.
+
+The two unhit timeout-restart cover situations in that integration summary
+are exercised by the dedicated D-116 unit target. `gmake tmo-cdc` passed with
+three distinct restart tokens consumed and the finite queue overflow made
+explicit; its planted dropped-event mutant was caught by the intended restart
+delivery check. The `W1` FIFO coverage records in the integration summary are
+the generic wildcard specialization (`u_*`), not the instantiated D4 TX/RX
+FIFOs; both concrete D4 FIFO cover records were hit. Evidence:
+`build/reports/tmo_cdc.txt`.
