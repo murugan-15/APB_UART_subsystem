@@ -165,9 +165,12 @@ module apb_uart #(
 
 `ifndef SYNTHESIS
   always_ff @(posedge clk_uart) begin
-    if (TMO_ASSERT_ON_OVERFLOW) assert (!any_event_overflow);
-    assert (tx_rlevel <= LVL_W'(DEPTH));
-    assert (rx_wlevel <= LVL_W'(DEPTH));
+    // Cross-domain flags and levels are meaningful after both resets release.
+    if (p_rst_n && u_rst_n) begin
+      if (TMO_ASSERT_ON_OVERFLOW) assert (!any_event_overflow);
+      assert (tx_rlevel <= LVL_W'(DEPTH));
+      assert (rx_wlevel <= LVL_W'(DEPTH));
+    end
   end
 `endif
 `ifdef FORMAL
