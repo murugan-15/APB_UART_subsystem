@@ -79,6 +79,7 @@ module tb_row_chk #(
   input  logic              uart_tx,
   input  logic              tx_serial,    // UART-domain frame before the loopback pin hold-high mux
   input  logic              loopback_active,
+  input  logic [16:0]       ctrl_applied, // UART-domain CTRL after CDC application
   input  logic              uart_rx,
   input  logic              irq,
   // strobes and internal state (D-066, D-105)
@@ -957,7 +958,10 @@ module tb_row_chk #(
       // push (D-073); the push is at the first stop bit's tick 9 with {PE, FE, byte} (D-062); at a false start's or a
       // good stop bit's tick 9 with the line 0 and RX_EN 1 the next frame starts (D-078, D-106); the parity fields are
       // taken at the detecting tick (D-065). Off in run A, whose push and IDLE are forced.
-      rx_en_m = m_ctrl[uart_regs_pkg::CTRL_RX_EN_LSB];
+      // The receiver consumes the UART-domain CTRL mailbox, not the PCLK
+      // shadow.  Keep the APB model independent for readback while using the
+      // applied value for receiver start/format expectations.
+      rx_en_m = ctrl_applied[uart_regs_pkg::CTRL_RX_EN_LSB];
       rfmt = done && legal && pwrite && r == R_CTRL
              && ((pwdata ^ m_ctrl) & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_PARITY_ODD_MSK)) != 0;
       rfld = (done && legal && pwrite && r == R_CTRL)
@@ -1016,9 +1020,9 @@ module tb_row_chk #(
         rr_en_on = 1;                                         // RX_EN set between frames
       if (st >= 0) begin
         rr_b2bf = (st != 0) ? 1'b0 : (rr_idle <= rr_thr); rr_busy = 1; rr_k = 0; rr_nd = 0; rr_kind = st; rr_en0 = 0; rr_fmt = 0; rr_fmask = '0; rr_cyc = 0; rr_low = rx_s ? 0 : 1; rr_clr = -1;
-        rr_pen  = m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB];
-        rr_podd = m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
-        rr_two  = m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB];
+        rr_pen  = ctrl_applied[uart_regs_pkg::CTRL_PARITY_EN_LSB];
+        rr_podd = ctrl_applied[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
+        rr_two  = ctrl_applied[uart_regs_pkg::CTRL_STOP2_LSB];
         rr_after_en = rr_en_on; rr_en_on = 0;
         rr_gapf = rr_gap; rr_gap = 0;
         if (st == 0 && div_use == 16'd4 && rs_fall < 4) g16_pos[rs_fall]++;

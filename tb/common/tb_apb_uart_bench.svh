@@ -51,7 +51,7 @@ module tb_apb_uart_bench #(
   tb_row_chk #(.DEPTH(DEPTH), .ADDR_W(ADDR_W), .LITE(LITE)) u_chk (
     .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx),
-    .tx_serial(u_dut.tx_line), .loopback_active(u_dut.loopback_q), .uart_rx(uart_rx), .irq(irq),
+    .tx_serial(u_dut.tx_line), .loopback_active(u_dut.loopback_q), .ctrl_applied(u_dut.ctrl_u), .uart_rx(uart_rx), .irq(irq),
     .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .baud_mailbox_req(u_dut.u_baud_cdc.req_q),
     .baud_mailbox_ack(u_dut.u_baud_cdc.ack_q), .baud_mailbox_done(u_dut.baud_mailbox_done),
     .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),

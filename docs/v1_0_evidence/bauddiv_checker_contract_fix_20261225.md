@@ -56,6 +56,16 @@ focused `+stop_row=any` run reached `177340000 ps` and stopped on
 `REQ-FUNC-015` in the D4 TX frame monitor. This is now the first actionable
 failure; no clean cut or release claim is made.
 
+## Follow-up at `de237497`
+
+The receiver reference was using the PCLK shadow `m_ctrl` for RX enable and
+frame format while the DUT receiver consumes the CDC-applied `ctrl_u`. The
+fixture now takes those receiver expectations from the UART-domain applied CTRL
+value, preserving independent APB readback modeling. The focused run advanced
+to `201520000 ps`; its first failure is now `REQ-ERR-001` in the D4 internal TX
+frame monitor. This identifies the next CDC/FIFO visibility contract to repair;
+the directed run remains FAIL and no release cut was started.
+
 ## Follow-up at `2602345`
 
 The D4 failure at 177340000 ps occurred immediately after the v1.0 loopback
