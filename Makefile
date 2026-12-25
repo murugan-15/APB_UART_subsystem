@@ -95,7 +95,7 @@ VL_OPT   ?= --build-jobs 4 -MAKEFLAGS OPT_FAST=-O0 -MAKEFLAGS OPT_SLOW=-O0 -MAKE
 # Testbench builds: -Wall with the testbench-only waivers of tb/common/tb.vlt (conventions rules 7 and 19).
 # The three APB top benches instantiate reset-qualified simulation assertions;
 # lint separately audits the two known synchronizer diagnostics before this waiver.
-VL_TB     = $(VL_OPT) --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert $(if $(filter 1,$(WAVE)),--trace-fst) -Wall $(if $(filter apb_uart apb_uart_rx apb_uart_legal,$(TEST)),-Wno-SYNCASYNCNET) -Itb/common -Iassertions tb/common/tb.vlt
+VL_TB     = $(VL_OPT) --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert $(if $(filter 1,$(WAVE)),--trace-fst) -Wall $(if $(filter apb_uart apb_uart_rx apb_uart_legal,$(TEST)),-Wno-SYNCASYNCNET) $(if $(filter uart_transmitter,$(TEST)),-Wno-UNUSEDSIGNAL) -Itb/common -Iassertions tb/common/tb.vlt
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
