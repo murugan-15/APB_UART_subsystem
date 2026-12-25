@@ -36,6 +36,8 @@ The bounded harness correction kept strict `--fuzz=0` by default and allowed fuz
 
 Remaining top-level rows are grouped by demonstrated cause: `rst_rxptr` patch/SVA are misbound because the patch changes only `WIDTH==10` while APB top instances use 8-bit FIFOs; `fifo_push_full` replay compiles and runs but the replay does not exercise a full push without the compensating pop; `rx_fmt_live` patch/SVA replay runs with the existing format stimulus but produces no row failure. These are unresolved campaign binding or activation defects. No production RTL was changed, and no full campaign was repeated after the subset result.
 
+The reset-pointer mutation definition was corrected in source `0f8c84c` to affect both `WIDTH==8` and `WIDTH==10`, preserving the directed FIFO target. Focused APB `M=rst_rxptr` then returned `MISSED` for both patch and SVA rows, proving the remaining issue is APB reset-replay activation/checker sensitivity. `fifo_push_full` and `rx_fmt_live` remain unresolved as recorded above. No v1.0 completion claim is allowed.
+
 ```sh
 PATH=/private/tmp/apb_uart_v10_makebin:$PATH APB_PYTHON_ENV=/Users/ramasubbubalamurugan/Documents/Codex/2026-12-16/apb-uart-v0-5-cloud-to/.apb-docs-env UVM_HOME=/private/tmp/apb_uart_uvm_2020_3_2/uvm-verilator JOBS=2 scripts/project_make.sh cut CUT=v1.0 > /private/tmp/apb_uart_v10_cut_199f10c_20261225.log 2>&1
 ```
