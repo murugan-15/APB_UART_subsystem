@@ -139,3 +139,11 @@ the checker predicts enabled FE/PE event bits. This is the next PCLK event-CDC
 sampling contract to inspect. Run D's pre-v1.0 full-plus-read expectation also
 needs review before a complete directed PASS. No named plant or release cut
 is credited from this focused failure run.
+
+The checker now models FE and PE sticky sets from the PCLK-visible counted event
+CDC pulses `evt_fe_p` and `evt_pe_p`, while retaining source-event coverage and
+W1C precedence separately. The focused run passed the FE/PE IRQ mismatch. Its
+next first failure is `REQ-FUNC-007` at `266850000 ps` with timeout-only
+`INT_EN=0x04`: the checker timeout model reaches its limit before the PCLK
+timeout CDC indication. This timeout crossing remains open; no release cut was
+started.
