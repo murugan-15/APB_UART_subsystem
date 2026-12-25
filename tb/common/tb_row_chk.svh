@@ -212,8 +212,9 @@ module tb_row_chk #(
     logic [8:0] thr;
     thr = d[uart_regs_pkg::CTRL_RX_THR_LSB +: 9];
     if (pair_of(w, r) < 0) return 1'b0;
+    if (w && r == R_NONE && d[31:17] == 15'h7fff) return 1'b0;
     if (w && r == R_BAUD && d[15:0] == 16'h0) return 1'b0;
-    if (w && r == R_CTRL && (thr == 9'd0 || 32'(thr) > DEPTH || d[uart_regs_pkg::CTRL_LOOPBACK_LSB])) return 1'b0;
+    if (w && r == R_CTRL && (thr == 9'd0 || 32'(thr) > DEPTH)) return 1'b0;
     return 1'b1;
   endfunction
 
@@ -488,7 +489,7 @@ module tb_row_chk #(
     string       rrow;
     logic [31:0] exp, st_exp, int_exp;
     string       row;
-    logic        e_un, e_ro, e_wo, e_b0, e_thr, e_lb, e1_0, oth, rst_tmo;
+    logic        e_un, e_ro, e_wo, e_b0, e_thr, e1_0, oth, rst_tmo;
     int unsigned lim;
     logic [31:0] rb_exp;
     if (presetn !== 1'b1) begin
@@ -600,7 +601,6 @@ module tb_row_chk #(
       e_wo  = done && !pwrite && r == R_TX;                                 // REQ-ERR-006
       e_b0  = done && pwrite && r == R_BAUD && pwdata[15:0] == 16'h0;       // REQ-ERR-014
       e_thr = done && pwrite && r == R_CTRL && (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0 || 32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) > DEPTH);   // REQ-ERR-015
-      e_lb  = done && pwrite && r == R_CTRL && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB];                  // REQ-ERR-016 (before v1.0)
       if (e_un)  `R_CHECK("REQ-ERR-004", pslverr === 1'b1, $sformatf("PSLVERR %b on a %s of %h, an offset with no register",
                           pslverr, pwrite ? "write" : "read", paddr))
       if (e_ro)  `R_CHECK("REQ-ERR-005", pslverr === 1'b1, $sformatf("PSLVERR %b on a write to read-only %h", pslverr, paddr))
@@ -608,9 +608,6 @@ module tb_row_chk #(
       if (e_b0)  `R_CHECK("REQ-ERR-014", pslverr === 1'b1, $sformatf("PSLVERR %b on a BAUDDIV write of %h (DIV 0)", pslverr, pwdata))
       if (e_thr) `R_CHECK("REQ-ERR-015", pslverr === 1'b1, $sformatf("PSLVERR %b on a CTRL write of %h (RX_THR %0d)", pslverr,
                           pwdata, pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]))
-      if (e_lb)  `R_CHECK("REQ-ERR-016", pslverr === 1'b1, $sformatf("PSLVERR %b on a CTRL write of %h (LOOPBACK 1)", pslverr, pwdata))
-      if (done && !pwrite && legal && r == R_CTRL)
-        `R_CHECK("REQ-ERR-016", prdata[uart_regs_pkg::CTRL_LOOPBACK_LSB] === 1'b0, $sformatf("CTRL read %h: LOOPBACK 1", prdata))
       // REQ-ERR-007: the first read of each register after an errored transfer returns what the model holds (the model
       // makes no change for an errored transfer); irq likewise until the next legal transfer completes
       case (r)
@@ -1149,12 +1146,13 @@ module tb_row_chk #(
         if (pwdata[31:16] != 16'h0) ce14[1]++;
         if (m_pend) ce14[3]++;
       end
-      if (e_thr && !e_lb && oth) begin
+      if (e_thr && oth) begin
         if (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ce15[0]++;
         if (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ce15[1]++;
         if (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'h1FF) ce15[2]++;
       end
-      if (e_lb) e16_k = e_thr ? 1 : oth ? 0 : -1;
+      if (done && legal && pwrite && r == R_CTRL && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB])
+        e16_k = oth ? 0 : 1;
       if (done && !pwrite && legal && r == R_CTRL && e16_k >= 0) begin ce16[e16_k]++; e16_k = -1; end
       if (done && !legal && tlvl == DEPTH && lvl > 0 && !ovf0) begin
         bi = -1;
@@ -1162,8 +1160,8 @@ module tb_row_chk #(
         else if (e_ro) bi = (r == R_RX) ? 4 : (r == R_ST) ? 5 : 6;
         else if (e_wo) bi = 7;
         else if (e_b0) bi = 8;
-        else if (e_thr && !e_lb && oth) bi = (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ? 9 : (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ? 10 : -1;
-        else if (e_lb && !e_thr && oth) bi = 11;
+        else if (e_thr && oth) bi = (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ? 9 : (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ? 10 : -1;
+        else bi = -1;
         if (bi >= 0) ce7[bi]++;
       end
       // REQ-TIM-001, -002: the timeout reached by counting, one tick short, emptied at the limit, the limit changed

@@ -36,3 +36,22 @@ The remaining checker still has pre-v1.0 assumptions. Reconcile its legality,
 readback, FIFO visibility, IRQ and timeout models against the v1.0 CDC RTL and
 decisions before the full clean cut. Use the first attributable failure per
 iteration and keep production behavior unchanged absent a separate diagnosis.
+
+## Follow-up at `f519bd4`
+
+The first post-BAUDDIV mismatch was `REQ-ERR-016` at 173770000 ps. D-057's
+PSLVERR rule is explicitly “before v1.0”; D-083 makes LOOPBACK a legal v1.0
+CTRL field whose in-use value is deferred until both UART engines are idle. The
+fixture therefore removes LOOPBACK from CTRL legality rejection and removes the
+pre-v1.0 PSLVERR/read-zero checks. The monitor and model remain independent;
+the generic legal write/readback checks still validate the stored CTRL field.
+The old `regs_loop_ok` plant is a pre-v1.0 control and must be reclassified or
+excluded from the v1.0 named plant set rather than used to reject legal v1.0
+behavior.
+
+The LOOPBACK correction passed the procedural checks. The concurrent assertion
+was also changed from the pre-v1.0 error rule to require no error only for a
+legal RX_THR range; invalid RX_THR plus LOOPBACK remains an error. The next
+focused `+stop_row=any` run reached `177340000 ps` and stopped on
+`REQ-FUNC-015` in the D4 TX frame monitor. This is now the first actionable
+failure; no clean cut or release claim is made.
