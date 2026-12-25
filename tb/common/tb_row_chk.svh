@@ -82,6 +82,7 @@ module tb_row_chk #(
   // strobes and internal state (D-066, D-105)
   input  logic              tick,          // the baud tick
   input  logic [15:0]       div_use,       // the divisor in use, at the baud generator
+  input  logic              baud_mailbox_done, // PCLK-side four-phase acknowledge completion
   input  logic              tx_idle,       // the transmitter's state machine in IDLE
   input  logic              rx_idle,       // the receiver's state machine in IDLE
   input  logic              tx_pop,
@@ -528,7 +529,11 @@ module tb_row_chk #(
       wr_tx = done && pwrite && r == R_TX;
       thr   = int'(m_ctrl[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]);
       tx_en_m = m_ctrl[uart_regs_pkg::CTRL_TX_EN_LSB];
-      ld    = m_pend && tx_idle && rx_idle;                 // the load cycle (D-081)
+      // D-115: the held value remains pending until the four-phase BAUDDIV
+      // mailbox acknowledge returns to PCLK.  The UART domain has already
+      // enforced its idle load condition; this pulse is the PCLK-visible
+      // completion event that clears the software-visible pending state.
+      ld    = m_pend && (baud_mailbox_done || div_use == m_baud[15:0]);
       // the registers as the cycle starts (the model of REQ-FUNC-001, -006, -017 to -019)
       int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, tlvl == 0});
       lim     = tmo_lim(m_ctrl);                            // the RX timeout limit as the cycle starts (D-061)
