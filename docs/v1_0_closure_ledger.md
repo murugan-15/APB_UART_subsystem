@@ -26,6 +26,10 @@ The prior checkpoints below are historical. This table controls current credit; 
 
 The user requested progress be saved before stopping. Tested source is now `4e8bbabd31760bddd19b3a208bc1a254082880a5`; no complete exact-SHA cut, final archive, final bitstream, hosted result, owner evidence review or publication authorization is claimed. The pristine detached checkout at `/private/tmp/apb_uart_v10_gate_4e8bbab_20261225` is ready. The previous cut exposed two environment-only issues: missing Homebrew `lz4.h` and one known unused transmitter testbench signal. The first is resolved by explicit compiler/linker paths; the second is waived only for `uart_transmitter` in the committed Makefile change. The resumed cut is currently running with at most two concurrent builds. If it exits nonzero, record the first actionable failure and stop; if it passes, verify exact-SHA reports and hashes before regenerating release artifacts.
 
+### Exact-SHA cut result — 25 Dec 2026
+
+The resumed cut at `4e8bbab` passed docs/license/lint/elaboration, integrated SVA (35/45 generic, 15/15 top-linked), pinned UVM, all directed Verilator/Icarus simulations, and named structural checks reached before mutants. It exited `2` at `gmake mutants` with `MUTANTS FAIL`. The campaign contains required `MISSED` and `not-run` rows, including `fifo_full_pop_drop`, `rx_fmt_live`, `fifo_tx_overwrite`, `regs_ovf_pop`, `fifo_pop_empty`, `fifo_rx_overwrite`, and reset-pointer rows. This is an unresolved required gate; no v1.0 completion claim is allowed. Exact log: `/private/tmp/apb_uart_v10_cut_4e8bbab_20261225.log`, SHA256 `bea599785e50323182b2fc5a1c8fa03571b7524fdb9015b3e9d3c98d63154077`.
+
 ```sh
 PATH=/private/tmp/apb_uart_v10_makebin:$PATH APB_PYTHON_ENV=/Users/ramasubbubalamurugan/Documents/Codex/2026-12-16/apb-uart-v0-5-cloud-to/.apb-docs-env UVM_HOME=/private/tmp/apb_uart_uvm_2020_3_2/uvm-verilator JOBS=2 scripts/project_make.sh cut CUT=v1.0 > /private/tmp/apb_uart_v10_cut_199f10c_20261225.log 2>&1
 ```
