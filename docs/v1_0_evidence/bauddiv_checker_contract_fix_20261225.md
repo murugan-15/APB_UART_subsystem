@@ -90,3 +90,24 @@ updated for the v1.0 raw/external split. The plant then built and triggered
 `REQ-FUNC-015` at 610000 ps on a wrong internal data bit, before the clean
 run's receiver blocker. This is one attributable negative control, not a full
 clean/plant qualification of all REQ-FUNC-015 paths.
+
+## Follow-up at `b9b3194`
+
+The first `REQ-ERR-001` TX frame mismatch was at 201520000 ps. A bounded
+event trace found the earlier divergence: at 194770000 ps the checker counted
+three queued bytes and accepted `0x40`, but the PCLK write-side FIFO still
+reported full because the preceding UART pop had not crossed its Gray-pointer
+synchronizer. At 196360000 ps the checker counted four and dropped `0xEE`;
+the PCLK write side had room and accepted it. The later frame therefore had
+different expected and actual bytes. The trace was temporary and was removed.
+
+The checker now models accepted TX writes and a three-checker-cycle pipeline
+for UART pops becoming visible at the PCLK write side in this same-clock bench.
+It uses that independent PCLK-view occupancy for TXDATA acceptance, TX full
+and empty status, and the TX-empty interrupt; the UART-side queue still tracks
+the popped byte sequence. Run F now fills the FIFO during a frame and places
+its full-plus-pop write on the next pop, when PCLK full is actually asserted.
+The focused run passed the old `REQ-ERR-001` failure and stopped at 215430000
+ps on `REQ-FUNC-007`: IRQ 0 versus the checker's expected RX overrun source.
+The directed run remains FAIL; named TX overflow plants and the full clean run
+remain unqualified.

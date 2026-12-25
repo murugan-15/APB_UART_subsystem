@@ -225,6 +225,8 @@ module tb_row_chk #(
   logic [9:0]  rxq[$];          // expected RX FIFO entries
   logic [7:0]  txq[$];          // accepted TX bytes not yet seen on uart_tx
   int unsigned tx_m = 0;        // model TX level
+  int unsigned tx_writes = 0, tx_pops_visible = 0;
+  bit [2:0]    tx_pop_pipe = '0; // read pointer reaches the PCLK write side after two synchronizer flops
   logic [31:0] m_ctrl = uart_regs_pkg::CTRL_RST, m_baud = uart_regs_pkg::BAUDDIV_RST, m_en = 32'h0;
   logic [7:3]  m_sticky = '0;
   logic [7:0]  last_rd = '0;    // the byte the previous RXDATA read with the level above 0 returned
@@ -475,8 +477,8 @@ module tb_row_chk #(
   endfunction
 
   always @(negedge pclk) begin : cycle
-    int          r, p, lvl, tlvl, thr, bi;
-    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg;
+    int          r, p, lvl, tlvl, wvl, thr, bi;
+    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg, tx_full_m;
     logic [9:0]  head;
     logic [7:0]  nxt, msk;
     logic [7:3]  sets;        // TX_DONE, PE, FE, RX_OVR, TX_OVF set this cycle
@@ -499,7 +501,8 @@ module tb_row_chk #(
     logic [31:0] rb_exp;
     if (presetn !== 1'b1) begin
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
-      tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
+      tx_m = 0; tx_writes = 0; tx_pops_visible = 0; tx_pop_pipe = '0;
+      m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
       m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST);
       m_sent = 16'(uart_regs_pkg::BAUDDIV_RST); prev_req = 0; prev_ack = 0;
@@ -536,6 +539,12 @@ module tb_row_chk #(
       legal = legal_of(pwrite, r, pwdata);
       lvl   = rxq.size();
       tlvl  = int'(tx_m);
+      // The APB write side sees a UART pop only after its Gray read pointer
+      // crosses two flops. The checker runs before the next rising edge, so
+      // the pop sampled three checker cycles ago becomes visible now.
+      if (!strobe_run) tx_pops_visible += int'(tx_pop_pipe[2]);
+      wvl = strobe_run ? tlvl : int'(tx_writes - tx_pops_visible);
+      tx_full_m = (wvl == DEPTH);
       ovf0  = m_sticky[3];      // TX_OVF as the cycle starts
       dt    = int'(tx_lvl);
       dr    = int'(rx_lvl);
@@ -552,9 +561,9 @@ module tb_row_chk #(
       prev_req = baud_mailbox_req;
       prev_ack = baud_mailbox_ack;
       // the registers as the cycle starts (the model of REQ-FUNC-001, -006, -017 to -019)
-      int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, tlvl == 0});
+      int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, wvl == 0});
       lim     = tmo_lim(m_ctrl);                            // the RX timeout limit as the cycle starts (D-061)
-      st_exp  = 32'({m_pend, tlvl == 0 && tx_idle_prev, lvl == DEPTH, lvl == 0, tlvl == DEPTH, tlvl == 0});
+      st_exp  = 32'({m_pend, wvl == 0 && tx_idle_prev, lvl == DEPTH, lvl == 0, tx_full_m, wvl == 0});
       msk     = int_exp[7:0] & m_en[7:0];
       // REQ-RST-001: the first cycle after the release is still in reset; the first Setup cycle after it; the first
       // read of each register returns its reset value (a write first ends the claim: the value is then the write's)
@@ -832,7 +841,7 @@ module tb_row_chk #(
         // monitors that compare the pin (lc_on, run C)
         if (dt == DEPTH && !strobe_run) c1_txfull++;
         if (dt == DEPTH && tx_pop && !strobe_run) c2_fullpop++;
-        if (tlvl < DEPTH) begin
+        if (!tx_full_m) begin
           txq.push_back(pwdata[7:0]);
           tq.push_back(pwdata[7:0]);
           if (lc_on) c7_lvl[tlvl]++;
@@ -1106,8 +1115,12 @@ module tb_row_chk #(
       end
       if (!strobe_run && fmt_chg && tx_pop) g12[2]++;
       rs_d = rx_s;
-      tx_m = tx_m + ((wr_tx && tlvl < DEPTH) ? 1 : 0) - ((tx_pop && tlvl > 0) ? 1 : 0);
-      if (wr_tx && tlvl == DEPTH) begin                       // REQ-ERR-001, -002: a write at full, by corner
+      tx_m = tx_m + ((wr_tx && !tx_full_m) ? 1 : 0) - ((tx_pop && tlvl > 0) ? 1 : 0);
+      if (!strobe_run) begin
+        if (wr_tx && !tx_full_m) tx_writes++;
+        tx_pop_pipe = {tx_pop_pipe[1:0], tx_pop && tlvl > 0};
+      end
+      if (wr_tx && tx_full_m) begin                       // REQ-ERR-001, -002: a write at full, by corner
         e1_arm = 1; e2_pend = 1;
         if (tx_pop) e1_kind[1] = 1'b1; else e1_kind[0] = 1'b1;
         if (e2_clr && !ovf0) begin e2_kind = tx_pop ? 1 : 0; e2_clr = 0; end

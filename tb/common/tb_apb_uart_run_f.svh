@@ -131,10 +131,10 @@
     wait_tx_done();
     cycles(200);                                                // a frame more would show here
     apb(1'b1, A_INT, 32'h08);
-    for (int i = 0; i <= int'(DEPTH); i++) apb(1'b1, A_TX, 32'h21 + 32'(i));   // one popped at once, DEPTH queued
-    wait_pop(c);
-    apb(1'b1, A_TX, 32'h40);                                    // back to full
-    apb_at(c + 161, 1'b1, A_TX, 32'hEE);                        // the next pop's cycle (a 10-bit frame at BAUDDIV 1)
+    apb(1'b1, A_TX, 32'h21);
+    wait_pop(c);                                                // first frame starts, leaving the write side empty
+    for (int i = 0; i < int'(DEPTH); i++) apb(1'b1, A_TX, 32'h22 + 32'(i)); // fill before the next pop
+    apb_at(c + 161, 1'b1, A_TX, 32'hEE);                        // full at the next pop: remote pointer not yet visible
     `B_CHECK(u_chk.e1_kind[1] == 1'b1, "run F: the TXDATA write at full did not land in a pop's cycle")
     apb(1'b0, A_INT, 32'h0);
     wait_tx_done();
