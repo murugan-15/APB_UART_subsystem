@@ -30,6 +30,12 @@ The user requested progress be saved before stopping. Tested source is now `4e8b
 
 The resumed cut at `4e8bbab` passed docs/license/lint/elaboration, integrated SVA (35/45 generic, 15/15 top-linked), pinned UVM, and all directed Verilator/Icarus simulations. It exited `2` at `gmake mutants` with `MUTANTS FAIL`. Required rows include `MISSED` outcomes for FIFO push/pop/replay, `rx_fmt_live`, `fifo_tx_overwrite`, `regs_ovf_pop`, `fifo_pop_empty`, `fifo_rx_overwrite`, and reset-pointer mutants, plus `not-run` outcomes for required transmitter and register rows. The build logs show successful compilation for representative missed rows; the failure is activation/coverage evidence, not a compile failure. This remains an unresolved required gate; no v1.0 completion claim is allowed. Exact log: `/private/tmp/apb_uart_v10_cut_4e8bbab_20261225.log`, SHA256 `bea599785e50323182b2fc5a1c8fa03571b7524fdb9015b3e9d3c98d63154077`.
 
+### Mutation blocker audit — candidate `ca593c8`
+
+The bounded harness correction kept strict `--fuzz=0` by default and allowed fuzz 1 only for 11 named patches whose one-line context shifted; `stale_context` stayed strict. Clean APB control passed. Representative directed rows `tx_pop_any_phase`, `regs_clear_wins`, `fifo_push_full`, and `rx_fmt_live` all returned `caught`; `stale_context` returned the expected `not-run`.
+
+Remaining top-level rows are grouped by demonstrated cause: `rst_rxptr` patch/SVA are misbound because the patch changes only `WIDTH==10` while APB top instances use 8-bit FIFOs; `fifo_push_full` replay compiles and runs but the replay does not exercise a full push without the compensating pop; `rx_fmt_live` patch/SVA replay runs with the existing format stimulus but produces no row failure. These are unresolved campaign binding or activation defects. No production RTL was changed, and no full campaign was repeated after the subset result.
+
 ```sh
 PATH=/private/tmp/apb_uart_v10_makebin:$PATH APB_PYTHON_ENV=/Users/ramasubbubalamurugan/Documents/Codex/2026-12-16/apb-uart-v0-5-cloud-to/.apb-docs-env UVM_HOME=/private/tmp/apb_uart_uvm_2020_3_2/uvm-verilator JOBS=2 scripts/project_make.sh cut CUT=v1.0 > /private/tmp/apb_uart_v10_cut_199f10c_20261225.log 2>&1
 ```
