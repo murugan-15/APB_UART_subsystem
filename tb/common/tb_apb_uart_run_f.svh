@@ -110,7 +110,11 @@
         6: apb(1'b1, A_VER, rnd());                7: apb(1'b0, A_TX, 32'h0);
         8: apb(1'b1, A_BAUD, 32'hFFFF_0000);       9: apb(1'b1, A_CTRL, 32'h1D);
         10: apb(1'b1, A_CTRL, 32'h1D | 32'(DEPTH + 1) << 8);
-        default: apb(1'b1, A_CTRL, 32'h11D | uart_regs_pkg::CTRL_LOOPBACK_MSK);
+        // RX_THR=511 is the final REQ-ERR-007 bin. LOOPBACK=1 is legal in
+        // v1.0 and is exercised by REQ-FUNC-014, so it cannot stand in for
+        // this errored-transfer scenario.
+        default: apb(1'b1, A_CTRL, (32'h11D | uart_regs_pkg::CTRL_LOOPBACK_MSK)
+                                      | (32'h1FF << uart_regs_pkg::CTRL_RX_THR_LSB));
       endcase
       f_regs();
     end
@@ -163,7 +167,9 @@
     f_on_push(8'hC4, 1'b0, 1'b0, 1, 1'b0, A_RX, 32'h0);
     landed("REQ-ERR-008 overrun in the cycle before a read", k0, u_chk.ce8[3]);
     f_frame(8'hC5, 1'b0, 1'b0);
-    f_on_push(8'hC6, 1'b0, 1'b0, 0, 1'b1, A_INT, 32'h10);
+    // RX_OVR is sticky-set after its counted event crosses into PCLK. Aim the
+    // W1C completion at the checker edge that samples that PCLK event.
+    f_on_push(8'hC6, 1'b0, 1'b0, 3, 1'b1, A_INT, 32'h10);
     `B_CHECK(u_chk.meet_pend[4] == 1'b1, "run F: RX_OVR's W1C clear did not land in an overrun's cycle")
     apb(1'b0, A_INT, 32'h0);
     f_reads(DEPTH);
@@ -193,7 +199,8 @@
     f_frame(8'hB3, 1'b1, 1'b1); apb(1'b0, A_INT, 32'h0);
     f_reads(3);                                                 // room for two more at DEPTH 4
     f_frame(8'hB4, 1'b0, 1'b1); apb(1'b0, A_INT, 32'h0);
-    f_on_push(8'hB5, 1'b0, 1'b1, 0, 1'b1, A_INT, 32'h20);
+    // FE uses the same counted event CDC as RX_OVR; aim W1C at its PCLK set.
+    f_on_push(8'hB5, 1'b0, 1'b1, 3, 1'b1, A_INT, 32'h20);
     `B_CHECK(u_chk.meet_pend[5] == 1'b1, "run F: FE's W1C clear did not land in its push's cycle")
     apb(1'b0, A_INT, 32'h0);
     f_reads(2);

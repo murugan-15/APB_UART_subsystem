@@ -113,7 +113,7 @@ module apb_uart #(
   uart_sync2 #(.WIDTH(1), .RST_VAL(1'b0)) u_rx_full_status_sync (
     .clk(pclk), .rst_n(p_rst_n), .d(rx_full_u), .q(rx_full_p)
   );
-  uart_sync2 #(.WIDTH(1), .RST_VAL(1'b0)) u_tx_idle_sync (
+  uart_sync2 #(.WIDTH(1), .RST_VAL(1'b1)) u_tx_idle_sync (
     .clk(pclk), .rst_n(p_rst_n), .d(tx_idle), .q(tx_idle_p)
   );
   uart_sync2 #(.WIDTH(1), .RST_VAL(1'b0)) u_rx_idle_sync (

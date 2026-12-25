@@ -8,10 +8,10 @@
 // FIFO levels, which feed covers only, never a check.
 // Every check is made at the falling edge, on the cycle's inputs and the state before the cycle's rising edge; a
 // failure prints "FAIL <time> <row>: ..." with the row whose cell names the check. The reference model:
-//   RX: an expected queue of entries {PE, FE, byte}; its length is the model RX level of REQ-IF-003: a push seen at
-//       the push strobe is appended unless it meets the level at DEPTH with no completing RXDATA read in its cycle
-//       (an overrun, D-039); a completing RXDATA read with the level above 0 pops the front (the pop is taken before
-//       a push of the same cycle, D-036).
+//   RX: an expected queue of entries {PE, FE, byte}; its length is the model RX level of REQ-IF-003. In v1.0 CDC,
+//       push acceptance follows UART-local full and only crossed PCLK read pointers release write capacity (D-114);
+//       a simultaneous PCLK read does not waive local full. An accepted push is appended and a completing RXDATA read
+//       with the level above 0 pops the front. D-036's same-domain exception is not applied across the v1.0 CDC.
 //   TX: the model TX level of REQ-IF-007 counts each completing TXDATA write with the level below DEPTH up and each
 //       shifter pop down; the written bytes wait in a queue for the line monitor on uart_tx.
 //   Registers (REQ-IF-011): CTRL, BAUDDIV and INT_EN as the map stores a legal write (D-071), INT_STATUS's sticky
@@ -226,14 +226,27 @@ module tb_row_chk #(
 
   // ---- reference model ----------------------------------------------------------------------------------------------
   logic [9:0]  rxq[$];          // expected RX FIFO entries
-  int unsigned rx_writes = 0, rx_reads_visible = 0;
-  bit [2:0]    rx_read_pipe = '0; // APB pop reaches UART write side after two synchronizer flops
+  bit          rx_uart_read_s0 = 0, rx_uart_read_s1 = 0, rx_uart_read_s2 = 0;
+  int unsigned rx_uart_writes = 0, rx_uart_reads = 0;
+  int unsigned rx_pclk_visible = 0;
+  bit [2:0]    rx_write_pipe = '0; // accepted UART pushes cross to PCLK before affecting timeout IRQ visibility
+  logic [9:0]  rx_write_data_pipe[3]; // the corresponding accepted data, held through the same pointer-crossing delay
+  bit          rx_full_meta = 0, rx_full_pclk = 0; // UART-side full status crosses independently into PCLK
   logic [7:0]  txq[$];          // accepted TX bytes not yet seen on uart_tx
-  int unsigned tx_m = 0;        // model TX level
+  int unsigned tx_m = 0;        // PCLK-visible TX occupancy
+  int unsigned tx_uart_m = 0;   // UART-visible TX occupancy after the write-pointer crossing
   int unsigned tx_writes = 0, tx_pops_visible = 0;
-  bit [2:0]    tx_pop_pipe = '0; // read pointer reaches the PCLK write side after two synchronizer flops
+  bit [1:0]    tx_write_pipe = '0; // accepted PCLK writes crossing into the UART domain
+  bit [1:0]    tx_pop_pipe = '0;   // accepted UART reads crossing back to the PCLK domain
   logic [31:0] m_ctrl = uart_regs_pkg::CTRL_RST, m_baud = uart_regs_pkg::BAUDDIV_RST, m_en = 32'h0;
+  logic [16:0] m_ctrl_u = 17'(uart_regs_pkg::CTRL_RST), m_ctrl_payload = 17'(uart_regs_pkg::CTRL_RST),
+               m_ctrl_sent = 17'(uart_regs_pkg::CTRL_RST);
+  logic m_ctrl_req = 1'b0, m_ctrl_ack = 1'b0, m_ctrl_req_meta = 1'b0, m_ctrl_req_sync = 1'b0,
+        m_ctrl_ack_meta = 1'b0, m_ctrl_ack_sync = 1'b0;
+  logic [1:0] m_ctrl_cdc_state = 2'd0;
+  localparam logic [1:0] CTRL_CDC_IDLE = 2'd0, CTRL_CDC_WAIT_ACK = 2'd1, CTRL_CDC_WAIT_ACK_LOW = 2'd2;
   logic [7:3]  m_sticky = '0;
+  logic [2:0]  tx_done_event_pipe = '0; // UART TX_DONE event FIFO: two pointer-sync edges plus PCLK capture
   logic [7:0]  last_rd = '0;    // the byte the previous RXDATA read with the level above 0 returned
   bit          last_v = 0;
   // RX line monitor against the push strobe (REQ-IF-005): bytes from each side wait for the other
@@ -241,11 +254,18 @@ module tb_row_chk #(
   // BAUDDIV (REQ-FUNC-004 to -006) and the RX timeout count (REQ-FUNC-019)
   bit          m_pend = 0;
   logic [15:0] m_div = 16'(uart_regs_pkg::BAUDDIV_RST);
-  logic [15:0] m_sent = 16'(uart_regs_pkg::BAUDDIV_RST);
-  bit          prev_req = 0, prev_ack = 0;
+  logic [15:0] m_sent = 16'(uart_regs_pkg::BAUDDIV_RST), m_baud_payload = 16'(uart_regs_pkg::BAUDDIV_RST);
+  logic        m_baud_req = 0, m_baud_ack = 0, m_baud_req_meta = 0, m_baud_req_sync = 0,
+               m_baud_ack_meta = 0, m_baud_ack_sync = 0, m_baud_done = 0;
+  logic [1:0]  m_baud_cdc_state = 2'd0;
+  localparam logic [1:0] BAUD_CDC_IDLE = 2'd0, BAUD_CDC_WAIT_ACK = 2'd1, BAUD_CDC_WAIT_ACK_LOW = 2'd2;
   bit          tx_idle_prev = 1;
   bit          loopback_pin_prev = 0;
   int unsigned m_tmo = 0;
+  bit          tmo_meta = 0, tmo_pclk = 0; // source timeout through the PCLK two-flop synchronizer
+  bit          tmo_event_hold = 0;          // one PCLK comparison across a modeled timeout/restart overlap
+  bit [2:0]    m_tmo_restart_pipe = '0;     // PCLK read token crossing to the UART restart queue
+  int unsigned m_tmo_restart_pending = 0;   // accepted RXDATA read tokens awaiting a modeled UART-tick restart
   // TX frame tracker (REQ-FUNC-008, -009, -012, -013, -015)
   logic [7:0]  tq[$];           // accepted TX bytes not yet popped
   bit          tf_on = 0;       // a frame is in flight
@@ -324,15 +344,12 @@ module tb_row_chk #(
   bit          e10_pend = 0;    // a dropped byte with an error bit since the last INT_STATUS read (REQ-ERR-010)
   bit          e10_irq = 0;     // the same, since the last INT_STATUS write: irq with FE, PE enabled under REQ-ERR-010
   int          e9_seq = 0;      // RX_OVR set, read, cleared, set again (REQ-ERR-009's cover)
-  int          e16_k = -1;      // a CTRL write with LOOPBACK 1 waiting for its CTRL read (REQ-ERR-016's cover)
   int          t2_last = 0;     // the last restart of the RX timeout count: 0 a stored byte, 1 a dropped byte, 2 a read
   bit          t1_fmt = 0;      // the limit changed by a CTRL write while counting (REQ-TIM-001's cover)
   bit          t1_prev = 0;     // the timeout condition in the previous cycle
   int unsigned t3_k = 0;        // cycles since the last baud tick (REQ-TIM-003)
   bit          t3_on = 0;       // a tick seen since reset: the intervals are compared from there
   bit          t3_int = 0;      // no load since the last tick: the interval is one divisor's
-  bit          t3_ldp = 0;      // the previous cycle was a load cycle
-  logic [15:0] t3_old = '0;     // the divisor in use before that load
   localparam int unsigned E4_N = (ADDR_W < 12) ? (1 << ADDR_W) : 4096;   // REQ-ERR-004's swept window (D-079)
   bit          e4_rd[E4_N], e4_wr[E4_N];
 
@@ -394,7 +411,7 @@ module tb_row_chk #(
   bit          rx_only = 0;   // run E alone ran in this bench (test apb_uart_rx): only its covers are reported
   bit          shard_on = 0;  // one shard of run E (+shard=k/n): raw bins (COVERBIN), judged on the union by shard_merge.py
   int unsigned ce1[2], ce2[2], ce3[2], ce5[6], ce6[2], ce7[12], ce8[6], ce9 = 0, ce10[3], ce13[4], ce14[4], ce15[3];
-  int unsigned ce16[2], ct1[3], ct1s[3], ct1_rd = 0, ct1_fmt = 0, ct2[5], ct3[5];
+  int unsigned ct1[3], ct1s[3], ct1_rd = 0, ct1_fmt = 0, ct2[5], ct3[5];
 
   // cover bookkeeping across cycles
   bit          tag_head = 0;    // the head entry was pushed beside an empty read (REQ-IF-003)
@@ -482,12 +499,15 @@ module tb_row_chk #(
   endfunction
 
   always @(negedge pclk) begin : cycle
-    int          r, p, lvl, tlvl, wvl, rx_wvl, thr, bi;
-    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg, tx_full_m, rx_full_m;
+    int          r, p, lvl, tlvl, wvl, thr, bi;
+    logic        acc, done, legal, rd_rx, wr_tx, keep, uart_keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg, tx_full_m;
+    logic        tx_write_accept, tx_pop_accept, rx_full_source;
+    logic        m_tmo_restart_now;
     logic [9:0]  head;
     logic [7:0]  nxt, msk;
-    logic [7:3]  sets;        // TX_DONE, PE, FE, RX_OVR, TX_OVF set this cycle
+    logic [7:3]  sets;        // PCLK-visible TX_DONE, PE, FE, RX_OVR, TX_OVF sets this cycle
     logic [7:3]  clr;
+    logic        tx_done_pclk;
     int          dt, dr;       // DUT TX and RX FIFO levels (covers only)
     logic        rx_en_m, busy0, xp, rb, rfmt, rclr;
     logic [2:0]  rfld;           // the format fields a completing CTRL write changes: {STOP2, PARITY_ODD, PARITY_EN}
@@ -504,24 +524,40 @@ module tb_row_chk #(
     logic        e_un, e_ro, e_wo, e_b0, e_thr, e1_0, oth, rst_tmo;
     int unsigned lim;
     logic [31:0] rb_exp;
+    logic ctrl_req_old, ctrl_ack_old, ctrl_req_meta_old, ctrl_req_sync_old, ctrl_ack_meta_old;
+    logic baud_req_old, baud_ack_old, baud_req_meta_old, baud_req_sync_old, baud_ack_meta_old;
     if (presetn !== 1'b1) begin
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
-      rx_writes = 0; rx_reads_visible = 0; rx_read_pipe = '0;
-      tx_m = 0; tx_writes = 0; tx_pops_visible = 0; tx_pop_pipe = '0;
-      m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
-      m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
+      rx_uart_read_s0 = 0; rx_uart_read_s1 = 0; rx_uart_read_s2 = 0;
+      rx_uart_writes = 0; rx_uart_reads = 0;
+      rx_pclk_visible = 0; rx_write_pipe = '0;
+      foreach (rx_write_data_pipe[i]) rx_write_data_pipe[i] = '0;
+      rx_full_meta = 0; rx_full_pclk = 0;
+      tx_m = 0; tx_uart_m = 0; tx_writes = 0; tx_pops_visible = 0;
+      tx_write_pipe = '0; tx_pop_pipe = '0;
+      m_ctrl = uart_regs_pkg::CTRL_RST; m_ctrl_u = 17'(uart_regs_pkg::CTRL_RST);
+      m_ctrl_payload = 17'(uart_regs_pkg::CTRL_RST); m_ctrl_sent = 17'(uart_regs_pkg::CTRL_RST);
+      m_ctrl_req = 0; m_ctrl_ack = 0; m_ctrl_req_meta = 0; m_ctrl_req_sync = 0;
+      m_ctrl_ack_meta = 0; m_ctrl_ack_sync = 0; m_ctrl_cdc_state = CTRL_CDC_IDLE;
+      m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
+      m_sticky = '0; tx_done_event_pipe = '0;
+      last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST);
-      m_sent = 16'(uart_regs_pkg::BAUDDIV_RST); prev_req = 0; prev_ack = 0;
+      m_sent = 16'(uart_regs_pkg::BAUDDIV_RST); m_baud_payload = 16'(uart_regs_pkg::BAUDDIV_RST);
+      m_baud_req = 0; m_baud_ack = 0; m_baud_req_meta = 0; m_baud_req_sync = 0;
+      m_baud_ack_meta = 0; m_baud_ack_sync = 0; m_baud_done = 0; m_baud_cdc_state = BAUD_CDC_IDLE;
       tx_idle_prev = 1; loopback_pin_prev = 0; tf_pin_loopback = 0;
-      m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
+      m_tmo = 0; tmo_meta = 0; tmo_pclk = 0; tmo_event_hold = 0;
+      m_tmo_restart_pipe = '0; m_tmo_restart_pending = 0;
+      tf_on = 0; lt_on = 0; f15_arm = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
       x_ok = 0;
       rr_busy = 0; rr_idle = 0; rr_thr = -1; rr_b2bf = 0; rr_prev = 1'b1; rr_last = 0; rr_en_on = 0; rs_d = 1'b1; rs_fall = 0; sbq.delete(); sbt.delete();
       sb_mute = 0;
       e1_arm = 0; e1_kind = '0; e2_pend = 0; e2_clr = 0; e2_kind = -1; e3_kind = -1; e3_st = 0; e7_irq = 0; e8_left = 0;
-      e8_chain = 0; e8_prev = 0; e8_fp = 0; e10_pend = 0; e10_irq = 0; e9_seq = 0; e16_k = -1; t2_last = 0; t1_fmt = 0;
-      t1_prev = 0; t3_k = 0; t3_on = 0; t3_int = 0; t3_ldp = 0;
+      e8_chain = 0; e8_prev = 0; e8_fp = 0; e10_pend = 0; e10_irq = 0; e9_seq = 0; t2_last = 0; t1_fmt = 0;
+      t1_prev = 0; t3_k = 0; t3_on = 0; t3_int = 0;
       foreach (e7_pend[i]) e7_pend[i] = 0;
       x_e1 = 0; x_e2 = 0; x_e3 = 0; x_e7 = 0; x_e7i = 0; x_e8 = 0; x_e10 = 0; x_e10i = 0; x_t2r = 0; x_t3 = 0;
       // REQ-RST-001: in reset uart_tx is high, irq low and both state machines in IDLE; the state the reset came on
@@ -538,41 +574,61 @@ module tb_row_chk #(
       `R_CHECK("REQ-RST-001", uart_tx === 1'b1 && irq === 1'b0 && tx_idle === 1'b1 && rx_idle === 1'b1,
                $sformatf("in reset: uart_tx %b, irq %b, TX IDLE %b, RX IDLE %b", uart_tx, irq, tx_idle, rx_idle))
     end else begin
+      assert (ctrl_applied === m_ctrl_u)
+        else $fatal(1, "CTRL CDC reference mismatch: DUT %h, model %h", ctrl_applied, m_ctrl_u);
       acc   = psel && penable;
       done  = acc && pready;
       r     = reg_of(paddr);
       p     = pair_of(pwrite, r);
       legal = legal_of(pwrite, r, pwdata);
+      // A byte enters the PCLK-visible queue only when its accepted write
+      // pointer has completed the same three-checker-edge crossing.
+      if (rx_write_pipe[2]) rxq.push_back(rx_write_data_pipe[2]);
       lvl   = rxq.size();
-      if (!strobe_run) rx_reads_visible += int'(rx_read_pipe[2]);
-      rx_wvl = strobe_run ? lvl : int'(rx_writes - rx_reads_visible);
+      if (!strobe_run) m_tmo_restart_pending += int'(m_tmo_restart_pipe[2]);
       tlvl  = int'(tx_m);
-      // The APB write side sees a UART pop only after its Gray read pointer
-      // crosses two flops. The checker runs before the next rising edge, so
-      // the pop sampled three checker cycles ago becomes visible now.
-      if (!strobe_run) tx_pops_visible += int'(tx_pop_pipe[2]);
-      wvl = strobe_run ? tlvl : int'(tx_writes - tx_pops_visible);
+      // Keep APB-visible occupancy separate from UART-side occupancy. A pop
+      // affects STATUS only after its accepted read pointer crosses back.
+      wvl = int'(tx_writes - tx_pops_visible);
+      tx_m = wvl;
       tx_full_m = (wvl == DEPTH);
       ovf0  = m_sticky[3];      // TX_OVF as the cycle starts
       dt    = int'(tx_lvl);
       dr    = int'(rx_lvl);
       rd_rx = done && !pwrite && r == R_RX;
-      rx_full_m = strobe_run ? (lvl == DEPTH && !rd_rx) : (rx_wvl == DEPTH);
+      rx_pclk_visible += int'(rx_write_pipe[2]);
+      // RXDATA reads cross the PCLK/UART pointer synchronizer before the
+      // independent model consumes one restart token at a baud tick.
+      m_tmo_restart_now = strobe_run ? rd_rx : (tick && m_tmo_restart_pending > 0);
+      // rx_uart_read_s2 is the read-pointer token visible to the UART write
+      // domain on this edge. Include it before deciding whether the current
+      // UART push is accepted, then consume it once in the state update below.
+      uart_keep = rx_push && ((rx_uart_writes - rx_uart_reads - int'(rx_uart_read_s2)) < DEPTH);
+      // Snapshot the independent UART full source before this checker edge
+      // advances the read-pointer token. The RTL synchronizer samples this
+      // pre-edge source with nonblocking semantics; its new q is visible later.
+      rx_full_source = ((rx_uart_writes - (rx_uart_reads + int'(rx_uart_read_s2))) == DEPTH);
       wr_tx = done && pwrite && r == R_TX;
+      tx_write_accept = wr_tx && !tx_full_m;
+      tx_pop_accept = tx_pop && (tx_uart_m > 0);
       thr   = int'(m_ctrl[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]);
-      tx_en_m = m_ctrl[uart_regs_pkg::CTRL_TX_EN_LSB];
-      // Capture the held value when the PCLK mailbox sends it. The UART-domain
-      // acknowledgement marks the separate active-divisor apply event; the
-      // later PCLK completion clears only the software-visible pending bit.
-      if (baud_mailbox_req && !prev_req) m_sent = m_baud[15:0];
-      ld = baud_mailbox_ack && !prev_ack;
-      if (ld) m_div = m_sent;
-      prev_req = baud_mailbox_req;
-      prev_ack = baud_mailbox_ack;
+      tx_en_m = m_ctrl_u[uart_regs_pkg::CTRL_TX_EN_LSB];
+      // Predict the upcoming UART-domain apply from the independent four-phase
+      // mailbox state. The destination applies on this edge; its ack becomes
+      // observable only afterward, so using the ack rise here labels the load
+      // one checker cycle late.
+      `R_CHECK("REQ-FUNC-004", baud_mailbox_req === m_baud_req && baud_mailbox_ack === m_baud_ack
+               && baud_mailbox_done === m_baud_done,
+               $sformatf("BAUD mailbox pins req/ack/done %b%b%b, model %b%b%b",
+                         baud_mailbox_req, baud_mailbox_ack, baud_mailbox_done,
+                         m_baud_req, m_baud_ack, m_baud_done))
+      ld = m_baud_req_sync && !m_baud_ack && tx_idle && rx_idle;
       // the registers as the cycle starts (the model of REQ-FUNC-001, -006, -017 to -019)
-      int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, wvl == 0});
-      lim     = tmo_lim(m_ctrl);                            // the RX timeout limit as the cycle starts (D-061)
-      st_exp  = 32'({m_pend, wvl == 0 && tx_idle_prev, lvl == DEPTH, lvl == 0, tx_full_m, wvl == 0});
+      lim     = tmo_lim(32'(m_ctrl_u));                     // timeout format from UART-applied CTRL (D-061)
+      tmo_event_hold = (m_tmo >= lim) && (rx_push || m_tmo_restart_now) && (rx_pclk_visible > 0);
+      int_exp = 32'({m_sticky, (tmo_pclk || tmo_event_hold) && rx_pclk_visible > 0, rx_pclk_visible >= thr, wvl == 0});
+      st_exp  = 32'({m_pend, wvl == 0 && tx_idle_prev, rx_full_pclk,
+                     rx_pclk_visible == 0, tx_full_m, wvl == 0});
       msk     = int_exp[7:0] & m_en[7:0];
       // REQ-RST-001: the first cycle after the release is still in reset; the first Setup cycle after it; the first
       // read of each register returns its reset value (a write first ends the claim: the value is then the write's)
@@ -615,6 +671,13 @@ module tb_row_chk #(
 
       // REQ-FUNC-007: irq is the OR of the eight sources, each masked by its INT_EN bit
       `R_CHECK("REQ-FUNC-007", irq === |msk, $sformatf("irq %b, sources %b, INT_EN %b", irq, int_exp[7:0], m_en[7:0]))
+      // Keep the sampled PCLK-visible stage for this check, then model the
+      // next independent source/synchronizer state for the following edge.
+      // The held source was included only for this comparison; apply restart
+      // to the following expected state.
+      tmo_event_hold = 1'b0;
+      tmo_pclk = tmo_meta;
+      tmo_meta = (m_tmo >= tmo_lim(32'(m_ctrl_u)));
       // REQ-FUNC-004: the divisor in use is the held value from the cycle after each load cycle, and changes at no other
       `R_CHECK("REQ-FUNC-004", div_use === m_div, $sformatf("divisor in use %0d, model %0d (held %0d, pending %b)",
                div_use, m_div, m_baud[15:0], m_pend))
@@ -662,9 +725,9 @@ module tb_row_chk #(
           else `R_CHECK("REQ-ERR-013", irq === |msk, $sformatf("irq %b, FE PE %b, INT_EN %b", irq, int_exp[6:5], m_en[7:0]))
         8'h04:
           if (x_t2r) `R_CHECK("REQ-TIM-002", irq === int_exp[2], $sformatf("irq %b, timeout %b (count %0d of %0d, RX level %0d; last restart %s)",
-                               irq, int_exp[2], m_tmo, tmo_lim(m_ctrl), lvl, (t2_last == 1) ? "a dropped byte" : "a read"))
+                               irq, int_exp[2], m_tmo, tmo_lim(32'(m_ctrl_u)), lvl, (t2_last == 1) ? "a dropped byte" : "a read"))
           else `R_CHECK("REQ-TIM-001", irq === int_exp[2], $sformatf("irq %b, timeout %b (count %0d of %0d, RX level %0d)",
-                         irq, int_exp[2], m_tmo, tmo_lim(m_ctrl), lvl))
+                         irq, int_exp[2], m_tmo, tmo_lim(32'(m_ctrl_u)), lvl))
         default: ;
       endcase
       // INT_STATUS reads: TX_OVF after a write at full, RX_OVR, and FE, PE (REQ-ERR-010 after a dropped byte with an
@@ -698,7 +761,9 @@ module tb_row_chk #(
       x_t3 = t3_on; x_tick = t3_on && (t3_k + 1 >= 32'(m_div));
       if (t3_on) `R_CHECK("REQ-TIM-003", tick === x_tick, $sformatf("baud tick %b, expected %b (cycle %0d since the last tick, divisor in use %0d)",
                           tick, x_tick, t3_k + 1, m_div))
-      if (t3_ldp && m_div < t3_old && t3_k + 1 > 32'(m_div)) ct3[4]++;
+      // Count a load-to-lower-divisor at the mailbox-apply edge, before a
+      // coincident tick resets t3_k. m_div is still the pre-edge divisor here.
+      if (ld && t3_on && m_sent < m_div && t3_k + 1 > 32'(m_sent)) ct3[4]++;
       if (tick) begin
         if (t3_on && t3_int) begin
           if (m_div == 16'd1) ct3[0]++;
@@ -708,8 +773,7 @@ module tb_row_chk #(
         end
         t3_k = 0; t3_on = 1; t3_int = 1;
       end else t3_k++;
-      t3_ldp = ld;
-      if (ld) begin t3_old = m_div; t3_int = 0; end
+      if (ld) t3_int = 0;
       e1_0 = e1_arm; x_e1 = e1_arm; x_txlvl = tlvl;
 
       // REQ-IF-001: PREADY in every Access cycle
@@ -800,10 +864,10 @@ module tb_row_chk #(
         if (rd6_lvl == 2 && l2_push && lvl > 0) c6_l2push++;
         rd6_lvl = lvl; l2_push = 0;
       end
-      // A same-cycle APB read cannot free the UART write side until its
-      // read pointer crosses the CDC synchronizer.
-      ovr  = rx_push && rx_full_m;
-      keep = rx_push && !rx_full_m;
+      // One UART-domain acceptance result drives all consequences of this
+      // push. PCLK-visible occupancy/full is a separate synchronized view.
+      ovr  = rx_push && !uart_keep;
+      keep = uart_keep;
       // REQ-ERR-008 to -010, -013: an overrun (the next DEPTH reads are compared under REQ-ERR-008) and the stored errors
       if (ovr) begin
         ce8[0]++;
@@ -830,25 +894,35 @@ module tb_row_chk #(
         if ((rx_push_data[9:8] & {m_sticky[6], m_sticky[5]}) != 2'b00) ce13[3]++;   // a set while the bit is set
       end
       if (rx_push && fp_left > 0) fp_push = 1;
+      if (uart_keep) rx_uart_writes++;
       if (keep) begin
         // REQ-FUNC-002: a push beside a read at full, nonzero and unlike every entry: the next DEPTH reads drain to it
         if (rd_rx && lvl == DEPTH && rx_push_data[7:0] != 8'h0) begin
           fp_left = DEPTH; fp_push = 0;
           foreach (rxq[i]) if (8'(rxq[i]) == rx_push_data[7:0]) fp_left = 0;   // a cast (Icarus 13.0)
         end
-        rxq.push_back(rx_push_data);
         if (rd_rx && lvl == 0) tag_head = 1;
         if (rd6_lvl == 2) l2_push = 1;
       end
-      if (!strobe_run) begin
-        if (keep) rx_writes++;
-        rx_read_pipe = {rx_read_pipe[1:0], rd_rx && lvl > 0};
+      begin
+        rx_uart_reads += int'(rx_uart_read_s2);
+        rx_uart_read_s2 = rx_uart_read_s1;
+        rx_uart_read_s1 = rx_uart_read_s0;
+        rx_uart_read_s0 = rd_rx && lvl > 0;
+        m_tmo_restart_pipe = {m_tmo_restart_pipe[1:0], rd_rx};
       end
+      rx_write_pipe = {rx_write_pipe[1:0], keep};
+      if (rd_rx && rx_pclk_visible > 0) rx_pclk_visible--;
+      rx_full_pclk = rx_full_meta;
+      rx_full_meta = rx_full_source;
+      rx_write_data_pipe[2] = rx_write_data_pipe[1];
+      rx_write_data_pipe[1] = rx_write_data_pipe[0];
+      rx_write_data_pipe[0] = keep ? rx_push_data : '0;
       if (rx_push && lc_on) str_rx.push_back(rx_push_data[7:0]);
 
       // TX: REQ-IF-007
       if (e1_0) rrow = "REQ-ERR-001"; else rrow = "REQ-IF-007";
-      if (tx_pop && !strobe_run) `R_CHECK(rrow, tlvl > 0, $sformatf("shifter pop at model TX level 0 (DUT level %0d)", dt))
+      if (tx_pop && !strobe_run) `R_CHECK(rrow, tx_pop_accept, $sformatf("shifter pop with no UART-visible model entry (DUT level %0d)", dt))
       if (wr_tx) begin
         c2_bin[(dt == 0) ? 0 : (dt < int'(DEPTH) - 1) ? 1 : (dt == DEPTH - 1) ? 2 : 3]++;
         // a cover counts only where its checks run (I1-501): REQ-IF-001/-002 off run A (tx_pop there is the bench's forced
@@ -949,14 +1023,14 @@ module tb_row_chk #(
           if (tlvl == 1 && f8_arm && !wr_tx) begin f8_fill++; f8_arm = 0; end   // the last filled byte leaves (in order: the tracker)
           if (en_clr) f9_clr[0]++;
           tf_on  = 1; tf_nt = 0; tf_en = en_clr; tf_fmt = fmt_chg; tf_pin_loopback = 0;
-          tf_nb  = 10 + int'(m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB]) + int'(m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]);
+          tf_nb  = 10 + int'(m_ctrl_u[uart_regs_pkg::CTRL_PARITY_EN_LSB]) + int'(m_ctrl_u[uart_regs_pkg::CTRL_STOP2_LSB]);
           nxt    = (tq.size() > 0) ? tq[0] : 8'h0;
-          tf_par = m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB];
+          tf_par = m_ctrl_u[uart_regs_pkg::CTRL_PARITY_EN_LSB];
           tf_t0  = $time; tf_byte = nxt; tf_div = ld ? m_baud[15:0] : m_div; tf_b2b = f15_arm;
-          tf_cfg = {m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB], m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB],
-                    m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]};
+          tf_cfg = {m_ctrl_u[uart_regs_pkg::CTRL_PARITY_EN_LSB], m_ctrl_u[uart_regs_pkg::CTRL_PARITY_ODD_LSB],
+                    m_ctrl_u[uart_regs_pkg::CTRL_STOP2_LSB]};
           tf_fc = (tx_fp != '0 && tf_cfg == tx_fcfg) ? tx_fp : 3'b000; tx_fp = '0; tf_err0 = n_err;
-          if (tf_par) tf_bits = {2'b11, (^nxt) ^ m_ctrl[uart_regs_pkg::CTRL_PARITY_ODD_LSB], nxt, 1'b0};
+          if (tf_par) tf_bits = {2'b11, (^nxt) ^ m_ctrl_u[uart_regs_pkg::CTRL_PARITY_ODD_LSB], nxt, 1'b0};
           else        tf_bits = {3'b111, nxt, 1'b0};             // stop bits above the data (a second one unused at 8N1)
           // REQ-FUNC-004: a frame of 0x55 at 8N1 that starts in a load cycle
           if (ld && nxt == 8'h55 && tf_nb == 10) begin
@@ -964,7 +1038,7 @@ module tb_row_chk #(
           end
         end
       end
-      if (tx_pop && tq.size() > 0) void'(tq.pop_front());
+      if (tx_pop_accept && tq.size() > 0) void'(tq.pop_front());
       // the checker's own timing of that frame: the start bit from the cycle after the pop, then each interval between
       // uart_tx transitions 16 times the held value, to the stop bit's rising edge
       if (lt_on && uart_tx !== lt_prev) begin
@@ -985,7 +1059,7 @@ module tb_row_chk #(
       // The receiver consumes the UART-domain CTRL mailbox, not the PCLK
       // shadow.  Keep the APB model independent for readback while using the
       // applied value for receiver start/format expectations.
-      rx_en_m = ctrl_applied[uart_regs_pkg::CTRL_RX_EN_LSB];
+      rx_en_m = m_ctrl_u[uart_regs_pkg::CTRL_RX_EN_LSB];
       rfmt = done && legal && pwrite && r == R_CTRL
              && ((pwdata ^ m_ctrl) & (uart_regs_pkg::CTRL_PARITY_EN_MSK | uart_regs_pkg::CTRL_PARITY_ODD_MSK)) != 0;
       rfld = (done && legal && pwrite && r == R_CTRL)
@@ -1044,9 +1118,9 @@ module tb_row_chk #(
         rr_en_on = 1;                                         // RX_EN set between frames
       if (st >= 0) begin
         rr_b2bf = (st != 0) ? 1'b0 : (rr_idle <= rr_thr); rr_busy = 1; rr_k = 0; rr_nd = 0; rr_kind = st; rr_en0 = 0; rr_fmt = 0; rr_fmask = '0; rr_cyc = 0; rr_low = rx_s ? 0 : 1; rr_clr = -1;
-        rr_pen  = ctrl_applied[uart_regs_pkg::CTRL_PARITY_EN_LSB];
-        rr_podd = ctrl_applied[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
-        rr_two  = ctrl_applied[uart_regs_pkg::CTRL_STOP2_LSB];
+        rr_pen  = m_ctrl_u[uart_regs_pkg::CTRL_PARITY_EN_LSB];
+        rr_podd = m_ctrl_u[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
+        rr_two  = m_ctrl_u[uart_regs_pkg::CTRL_STOP2_LSB];
         rr_after_en = rr_en_on; rr_en_on = 0;
         rr_gapf = rr_gap; rr_gap = 0;
         if (st == 0 && div_use == 16'd4 && rs_fall < 4) g16_pos[rs_fall]++;
@@ -1130,11 +1204,18 @@ module tb_row_chk #(
       end
       if (!strobe_run && fmt_chg && tx_pop) g12[2]++;
       rs_d = rx_s;
-      tx_m = tx_m + ((wr_tx && !tx_full_m) ? 1 : 0) - ((tx_pop && tlvl > 0) ? 1 : 0);
-      if (!strobe_run) begin
-        if (wr_tx && !tx_full_m) tx_writes++;
-        tx_pop_pipe = {tx_pop_pipe[1:0], tx_pop && tlvl > 0};
-      end
+      // Advance the same two-domain transition used by the Python exporter:
+      // consume only an accepted UART pop, apply the matured crossings, then
+      // enqueue this accepted APB write and shift both pointer pipelines.
+      tx_uart_m = tx_uart_m + int'(tx_write_pipe[1]) - int'(tx_pop_accept);
+      tx_pops_visible += int'(tx_pop_pipe[1]);
+      if (tx_write_accept) tx_writes++;
+      tx_m = int'(tx_writes - tx_pops_visible);
+      tx_write_pipe = {tx_write_pipe[0], tx_write_accept};
+      tx_pop_pipe = {tx_pop_pipe[0], tx_pop_accept};
+      if (tx_uart_m > tx_m || tx_m > DEPTH || tx_pops_visible > tx_writes)
+        $fatal(1, "TX FIFO model conservation failed: uart=%0d pclk=%0d writes=%0d returned_reads=%0d",
+               tx_uart_m, tx_m, tx_writes, tx_pops_visible);
       if (wr_tx && tx_full_m) begin                       // REQ-ERR-001, -002: a write at full, by corner
         e1_arm = 1; e2_pend = 1;
         if (tx_pop) e1_kind[1] = 1'b1; else e1_kind[0] = 1'b1;
@@ -1145,16 +1226,19 @@ module tb_row_chk #(
       // registers: the clears of an INT_STATUS write, then the sets of the cycle (a set wins, D-042, D-049)
       // UART-domain overrun is transported through the counted event CDC;
       // model the PCLK sticky set when that event arrives, not at rx_push.
-      sets = {done_ev, event_pe_p, event_fe_p, event_rxovr_p, wr_tx && tlvl == DEPTH};
+      // TX_DONE originates in the UART domain and reaches INT_STATUS through
+      // the counted event FIFO. `done_ev` is the independent frame model's
+      // source event; expose it only after the same three PCLK-edge latency.
+      tx_done_pclk = tx_done_event_pipe[2];
+      tx_done_event_pipe = {tx_done_event_pipe[1:0], done_ev};
+      sets = {tx_done_pclk, event_pe_p, event_fe_p, event_rxovr_p, wr_tx && tlvl == DEPTH};
       clr  = (done && legal && pwrite && r == R_INT) ? pwdata[7:3] : 5'b0;
       if (done && legal && pwrite && r == R_INT)
         for (int i = 3; i < 8; i++) begin
           w1c_pend[i] = pwdata[i] ? (m_sticky[i] ? 0 : 2) : (m_sticky[i] ? 1 : -1);
-          // Coverage records the source overrun's W1C alignment; the sticky
-          // register model itself uses the PCLK event pulse in `sets`.
-          meet_pend[i] = pwdata[i] && ((i == 4) ? ovr :
-                                       (i == 5) ? (keep && rx_push_data[8]) :
-                                       (i == 6) ? (keep && rx_push_data[9]) : sets[i]);
+          // The W1C/set collision is defined at the PCLK register edge, so
+          // coverage uses the same PCLK-visible event that feeds the sticky model.
+          meet_pend[i] = pwdata[i] && sets[i];
         end
       if (done && legal && pwrite && r == R_INT) begin
         if (pwdata[3] && m_sticky[3]) e2_clr = 1;             // TX_OVF cleared (REQ-ERR-002's cover)
@@ -1164,9 +1248,61 @@ module tb_row_chk #(
       m_sticky = (m_sticky & ~clr) | sets;
       // A completed PCLK acknowledge clears pending unless this cycle writes a newer value.
       if (done && legal && pwrite && r == R_BAUD) m_pend = 1;
-      else if (baud_mailbox_done) m_pend = 0;
+      else if (m_baud_done) m_pend = 0;
       if ((wr_tx && tx_en_m) || en_clr) f8_arm = 0;        // a write with TX_EN 1, or TX_EN cleared: not the cell's
                                                            // fill, enable and drain (FAF-01)
+      // Independently model uart_cfg_cdc for CTRL. `m_ctrl` is the PCLK
+      // source shadow; this transition uses its pre-write value and old
+      // synchronizer state, matching the RTL's nonblocking edge semantics.
+      ctrl_req_old = m_ctrl_req; ctrl_ack_old = m_ctrl_ack;
+      ctrl_req_meta_old = m_ctrl_req_meta; ctrl_req_sync_old = m_ctrl_req_sync;
+      ctrl_ack_meta_old = m_ctrl_ack_meta;
+      case (m_ctrl_cdc_state)
+        CTRL_CDC_IDLE: if (!m_ctrl_ack_sync && m_ctrl[16:0] != m_ctrl_sent) begin
+          m_ctrl_payload = m_ctrl[16:0]; m_ctrl_sent = m_ctrl[16:0]; m_ctrl_req = 1'b1;
+          m_ctrl_cdc_state = CTRL_CDC_WAIT_ACK;
+        end
+        CTRL_CDC_WAIT_ACK: if (m_ctrl_ack_sync) begin
+          m_ctrl_req = 1'b0; m_ctrl_cdc_state = CTRL_CDC_WAIT_ACK_LOW;
+        end
+        CTRL_CDC_WAIT_ACK_LOW: if (!m_ctrl_ack_sync) m_ctrl_cdc_state = CTRL_CDC_IDLE;
+        default: m_ctrl_cdc_state = CTRL_CDC_IDLE;
+      endcase
+      if (ctrl_req_sync_old && !ctrl_ack_old && tx_idle && rx_idle) begin
+        m_ctrl_u = m_ctrl_payload; m_ctrl_ack = 1'b1;
+      end else if (!ctrl_req_sync_old && ctrl_ack_old) m_ctrl_ack = 1'b0;
+      m_ctrl_req_meta = ctrl_req_old; m_ctrl_req_sync = ctrl_req_meta_old;
+      m_ctrl_ack_meta = ctrl_ack_old; m_ctrl_ack_sync = ctrl_ack_meta_old;
+      // Independently model the BAUDDIV uart_cfg_cdc instance. `ld` is the
+      // destination apply on this edge; the active divisor becomes visible to
+      // checks on the next checker edge. All sync stages use pre-edge values.
+      baud_req_old = m_baud_req; baud_ack_old = m_baud_ack;
+      baud_req_meta_old = m_baud_req_meta; baud_req_sync_old = m_baud_req_sync;
+      baud_ack_meta_old = m_baud_ack_meta;
+      m_baud_done = 1'b0;
+      case (m_baud_cdc_state)
+        BAUD_CDC_IDLE: if (!m_baud_ack_sync && m_baud[15:0] != m_sent) begin
+          m_baud_payload = m_baud[15:0]; m_sent = m_baud[15:0]; m_baud_req = 1'b1;
+          m_baud_cdc_state = BAUD_CDC_WAIT_ACK;
+        end
+        BAUD_CDC_WAIT_ACK: if (m_baud_ack_sync) begin
+          m_baud_req = 1'b0; m_baud_cdc_state = BAUD_CDC_WAIT_ACK_LOW;
+        end
+        BAUD_CDC_WAIT_ACK_LOW: if (!m_baud_ack_sync) begin
+          m_baud_cdc_state = BAUD_CDC_IDLE; m_baud_done = (m_baud[15:0] == m_sent);
+        end
+        default: m_baud_cdc_state = BAUD_CDC_IDLE;
+      endcase
+      if (baud_req_sync_old && !baud_ack_old && tx_idle && rx_idle) begin
+        m_baud_ack = 1'b1;
+        m_div = m_baud_payload;
+      end else if (!baud_req_sync_old && baud_ack_old) m_baud_ack = 1'b0;
+      m_baud_req_meta = baud_req_old; m_baud_req_sync = baud_req_meta_old;
+      m_baud_ack_meta = baud_ack_old; m_baud_ack_sync = baud_ack_meta_old;
+      // Compare CTRL error/loopback coverage against the value held before
+      // this APB edge. The model write below uses blocking assignments, so
+      // deriving `oth` afterward would compare the write against itself.
+      oth = ((pwdata ^ m_ctrl) & 32'h1F) == 32'h1F;
       if (done && legal && pwrite) begin
         if (r == R_CTRL) m_ctrl = pwdata & uart_regs_pkg::CTRL_MASK;
         if (r == R_BAUD) m_baud = {16'h0, pwdata[15:0]};
@@ -1178,7 +1314,7 @@ module tb_row_chk #(
         e7_irq = 1;
       end else if (done) e7_irq = 0;
       // covers of the errored transfers (REQ-ERR-004 to -007, -014 to -016)
-      oth = ((pwdata ^ m_ctrl) & 32'h1F) == 32'h1F;            // every CTRL field but RX_THR and LOOPBACK differs
+      // `oth` was sampled against pre-edge CTRL above (before m_ctrl updates).
       if (e_un && 32'(paddr) < E4_N) begin
         if (pwrite) e4_wr[int'(paddr)] = 1; else e4_rd[int'(paddr)] = 1;
       end
@@ -1199,27 +1335,31 @@ module tb_row_chk #(
         if (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ce15[1]++;
         if (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'h1FF) ce15[2]++;
       end
-      if (done && legal && pwrite && r == R_CTRL && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB])
-        e16_k = oth ? 0 : 1;
-      if (done && !pwrite && legal && r == R_CTRL && e16_k >= 0) begin ce16[e16_k]++; e16_k = -1; end
       if (done && !legal && tlvl == DEPTH && lvl > 0 && !ovf0) begin
         bi = -1;
         if (e_un) bi = ((paddr[1:0] != 2'b00) ? 2 : 0) + (pwrite ? 1 : 0);
         else if (e_ro) bi = (r == R_RX) ? 4 : (r == R_ST) ? 5 : 6;
         else if (e_wo) bi = 7;
         else if (e_b0) bi = 8;
-        else if (e_thr && oth) bi = (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ? 9 : (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ? 10 : -1;
+        else if (e_thr && oth) bi = (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'd0) ? 9 :
+                                      (32'(pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]) == DEPTH + 1) ? 10 :
+                                      (pwdata[uart_regs_pkg::CTRL_RX_THR_LSB +: 9] == 9'h1FF) ? 11 : -1;
         else bi = -1;
         if (bi >= 0) ce7[bi]++;
       end
       // REQ-TIM-001, -002: the timeout reached by counting, one tick short, emptied at the limit, the limit changed
-      rst_tmo = rx_push || rd_rx;
-      if (int_exp[2] && !t1_prev && m_tmo == lim) begin
+      rst_tmo = rx_push || m_tmo_restart_now;
+      // The independent PCLK source passes through two synchronizer stages;
+      // by the time int_exp observes it, the UART tick count can be above the
+      // limit. Count the first visible timeout event, not an exact-count edge.
+      if (int_exp[2] && !t1_prev && m_tmo >= lim) begin
         ct1[(lim - 640) / 64]++;
         ct2[t2_last]++;
         if (t1_fmt) ct1_fmt++;
       end
-      if (rst_tmo && lvl > 0 && m_tmo == lim - 1) ct1s[(lim - 640) / 64]++;
+      // This bin is the APB read made one baud tick before timeout; the
+      // queued UART-side restart is intentionally modeled later.
+      if (rd_rx && lvl > 0 && m_tmo == lim - 1) ct1s[(lim - 640) / 64]++;
       if (rd_rx && lvl == 1 && int_exp[2]) ct1_rd++;
       if (rd_rx && lvl == 0 && !rx_push) ct2[3]++;
       if (rd_rx && rx_push) ct2[4]++;
@@ -1230,7 +1370,9 @@ module tb_row_chk #(
       else if (rd_rx) t2_last = 2;
       t1_prev = int_exp[2];
       // the RX timeout count: a push strobe or a completing RXDATA read restarts it; each tick adds one
-      if (rx_push || rd_rx) m_tmo = 0;
+      if (m_tmo_restart_now && !strobe_run && m_tmo_restart_pending > 0)
+        m_tmo_restart_pending--;
+      if (rx_push || m_tmo_restart_now) m_tmo = 0;
       else if (tick && m_tmo < 100000) m_tmo++;
 
       // covers of the FUNC rows (DUT-observed: completed reads, the pins and the strobes)
@@ -1494,7 +1636,6 @@ module tb_row_chk #(
       cov_bins("REQ-FUNC-001", $sformatf("INT_STATUS[%0d]: write 1 set, 0 set, 1 clear; read", b), 0, 2);
     end
     for (int b = 4; b < 8; b++) cov("REQ-FUNC-001", $sformatf("INT_STATUS[%0d] set in its W1C clear cycle, then read", b), f1_meet[b]);
-    cov("REQ-FUNC-002", "read at full beside a push, then DEPTH reads to it", f2_drain);
     for (int i = 0; i < 4; i++) sb[i] = f3_err[i];
     cov_bins("REQ-FUNC-003", "read with entries behind: FE, PE, both, clean after", 0, 3);
     for (int i = 0; i < 4; i++) sb[i] = f4_wr[i];
@@ -1572,8 +1713,8 @@ module tb_row_chk #(
     cov_bins("REQ-ERR-014", "BAUDDIV write of 0, DIV 0 high bits set, of 1, 0 held", 0, 3);
     for (int i = 0; i < 3; i++) sb[i] = ce15[i];
     cov_bins("REQ-ERR-015", "CTRL RX_THR 0, DEPTH + 1, 511, other fields differ", 0, 2);
-    for (int i = 0; i < 2; i++) sb[i] = ce16[i];
-    cov_bins("REQ-ERR-016", "LOOPBACK 1: legal fields differ; RX_THR bad; CTRL read", 0, 1);
+    // REQ-ERR-016 is a pre-v1.0 rule: LOOPBACK=1 is legal in this build.
+    // The v1.0 loopback behavior is qualified by REQ-FUNC-014/022.
     for (int i = 0; i < 3; i++) sb[i] = ct1[i];
     for (int i = 0; i < 3; i++) sb[3 + i] = ct1s[i];
     sb[6] = ct1_rd; sb[7] = ct1_fmt;

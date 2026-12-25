@@ -197,28 +197,90 @@ class Stop(Exception):
     """Raised at the first failure of a planted-bug run."""
 
 
+class UartConfigMailbox:
+    """One PCLK-stepped model of uart_cfg_cdc's four-phase bundled-data handshake."""
+    def __init__(self, reset_value):
+        self.sent = self.payload = reset_value
+        self.req = self.ack = False
+        self.req_meta = self.req_sync = False
+        self.ack_meta = self.ack_sync = False
+        self.state = 'idle'
+        self.done = False
+
+    def edge(self, source_value, apply_enable):
+        """Return (destination apply, prior source_done); then advance one edge."""
+        old_req, old_ack = self.req, self.ack
+        old_req_meta, old_req_sync = self.req_meta, self.req_sync
+        old_ack_meta, old_ack_sync = self.ack_meta, self.ack_sync
+        done_for_regs = self.done
+        applied = None
+        next_done = False
+        if self.state == 'idle':
+            if not old_ack_sync and source_value != self.sent:
+                self.payload = self.sent = source_value
+                self.req = True
+                self.state = 'wait_ack'
+        elif self.state == 'wait_ack':
+            if old_ack_sync:
+                self.req = False
+                self.state = 'wait_ack_low'
+        elif self.state == 'wait_ack_low' and not old_ack_sync:
+            self.state = 'idle'
+            next_done = source_value == self.sent
+        if old_req_sync and not old_ack and apply_enable:
+            applied = self.payload
+            self.ack = True
+        elif not old_req_sync and old_ack:
+            self.ack = False
+        self.req_meta, self.req_sync = old_req, old_req_meta
+        self.ack_meta, self.ack_sync = old_ack, old_ack_meta
+        self.done = next_done
+        return applied, done_for_regs
+
+
 class Slave:
     def __init__(self, plant, mode='strobe', v10=False):
         p = self.plant = plant
         self.mode, self.v10 = mode, v10
-        self.tx = []
+        self.tx = []                          # PCLK write-side view; UART pops return through their pointer pipeline
+        self.tx_uart_q = []
+        self.tx_write_pipe = [None, None]     # PCLK write pointer/data becoming visible in the UART domain
+        self.tx_pop_pipe = [False, False]     # UART read pointer returning to PCLK STATUS/full logic
         self.mem, self.rd, self.wr = [0] * DEPTH, 0, 1 if p == 'rst_rxptr' else 0   # RX FIFO: pointers modulo 2 * DEPTH
         self.regs = {CTRL: CTRL_RST | (TX_EN if p == 'rst_ctrl' else 0), BAUDDIV: 2 if p == 'rst_baud' else BAUD_RST,
                      INT_EN: EN_TXE if p == 'rst_inten' else 0, INT_STATUS: TX_DONE if p == 'rst_txdone' else 0}
         self.last_pop = 0                                   # storage reset value (D-001)
         self.stalled = False
         self.active, self.pend, self.bcnt = self.regs[BAUDDIV], False, 0   # baud generator
+        # PCLK and UART clocks are coincident in this vector bench. Keep the
+        # four-phase baud mailbox state explicit instead of treating idle as
+        # completion of the CDC transaction.
+        self.baud_mailbox = UartConfigMailbox(self.regs[BAUDDIV])
+        self.ctrl_u = CTRL_RST                              # destination reset is independent of planted PCLK reset faults
+        self.ctrl_mailbox = UartConfigMailbox(CTRL_RST)
         self.lb = False                                     # the loopback in use (D-083)
         self.tmo = 0                                        # RX timeout count, in ticks
+        self.tmo_meta = self.tmo_pclk = False               # two-stage UART-to-PCLK timeout indication
+        self.rx_pclk_q = []                                  # entries whose write pointer crossed into the PCLK domain
+        self.rx_pclk_level = 0                               # derived PCLK-visible occupancy
+        self.rx_push_meta = self.rx_push_sync = 0
+        self.rx_push_data_meta = self.rx_push_data_sync = None
+        self.rx_full_meta = self.rx_full_pclk = False        # synchronized UART-side full flag used by STATUS
+        self.rx_uart_level = 0
+        # Sticky UART-domain events cross two PCLK pointer-sync edges and one
+        # PCLK register-capture edge before becoming visible in INT_STATUS.
+        self.rx_event_pipe = []
+        self.tx_event_pipe = []
+        self.rx_read_s0 = self.rx_read_s1 = self.rx_read_s2 = False
         self.txf = None                                     # transmitter: [bits, bit index, ticks in bit]; None: IDLE
         self.rxf = None                                     # receiver: [format, ticks since the start tick, samples]
         self.sync, self.prev = [1, 1], 1                    # 2-flop synchronizer; previous sample (D-017)
 
     def rx_level(self):
-        return (self.wr - self.rd) % (2 * DEPTH)
+        return len(self.rx_pclk_q)
 
     def rx_list(self):
-        return [self.mem[(self.rd + i) % DEPTH] for i in range(self.rx_level())]
+        return list(self.rx_pclk_q)
 
     def rx_char(self, sm, f):
         p = self.plant
@@ -240,7 +302,12 @@ class Slave:
         """One PCLK cycle: outputs from the state at the start of the cycle, then the update at the clock edge."""
         p = self.plant
         ctrl = self.regs[CTRL]
+        ctrl_uart = self.ctrl_u                             # destination value visible before this edge
+        ctrl_source = ctrl                                  # source value visible before this edge's APB write
+        baud_source = self.regs[BAUDDIV]  # source value sampled before this edge's APB write
         tx_full, rx_empty = len(self.tx) == DEPTH, self.rx_level() == 0
+        rx_uart_level_edge = self.rx_uart_level - int(self.rx_read_s2)
+        rx_full_u = rx_uart_level_edge == DEPTH
         off = paddr & 0x1C if p == 'partial_decode' else paddr
         err = (off not in REGS) or (pwrite and off in READ_ONLY) or (not pwrite and off == TXDATA)
         if pwrite and off == BAUDDIV and not pwdata & BAUD_MASK and p != 'baud0_ok':
@@ -268,62 +335,64 @@ class Slave:
         # live interrupt sources and irq (D-046), from the state at the start of the cycle
         lvl = self.rx_level()
         thr_now = (ctrl >> THR_SHIFT) & THR_MASK
-        limit = 768 if p == 'tmo_768' else {0: 640, STOP2: 704, PAR_EN: 704, PAR_EN | STOP2: 768}[ctrl & (PAR_EN | STOP2)]
+        limit = 768 if p == 'tmo_768' else {0: 640, STOP2: 704, PAR_EN: 704, PAR_EN | STOP2: 768}[ctrl_uart & (PAR_EN | STOP2)]
         en = self.regs[INT_EN]
-        live = (len(self.tx) == 0, lvl >= thr_now, lvl > 0 and self.tmo >= limit)   # also read at INT_STATUS[2:0]
-        live_irq = (live[0], lvl > thr_now, live[2]) if p == 'thr_gt' else live
+        tmo_source = lvl > 0 and self.tmo >= limit
+        live = (len(self.tx) == 0, self.rx_pclk_level >= thr_now,
+                self.rx_pclk_level > 0 and self.tmo_pclk)                           # PCLK-visible timeout source
+        live_irq = (live[0], self.rx_pclk_level > thr_now, live[2]) if p == 'thr_gt' else live
         irq = any(src and (en >> i & 1 or (p == 'irq_mask' and i == 0)) for i, src in enumerate(live_irq)) \
             or bool(self.regs[INT_STATUS] & (en >> EN_SHIFT))
         tick = self.bcnt == self.active if p == 'tick_off' else self.bcnt >= self.active - 1   # >=: D-074
-        lb = self.v10 and (bool(ctrl & LOOPBACK) if p == 'loop_now' else self.lb)   # D-083: the loopback in use
+        lb = self.v10 and (bool(ctrl & LOOPBACK) if p == 'loop_now' else self.lb)   # D-083 plant: immediate loopback
         txf = self.txf
         serial = 1 if txf is None or txf[1] >= len(txf[0]) else txf[0][txf[1]]
         uart_tx = 1 if lb and p != 'loop_leak' else serial
         # transmitter
         pop, tx_end = False, False
         if self.mode == 'strobe':
-            pop = sp and bool(self.tx)
+            pop = sp and bool(self.tx_uart_q)
         elif txf is None:
-            pop = bool(self.tx) and bool(ctrl & TX_EN or p == 'txen_ignored') and (tick or p == 'pop_any_phase')  # D-082
-        elif p == 'txen_abort' and not ctrl & TX_EN:
+            pop = bool(self.tx_uart_q) and bool(ctrl_uart & TX_EN or p == 'txen_ignored') and (tick or p == 'pop_any_phase')  # D-082
+        elif p == 'txen_abort' and not ctrl_uart & TX_EN:
             txf = None
         elif tick:
             bits, i, k = txf
             k += 1
             if k == 16:
                 i, k = i + 1, 0
-            n = 10 + bool(ctrl & PAR_EN) + bool(ctrl & STOP2) if p == 'fmt_live_tx' else len(bits)
+            n = 10 + bool(ctrl_uart & PAR_EN) + bool(ctrl_uart & STOP2) if p == 'fmt_live_tx' else len(bits)
             txf = None if i >= n else [bits, i, k]
             tx_end = txf is None
         if pop and self.mode == 'line':
-            b = self.tx[0]
+            b = self.tx_uart_q[0]
             data = [(b >> j) & 1 for j in range(8)]
             if p == 'msb_first':
                 data.reverse()
             bits = [0] + data
-            if ctrl & PAR_EN:
+            if ctrl_uart & PAR_EN:
                 par = 0
                 for x in data:
                     par ^= x
-                bits.append(par ^ (1 if ctrl & PAR_ODD else 0))
-            bits += [1, 1] if ctrl & STOP2 else [1]
+                bits.append(par ^ (1 if ctrl_uart & PAR_ODD else 0))
+            bits += [1, 1] if ctrl_uart & STOP2 else [1]
             txf = [bits, 0, 0]
-        tx_done = (pop and len(self.tx) == 1) if p == 'done_early' else (tx_end and not self.tx)
+        tx_done = (pop and len(self.tx_uart_q) == 1) if p == 'done_early' else (tx_end and not self.tx_uart_q)
         # receiver
         rx_in = uart_rx                                  # D-083: the synchronizer takes the pin; the mux follows it
         sample, prev, rxf, char, rx_start = (serial if lb and p != 'loop_rx' else self.sync[1]), self.prev, self.rxf, None, False
         if self.mode == 'strobe':
             char = rp
-        elif rxf is not None and p == 'rxen_abort' and not ctrl & RX_EN:
+        elif rxf is not None and p == 'rxen_abort' and not ctrl_uart & RX_EN:
             rxf = None
         elif tick:
             if rxf is None:
-                if prev == 1 and sample == 0 and (ctrl & RX_EN or p == 'rxen_ignored'):
-                    rxf, rx_start = [ctrl & FMT, 0, [], []], True
+                if prev == 1 and sample == 0 and (ctrl_uart & RX_EN or p == 'rxen_ignored'):
+                    rxf, rx_start = [ctrl_uart & FMT, 0, [], []], True
             else:
                 # D-078: each bit is the majority of the samples at ticks 7, 8 and 9 of the bit after the detecting tick,
                 # decided at tick 9 ('rx_late': ticks 11 to 13 for the bits after the start bit; 'no_vote': tick 8 alone)
-                f = ctrl if p == 'fmt_live_rx' else rxf[0]
+                f = ctrl_uart if p == 'fmt_live_rx' else rxf[0]
                 k, sm, vt = rxf[1] + 1, rxf[2], rxf[3]
                 pts = (11, 12, 13) if p == 'rx_late' and k >= 16 else (7, 8, 9)
                 if k % 16 in pts and (p != 'no_vote' or k % 16 == pts[1]):
@@ -333,14 +402,14 @@ class Slave:
                 if len(sm) == 1 and sm[0] == 1 and k % 16 == pts[2] and p != 'no_false_start':
                     # D-073: a false start, back to IDLE with no push ('fs_late': only at the start bit's 16th tick)
                     rxf = [rxf[0], k, sm, vt] if p == 'fs_late' else None
-                    if p not in ('fs_late', 'no_rearm_start') and sample == 0 and (ctrl & RX_EN or p == 'rxen_ignored'):
-                        rxf, rx_start = [ctrl & FMT, 0, [], []], True      # D-106: re-arm in START
+                    if p not in ('fs_late', 'no_rearm_start') and sample == 0 and (ctrl_uart & RX_EN or p == 'rxen_ignored'):
+                        rxf, rx_start = [ctrl_uart & FMT, 0, [], []], True # D-106: re-arm in START
                 elif p == 'fs_late' and len(sm) == 1 and sm[0] == 1 and k >= 16:
                     rxf = None
                 elif len(sm) == 10 + bool(f & PAR_EN) + bool(p == 'fe_stop2' and f & STOP2):
                     rxf, char = None, self.rx_char(sm, f)
-                    if (sm[-1] == 1 or p == 'rearm_fe') and sample == 0 and p != 'no_rearm' and (ctrl & RX_EN or p == 'rxen_ignored'):
-                        rxf, rx_start = [ctrl & FMT, 0, [], []], True      # D-078: re-arm in STOP
+                    if (sm[-1] == 1 or p == 'rearm_fe') and sample == 0 and p != 'no_rearm' and (ctrl_uart & RX_EN or p == 'rxen_ignored'):
+                        rxf, rx_start = [ctrl_uart & FMT, 0, [], []], True # D-078: re-arm in STOP
                 else:
                     rxf = [rxf[0], k, sm, vt]
             prev = sample
@@ -353,7 +422,7 @@ class Slave:
                 prdata = 0xEE if p == 'err_data' else 0
             elif off == RXDATA:
                 if not rx_empty:
-                    prdata, pop_rx = self.mem[self.rd % DEPTH] ^ (p == 'head_wrong'), True
+                    prdata, pop_rx = self.rx_pclk_q[0] ^ (p == 'head_wrong'), True
                     if p == 'write_first' and char is not None and self.rx_level() == DEPTH:
                         prdata = char
                 elif p == 'pop_ungated':
@@ -361,8 +430,9 @@ class Slave:
                 elif p == 'stale_read':
                     prdata = self.last_pop
             elif off == STATUS:
-                prdata = (S_TXE if not self.tx else 0) | (S_TXF if tx_full or (p == 'full_early' and len(self.tx) == DEPTH - 1) else 0) | (S_RXE if rx_empty else 0) \
-                    | (S_RXF if self.rx_level() == DEPTH else 0) \
+                rx_pclk_empty = self.rx_pclk_level == 0
+                prdata = (S_TXE if not self.tx else 0) | (S_TXF if tx_full or (p == 'full_early' and len(self.tx) == DEPTH - 1) else 0) | (S_RXE if rx_pclk_empty else 0) \
+                    | (S_RXF if self.rx_full_pclk else 0) \
                     | (TX_IDLE if (not self.tx or p == 'idle_fsm') and (txf is None or p == 'idle_fifo') else 0) | (BAUD_PEND if self.pend and p != 'pend_dead' else 0)
                 pop_rx = p == 'status_pop' and not rx_empty
             elif off == BAUDDIV:
@@ -376,8 +446,7 @@ class Slave:
                 if off == INT_STATUS and p == 'read_clears':
                     clear = STICKY
         setup = psel and not penable
-        if p == 'pop_two' and done and not pwrite and off == RXDATA and self.rx_level() >= 2:
-            self.rd = (self.rd + 1) % (2 * DEPTH)          # one extra pop; the normal pop follows at the edge
+        pop_rx_extra = p == 'pop_two' and done and not pwrite and off == RXDATA and self.rx_level() >= 2
         if p == 'double_pop' and setup and not pwrite and off == RXDATA and not rx_empty:
             pop_rx = True
         if p == 'setup_push' and setup and pwrite and off == TXDATA and not tx_full:
@@ -416,46 +485,88 @@ class Slave:
             set_ovf = True
         # clock edge: the APB access has read the flags above; then the shifter and the receiver act
         if pop_rx:
-            self.last_pop = self.mem[self.rd % DEPTH]
+            self.last_pop = self.rx_pclk_q.pop(0)
             self.rd = (self.rd + 1) % (2 * DEPTH)
-        if pop:
-            self.tx.pop(0)
-        if push_tx:
-            self.tx.append((pwdata & 0xFF) ^ (p == 'push_corrupt'))
-        sets, accepted = (TX_OVF if set_ovf else 0) | (TX_DONE if tx_done else 0), False
+        if pop_rx_extra and self.rx_pclk_q:
+            self.last_pop = self.rx_pclk_q.pop(0)
+            self.rd = (self.rd + 1) % (2 * DEPTH)
+        tx_write_data = (pwdata & 0xFF) ^ (p == 'push_corrupt') if push_tx else None
+        tx_pop_accepted, _ = tx_fifo_edge(self.tx, self.tx_uart_q, self.tx_write_pipe,
+                                          self.tx_pop_pipe, tx_write_data, pop)
+        assert tx_pop_accepted == pop
+        # Deliver only events whose independent event-FIFO pointer crossing
+        # has completed. The PCLK register consumes the visible event on this
+        # edge; a source event generated below starts its crossing afterward.
+        rx_source_event = 0
+        # TX_OVF is generated in PCLK. TX_DONE is delivered only after its
+        # separate UART-to-PCLK event-FIFO crossing below.
+        sets, accepted = (TX_OVF if set_ovf else 0), False
         if char is not None:
             keep = not (p == 'full_pop_drop' and pop_rx and self.rx_level() == DEPTH - 1)  # level was DEPTH
-            if keep and self.rx_level() < DEPTH:
+            uart_keep = rx_uart_level_edge < DEPTH
+            if keep and uart_keep:
                 v = char & 0xFF if p == 'errbits_lost' else char
                 self.mem[self.wr % DEPTH] = v ^ (p == 'rx_store_corrupt')
                 self.wr = (self.wr + 1) % (2 * DEPTH)
                 accepted = True
+                self.rx_uart_level += 1
                 if p != 'no_err_flag':
-                    sets |= (FE if char & FE_BIT else 0) | (PE if char & PE_BIT else 0)
+                    rx_source_event |= (FE if char & FE_BIT else 0) | (PE if char & PE_BIT else 0)
             elif keep:                                       # overrun: the byte is dropped (D-039, D-063)
                 if p == 'ovr_overwrite':
                     self.mem[(self.wr - 1) % DEPTH] = char
-                sets |= 0 if p == 'no_rxovr' else RX_OVR
+                rx_source_event |= 0 if p == 'no_rxovr' else RX_OVR
                 if p == 'drop_sets_err':
-                    sets |= (FE if char & FE_BIT else 0) | (PE if char & PE_BIT else 0)
+                    rx_source_event |= (FE if char & FE_BIT else 0) | (PE if char & PE_BIT else 0)
+        rx_cdc_sets, self.rx_event_pipe = rx_event_cdc_step(self.rx_event_pipe, rx_source_event)
+        tx_cdc_sets, self.tx_event_pipe = rx_event_cdc_step(
+            self.tx_event_pipe, TX_DONE if tx_done else 0)
+        sets |= rx_cdc_sets | tx_cdc_sets
         st = self.regs[INT_STATUS]
         self.regs[INT_STATUS] = (((st | sets) & ~clear) if p == 'clear_wins' else ((st & ~clear) | sets)) | stick
         if self.txf is None and self.rxf is None:       # D-083: LOOPBACK applies with both state machines in IDLE
-            self.lb = bool(self.regs[CTRL] & LOOPBACK)
-        if self.pend and (p == 'baud_now' or (self.txf is None and self.rxf is None and (p != 'wait_hi' or self.sync[1]))):
+            self.lb = bool(ctrl_uart & LOOPBACK)
+        if p == 'baud_now' and self.pend:
             self.active, self.pend = self.regs[BAUDDIV], False          # D-074: the counter keeps counting
             self.bcnt = 0 if tick or p == 'load_restart' else self.bcnt + 1
         else:
             self.bcnt = 0 if tick else self.bcnt + 1
+        # Advance the source FSM, destination request synchronizer, and
+        # destination acknowledge in nonblocking-assignment order.
+        apply_enable = self.txf is None and self.rxf is None and (p != 'wait_hi' or self.sync[1])
+        applied_div, old_baud_done = self.baud_mailbox.edge(baud_source, apply_enable)
+        if applied_div is not None:
+            self.active = applied_div
+        applied_ctrl, _ = self.ctrl_mailbox.edge(ctrl_source, self.txf is None and self.rxf is None)
+        if applied_ctrl is not None:
+            self.ctrl_u = applied_ctrl
         if wreg:
             self.regs[wreg[0]] = wreg[1]
             if wreg[0] == BAUDDIV:
                 self.pend = True
+        elif old_baud_done:
+            self.pend = False
         rx_read = done and not pwrite and off == RXDATA and not err
         if rx_read or (char is not None and (accepted or p != 'tmo_drop')):
             self.tmo = 0
         elif tick:
             self.tmo = min(self.tmo + 1, 1023)
+        self.tmo_pclk, self.tmo_meta = self.tmo_meta, tmo_source
+        self.rx_uart_level -= int(self.rx_read_s2)
+        # A successful PCLK read advances the read pointer even when it
+        # removes the final visible entry. Preserve that crossing token so
+        # the UART-side occupancy releases the corresponding write slot.
+        self.rx_read_s2, self.rx_read_s1, self.rx_read_s0 = self.rx_read_s1, self.rx_read_s0, bool(rx_read and not rx_empty)
+        if self.rx_push_data_sync is not None:
+            self.rx_pclk_q.append(self.rx_push_data_sync)
+        self.rx_pclk_level = len(self.rx_pclk_q)
+        self.rx_push_sync, self.rx_push_meta = self.rx_push_meta, int(accepted)
+        self.rx_push_data_sync, self.rx_push_data_meta = self.rx_push_data_meta, (v if accepted else None)
+        self.rx_full_pclk, self.rx_full_meta = self.rx_full_meta, rx_full_u
+        assert 0 <= self.rx_uart_level <= DEPTH
+        assert self.rx_pclk_level == len(self.rx_pclk_q) <= DEPTH
+        assert bool(self.rx_push_sync) == (self.rx_push_data_sync is not None)
+        assert bool(self.rx_push_meta) == (self.rx_push_data_meta is not None)
         self.txf, self.rxf, self.prev = txf, rxf, prev
         self.sync = [rx_in, self.sync[0]]
         return dict(pready=pready, pslverr=pslverr, prdata=prdata, irq=irq, uart_tx=uart_tx, tick=tick,
@@ -491,7 +602,7 @@ def check_depth(c, plant):
 
 def observe(s):
     return dict(tx=list(s.tx), rx=s.rx_list(), regs=dict(s.regs), active=s.active, pend=s.pend,
-                tx_idle=s.txf is None, rx_idle=s.rxf is None)
+                ctrl_u=s.ctrl_u, tx_idle=s.txf is None, rx_idle=s.rxf is None)
 
 
 COV = {
@@ -526,6 +637,42 @@ COV = {
 SOURCES = ('TX empty', 'RX threshold', 'RX timeout', 'TX_OVF', 'RX_OVR', 'framing error', 'parity error', 'TX_DONE')
 
 
+def rx_event_cdc_step(pending, source_mask):
+    """Advance the two pointer-sync edges and PCLK sticky-register capture edge."""
+    delivered, next_pending = 0, []
+    for event_mask, edges_left in pending:
+        if edges_left <= 1:
+            delivered |= event_mask
+        else:
+            next_pending.append((event_mask, edges_left - 1))
+    if source_mask:
+        next_pending.append((source_mask, 3))
+    assert all(mask and edges_left > 0 for mask, edges_left in next_pending)
+    return delivered, next_pending
+
+
+def tx_fifo_edge(pclk_q, uart_q, write_pipe, pop_pipe, write_data, pop_request):
+    """Advance one TX FIFO edge with separate PCLK and UART pointer views."""
+    accepted_pop = bool(pop_request and uart_q)
+    popped_data = uart_q[0] if accepted_pop else None
+    matured_write = write_pipe[1]
+    matured_pop = pop_pipe[1]
+    if accepted_pop:
+        uart_q.pop(0)
+    if matured_pop:
+        assert pclk_q, 'TX read pointer crossed without a PCLK-visible entry'
+        pclk_q.pop(0)
+    if matured_write is not None:
+        uart_q.append(matured_write)
+    if write_data is not None:
+        pclk_q.append(write_data)
+    write_pipe[:] = [write_data, write_pipe[0]]
+    pop_pipe[:] = [accepted_pop, pop_pipe[0]]
+    assert len(uart_q) <= len(pclk_q) <= DEPTH
+    assert len(write_pipe) == len(pop_pipe) == 2
+    return accepted_pop, popped_data
+
+
 class Checker:
     """Predicts the next state of every cycle from pins, strobes and observations; reports under row IDs."""
     def __init__(self, run, mode, v10):
@@ -533,13 +680,31 @@ class Checker:
         self.fails, self.stop = [], False
         self.q, self.last = [], 0        # RX FIFO as the checker sees it (D-037): receiver push strobe, pops at the pins
         self.qt = []                     # TX FIFO as the checker sees it (D-038): writes at the pins, shifter pop strobe
+        self.tx_uart_q = []
+        self.tx_write_pipe = [None, None]
+        self.tx_pop_pipe = [False, False]
         self.n = 0
         self.since = None                # cycles since the last tick; None: the next interval is not checked
         self.brk = False                 # the last frame on uart_rx was a break
         self.v_written = False           # a write to VERSION has completed (its read-back is a REQ-FUNC-023 corner)
         self.lb_ck = False               # D-083: the loopback in use, as the checker holds it
         self.floor = 0                   # D-074: after a load, the next tick no earlier than this many cycles
+        self.baud_mailbox = UartConfigMailbox(BAUD_RST)
+        self.ctrl_mailbox = UartConfigMailbox(CTRL_RST)
+        self.ctrl_u = CTRL_RST
         self.ticks, self.restart = 0, 'reset'   # ticks since the last RX timeout restart, and what restarted it
+        self.tmo_meta = self.tmo_pclk = False    # independent two-stage PCLK timeout-source model
+        self.rx_pclk_level = 0                   # PCLK-visible level for the independent timeout gate
+        self.rx_push_meta = self.rx_push_sync = 0
+        self.rx_push_data_meta = self.rx_push_data_sync = None
+        self.rx_full_meta = self.rx_full_pclk = False
+        # UART-side FIFO occupancy is separate from the PCLK queue: RXDATA
+        # reads cross back through the read-pointer synchronizer before they
+        # free a UART-side write slot.
+        self.rx_uart_level = 0
+        self.rx_event_pipe = []          # independent RX sticky-event CDC state
+        self.tx_event_pipe = []          # independent UART TX_DONE event-FIFO state
+        self.rx_read_s0 = self.rx_read_s1 = self.rx_read_s2 = False
         self.txm = self.rxm = None       # the frame the transmitter sends; the frame the receiver takes
         self.line = []                   # frames started on the receiver's input, newest last
         self.after, self.rx_pin = None, 1
@@ -557,8 +722,8 @@ class Checker:
     def line_start(self, fr):
         """The stimulus starts a frame on the receiver's input (called between two cycles)."""
         a = self.after
-        fr.update(det=False, tk=0, elig=bool(a['regs'][CTRL] & RX_EN) and a['rx_idle'] and self.rxm is None)
-        if not a['regs'][CTRL] & RX_EN:
+        fr.update(det=False, tk=0, elig=bool(a['ctrl_u'] & RX_EN) and a['rx_idle'] and self.rxm is None)
+        if not a['ctrl_u'] & RX_EN:
             self.bump('frame sent with RX_EN 0', 1)
         self.line.append(fr)
         self.brk = bool(fr.get('brk'))                   # a break on uart_rx (D-089's cover)
@@ -573,10 +738,18 @@ class Checker:
         rx0, r0 = before['rx'], before['regs']
         tx1, rx1, r1 = after['tx'], after['rx'], after['regs']
         ctrl0 = r0[CTRL]
+        ctrl_u0 = before['ctrl_u']
+        if self.ctrl_u != ctrl_u0:
+            self.fail('REQ-FUNC-004', f'CTRL CDC model 0x{self.ctrl_u:X}, observed applied CTRL 0x{ctrl_u0:X}')
+        applied_ctrl, _ = self.ctrl_mailbox.edge(ctrl0, before['tx_idle'] and before['rx_idle'])
+        if applied_ctrl is not None:
+            self.ctrl_u = applied_ctrl
+        if self.ctrl_u != after['ctrl_u']:
+            self.fail('REQ-FUNC-004', f'CTRL CDC applied 0x{after["ctrl_u"]:X}, model 0x{self.ctrl_u:X}')
         lb = self.v10 and self.lb_ck                     # D-083: the loopback in use, held until both are in IDLE
         line = self.mode == 'line'
         if before['tx_idle'] and before['rx_idle']:
-            self.lb_ck = bool(ctrl0 & LOOPBACK)
+            self.lb_ck = bool(ctrl_u0 & LOOPBACK)
         elif self.v10 and bool(ctrl0 & LOOPBACK) != self.lb_ck:
             self.bump('LOOPBACK change deferred by a frame', 1)
         if self.n == 0 and (ctrl0 != CTRL_RST or r0[INT_EN] != 0 or r0[BAUDDIV] != BAUD_RST or r0[INT_STATUS] != 0
@@ -585,12 +758,17 @@ class Checker:
                       f'INT_STATUS 0x{r0[INT_STATUS]:X}, FIFOs {len(before["tx"])}/{len(before["rx"])}')
         self.n += 1
         q0, qt0 = list(self.q), list(self.qt)
+        rx_full_u = self.rx_uart_level - int(self.rx_read_s2) == DEPTH
         txm0 = self.txm                  # the frame the transmitter sends, as the cycle starts
         # irq (D-046): the live sources from the checker's own queues and tick count, the events from INT_STATUS
         en, thr = r0[INT_EN], ctrl0 >> THR_SHIFT & THR_MASK
-        limit = 64 * (10 + (1 if ctrl0 & PAR_EN else 0) + (1 if ctrl0 & STOP2 else 0))
-        tmo = bool(q0) and self.ticks >= limit
-        srcs = [not qt0, len(q0) >= thr, tmo] + [bool(r0[INT_STATUS] >> k & 1) for k in range(3, 8)]
+        limit = 64 * (10 + (1 if ctrl_u0 & PAR_EN else 0) + (1 if ctrl_u0 & STOP2 else 0))
+        tmo_source = bool(q0) and self.ticks >= limit
+        tmo = self.rx_pclk_level > 0 and self.tmo_pclk
+        # INT_STATUS[1] observes the PCLK-visible RX level at this read edge;
+        # include the synchronized push arriving on the same model edge.
+        rx_level_src = self.rx_pclk_level
+        srcs = [not qt0, rx_level_src >= thr, tmo] + [bool(r0[INT_STATUS] >> k & 1) for k in range(3, 8)]
         act = [i for i, s in enumerate(srcs) if s and en >> i & 1]
         exp_irq = bool(act)
         if out['irq'] != exp_irq:
@@ -618,8 +796,12 @@ class Checker:
             if self.since >= exp:
                 self.fail('REQ-TIM-003', f'no tick for {self.since} cycles, expected one after {exp} (BAUDDIV in use {a0})')
                 self.since = None
-        load = before['pend'] and before['tx_idle'] and before['rx_idle']        # D-045, D-060
-        exp_active, exp_pend = (r0[BAUDDIV], False) if load else (a0, before['pend'])
+        applied_div, done_for_regs = self.baud_mailbox.edge(
+            r0[BAUDDIV], before['tx_idle'] and before['rx_idle'])
+        load = applied_div is not None                   # destination apply edge, not merely idle
+        baud_write = psel and penable and pready and pwrite and paddr == BAUDDIV and not pslverr
+        exp_active = applied_div if load else a0
+        exp_pend = True if baud_write else False if done_for_regs else before['pend']
         if load and self.since is not None:
             self.floor = self.since + 1
         if before['pend'] and not load:
@@ -627,18 +809,25 @@ class Checker:
         if load and out['uart_rx'] == 0 and self.brk:    # D-060: the receiver is in IDLE during a break (D-089)
             self.bump('BAUDDIV load during a break', line)
         # the APB transfer
-        exp_tx = qt0[1:] if pop and qt0 else list(qt0)
+        exp_tx = list(qt0)
+        if self.tx_pop_pipe[1]:
+            assert exp_tx, 'TX read-pointer return without a PCLK-visible checker entry'
+            exp_tx.pop(0)
+        tx_write_data = None
         if pop and not qt0:
             self.fail('REQ-IF-007', 'shifter pop strobe with the TX FIFO empty')
-        pv = rx1[-1] if push is not None and rx1 else push       # the stored push value is REQ-IF-005's to check
-        exp_rx = [rx0 + [pv] if push is not None and len(rx0) < DEPTH else list(rx0)]
         rx_read = psel and penable and pready and not pwrite and paddr == RXDATA
+        matured_rx = self.rx_push_data_sync
         self.q = q0[1:] if rx_read and q0 else list(q0)
         if rx_read and q0:
             self.last = q0[0]
-        accepted = push is not None and len(self.q) < DEPTH
-        if accepted:
-            self.q.append(push)
+        # The receiver write is accepted against the UART-domain full flag.
+        # PCLK queue occupancy is maintained independently above; it cannot
+        # determine whether a write slot has crossed back through the CDC.
+        accepted = push is not None and (self.rx_uart_level - int(self.rx_read_s2)) < DEPTH
+        if matured_rx is not None:
+            self.q.append(matured_rx)
+        exp_rx = [list(self.q)]
         exp_r, sets, w1c, ctrl_new = dict(r0), 0, False, None
         access = psel and penable
         if access and not pready:
@@ -711,7 +900,8 @@ class Checker:
                             exp_tx = tx1                     # reported; the final check compares the rest
                         sets |= TX_OVF
                     else:
-                        exp_tx = exp_tx + [pwdata & 0xFF]
+                        tx_write_data = pwdata & 0xFF
+                        exp_tx = exp_tx + [tx_write_data]
                         if tx1 != exp_tx:
                             self.fail('REQ-IF-007', 'a TXDATA write with room did not push exactly PWDATA[7:0]')
                             exp_tx = tx1
@@ -734,8 +924,8 @@ class Checker:
                             self.bump('read of a byte with error bits', 1)
                         if q0[0] >> 8 == 3:
                             self.bump('read of a byte with both error bits', 1)
-                        exp_rx = [rx0[1:] + ([pv] if push is not None else [])]   # D-036: kept when full
-                        if push is not None and len(q0) == DEPTH:
+                        exp_rx = [list(self.q)]   # read result plus only an independently accepted receiver push
+                        if accepted and push is not None and len(q0) == DEPTH:
                             if 'pop and push, rx full' in self.cov:
                                 self.bump('pop and push, rx full', 1)
                             if rx1 != rx0[1:] + [push]:          # the pushed byte as the strobe gave it (D-037)
@@ -779,7 +969,8 @@ class Checker:
                         self.fail('REQ-FUNC-005', f'BAUDDIV read 0x{prdata:X}, last written 0x{r0[BAUDDIV]:X}')
                 elif paddr == STATUS:
                     flags = (S_TXE if not qt0 else 0) | (S_TXF if len(qt0) == DEPTH else 0) \
-                        | (S_RXE if not q0 else 0) | (S_RXF if len(q0) == DEPTH else 0)
+                        | (S_RXE if self.rx_pclk_level == 0 else 0) \
+                        | (S_RXF if self.rx_full_pclk else 0)
                     if prdata & 0xF != flags:
                         self.fail('REQ-FUNC-017', f'STATUS flags 0x{prdata & 0xF:X}, levels give 0x{flags:X}')
                     if bool(prdata & TX_IDLE) != (not qt0 and txm0 is None):
@@ -830,9 +1021,9 @@ class Checker:
             if out['uart_tx'] != exp_out:
                 held = self.v10 and bool(ctrl0 & LOOPBACK) != lb   # a LOOPBACK change still held (D-083)
                 self.fail('REQ-FUNC-022' if held else 'REQ-FUNC-014' if lb else self.tx_row(m), f'uart_tx {out["uart_tx"]}, expected {exp_out}')
-            exp_pop = before['tx_idle'] and bool(ctrl0 & TX_EN) and bool(qt0) and tick   # D-082: only in a tick cycle
+            exp_pop = before['tx_idle'] and bool(ctrl_u0 & TX_EN) and bool(self.tx_uart_q) and tick   # D-082
             if pop != exp_pop:
-                self.fail('REQ-FUNC-008' if pop and not ctrl0 & TX_EN else 'REQ-FUNC-015',
+                self.fail('REQ-FUNC-008' if pop and not ctrl_u0 & TX_EN else 'REQ-FUNC-015',
                           f'shifter pop {pop}, expected {exp_pop}')
             if m is not None and tick:
                 m['k'] += 1
@@ -841,23 +1032,22 @@ class Checker:
                 if m['i'] == len(m['bits']):
                     self.txm, tx_end = None, True
             if pop and qt0:
-                b = qt0[0]
+                b = self.tx_uart_q[0]
                 bits = [0] + [int(c) for c in f'{b:08b}'[::-1]]
-                if ctrl0 & PAR_EN:
-                    bits.append((bin(b).count('1') + (1 if ctrl0 & PAR_ODD else 0)) % 2)
-                bits += [1] * (2 if ctrl0 & STOP2 else 1)
-                self.txm = dict(bits=bits, i=0, k=0, fmt=ctrl0 & FMT, changed=False, off=False)
-                self.bump('tx frame with parity' if ctrl0 & PAR_EN else 'tx frame with 2 stop bits'
-                         if ctrl0 & STOP2 else 'tx frame 8N1', 1)
+                if ctrl_u0 & PAR_EN:
+                    bits.append((bin(b).count('1') + (1 if ctrl_u0 & PAR_ODD else 0)) % 2)
+                bits += [1] * (2 if ctrl_u0 & STOP2 else 1)
+                self.txm = dict(bits=bits, i=0, k=0, fmt=ctrl_u0 & FMT, changed=False, off=False)
+                self.bump('tx frame with parity' if ctrl_u0 & PAR_EN else 'tx frame with 2 stop bits'
+                         if ctrl_u0 & STOP2 else 'tx frame 8N1', 1)
                 if load:
                     self.bump('frame starts in a load cycle', 1)
                 if lb:
-                    self.line.append(dict(byte=b, stop1=1, par=bits[9] if ctrl0 & PAR_EN else None, one_stop=False,
+                    self.line.append(dict(byte=b, stop1=1, par=bits[9] if ctrl_u0 & PAR_EN else None, one_stop=False,
                                           det=False, tk=0, elig=False))
             if after['tx_idle'] != (self.txm is None):
                 self.fail(self.tx_row(m), f'transmitter IDLE {after["tx_idle"]}, expected {self.txm is None}')
-            if tx_end and not qt0:
-                sets |= TX_DONE
+            if tx_end and not self.tx_uart_q:
                 self.bump('TX_DONE set', 1)
         # the receiver (line mode): start detection, the pushed byte and its error bits, IDLE after the push
         if line:
@@ -868,7 +1058,7 @@ class Checker:
             if r is not None and r['fr'].get('glitch') and tick:
                 r['n'] = r.get('n', 0) + 1
                 # n counts the ticks after the detecting tick: the start bit is decided at n = 9 (D-078)
-                if r['n'] == 9 and out['rx_s'] == 0 and ctrl0 & RX_EN and not out['rx_start']:
+                if r['n'] == 9 and out['rx_s'] == 0 and ctrl_u0 & RX_EN and not out['rx_start']:
                     self.fail('REQ-FUNC-021', 'no re-arm at a false start whose tick-9 sample is 0 (D-106)')
                 elif r['n'] == 9 and out['rx_start']:           # D-106: the false start re-arms; that tick is the frame's
                     self.bump('false start rejected', 1)       #   detecting tick
@@ -887,8 +1077,22 @@ class Checker:
                     self.fail('REQ-FUNC-014' if lb else 'REQ-FUNC-016', f'receiver push 0x{push:X} with no frame taken')
                 else:
                     fr, f = r['fr'], r['fmt']
-                    exp_fe = fr['stop1'] == 0
-                    exp_pe = bool(f & PAR_EN) and (bin(fr['byte']).count('1') + fr['par']) % 2 != (1 if f & PAR_ODD else 0)
+                    # Decode parity and stop samples from the actual wire
+                    # layout. The driver encodes with source CTRL; the DUT
+                    # samples with the applied CTRL captured at frame start.
+                    has_wire_par = fr['par'] is not None
+                    wire_par = fr['par'] if has_wire_par else fr['stop1']
+                    if f & PAR_EN:
+                        if has_wire_par:
+                            wire_stop = fr['stop1']
+                        elif fr.get('stop2') and not fr.get('one_stop'):
+                            wire_stop = 1
+                        else:
+                            wire_stop = 0 if fr.get('gap', 0) == 0 and fr.get('next_start_low', False) else 1
+                    else:
+                        wire_stop = fr['par'] if has_wire_par else fr['stop1']
+                    exp_fe = wire_stop == 0
+                    exp_pe = bool(f & PAR_EN) and (bin(fr['byte']).count('1') + wire_par) % 2 != (1 if f & PAR_ODD else 0)
                     held = self.v10 and bool(ctrl0 & LOOPBACK) != lb   # a LOOPBACK change still held (D-083)
                     row = 'REQ-FUNC-022' if held else 'REQ-FUNC-014' if r['lb'] or lb else 'REQ-FUNC-012' if r['changed'] else None
                     if push & 0xFF != fr['byte']:
@@ -911,14 +1115,14 @@ class Checker:
                 self.fail('REQ-FUNC-011' if r['off'] else 'REQ-FUNC-016', 'the receiver left its frame without a push')
                 self.rxm = r = None
             if out['rx_start']:                          # a frame starts: from IDLE, or by the re-arm in STOP or START (D-078, D-106)
-                if not ctrl0 & RX_EN:
+                if not ctrl_u0 & RX_EN:
                     self.fail('REQ-FUNC-010', 'the receiver started a frame with RX_EN 0')
                 fr = self.line[-1] if self.line else None
                 if fr is None or fr['det']:
                     self.fail('REQ-FUNC-014' if lb else 'REQ-FUNC-016', 'the receiver started a frame with none on its input')
                 else:
                     fr['det'], self.line = True, []
-                    self.rxm = r = dict(fr=fr, fmt=ctrl0 & FMT, changed=False, off=False, lb=lb)
+                    self.rxm = r = dict(fr=fr, fmt=ctrl_u0 & FMT, changed=False, off=False, lb=lb)
             for fr in self.line:
                 if tick:
                     fr['tk'] += 1
@@ -926,24 +1130,29 @@ class Checker:
                     self.fail('REQ-FUNC-016', f'start bit of 0x{fr["byte"]:X} not detected with RX_EN 1')
                     fr['elig'] = False
         # the RX FIFO on an overrun, and the INT_STATUS sets of a receiver push
+        rx_source_event = 0
         if push is not None:
             if push & FE_BIT and 'push with a framing error' in self.cov:
                 self.bump('push with a framing error', 1)
             if push & PE_BIT and 'push with a parity error' in self.cov:
                 self.bump('push with a parity error', 1)
             if accepted:
-                sets |= (FE if push & FE_BIT else 0) | (PE if push & PE_BIT else 0)
+                rx_source_event = (FE if push & FE_BIT else 0) | (PE if push & PE_BIT else 0)
             else:
-                sets |= RX_OVR
+                rx_source_event = RX_OVR
                 key = 'rx overrun drop' if not line else 'rx overrun in line mode'
                 self.bump(key, 1)
                 if push >> 8 and 'overrun of a byte with an error' in self.cov:
                     self.bump('overrun of a byte with an error', 1)
                 if self.q and self.ticks and 'timeout restart by a dropped byte' in self.cov:
                     self.bump('timeout restart by a dropped byte', 1)
-                if not rx_read and rx1 != rx0:
+                if not rx_read and rx1 not in exp_rx:
                     self.fail('REQ-ERR-008', 'an RX overrun changed the RX FIFO')
                     exp_rx = [rx1]
+        rx_cdc_sets, self.rx_event_pipe = rx_event_cdc_step(self.rx_event_pipe, rx_source_event)
+        tx_done_source = TX_DONE if tx_end and not self.tx_uart_q else 0
+        tx_cdc_sets, self.tx_event_pipe = rx_event_cdc_step(self.tx_event_pipe, tx_done_source)
+        sets |= rx_cdc_sets | tx_cdc_sets
         exp_is = (r0[INT_STATUS] & ~(pwdata & STICKY if w1c else 0)) | sets
         if w1c and sets & r0[INT_STATUS] & pwdata & ~TX_OVF & STICKY and 'receiver set meets its W1C clear' in self.cov:
             self.bump('receiver set meets its W1C clear', 1)
@@ -970,11 +1179,35 @@ class Checker:
             self.restart = 'read' if push is None else 'push' if accepted else 'drop'
         elif tick:
             self.ticks = min(self.ticks + 1, 1023)
+        self.tmo_pclk, self.tmo_meta = self.tmo_meta, tmo_source
+        self.rx_uart_level += int(accepted)
+        self.rx_uart_level -= int(self.rx_read_s2)
+        # Match the independent slave model's token admission point: after
+        # this edge's read and any simultaneous accepted push have updated
+        # the modeled PCLK-visible queue.
+        # The read-pointer crossing is generated by every successful read,
+        # including a read that empties the PCLK-visible queue.
+        self.rx_read_s2, self.rx_read_s1, self.rx_read_s0 = self.rx_read_s1, self.rx_read_s0, bool(rx_read and q0)
+        self.rx_pclk_level = len(self.q)
+        self.rx_push_sync, self.rx_push_meta = self.rx_push_meta, int(push is not None and accepted)
+        self.rx_push_data_sync, self.rx_push_data_meta = self.rx_push_data_meta, (push if accepted else None)
+        self.rx_full_pclk, self.rx_full_meta = self.rx_full_meta, rx_full_u
+        tx_pop_model, _ = tx_fifo_edge(self.qt, self.tx_uart_q, self.tx_write_pipe,
+                                       self.tx_pop_pipe, tx_write_data, pop)
+        assert tx_pop_model == pop
+        assert self.qt == exp_tx
+        assert len(self.tx_uart_q) <= len(self.qt) <= DEPTH
+        assert 0 <= self.rx_uart_level <= DEPTH
+        assert self.rx_pclk_level == len(self.q) <= DEPTH
+        assert bool(self.rx_push_sync) == (self.rx_push_data_sync is not None)
+        assert bool(self.rx_push_meta) == (self.rx_push_data_meta is not None)
         # every cycle: nothing changes but what the shifter, the receiver and the row named above change
         if r1 != exp_r and all(not (r1[k] ^ exp_r[k]) & FIELD_MASK.get(k, 0xFFFFFFFF) for k in r1):
             own = 'REQ-IF-013'                                # only bits no field names differ (D-071)
         if tx1 != exp_tx or rx1 not in exp_rx or r1 != exp_r:     # fields a row check reported already take
-            self.fail(own, f'state changed beyond its row at 0x{paddr:X}')   # their observed value above
+            self.fail(own, f'state changed beyond its row at 0x{paddr:X}; RX {rx1} expected {exp_rx}, '
+                      f'push {push}, accepted {accepted}, UART occupancy {self.rx_uart_level}, '
+                      f'read tokens {int(self.rx_read_s0)}/{int(self.rx_read_s1)}/{int(self.rx_read_s2)}')
         self.qt = exp_tx                 # after a reported failure it follows the observed FIFO
         self.after = after
 
@@ -1044,7 +1277,9 @@ class Driver:
                 bits.append(1)
             self.bits, self.i, self.k = bits + [1] * gap, 0, 0
             if notify:
-                self.env.c.line_start(dict(byte=byte, stop1=stop1, par=par, one_stop=one_stop and bool(ctrl & STOP2)))
+                self.env.c.line_start(dict(byte=byte, stop1=stop1, par=par,
+                                           one_stop=one_stop and bool(ctrl & STOP2), stop2=bool(ctrl & STOP2),
+                                           gap=gap, next_start_low=gap == 0 and bool(self.todo)))
 
 
 class Env:
@@ -1085,6 +1320,14 @@ class Env:
     def wait(self, n):
         for _ in range(n):
             self.idle()
+
+    def wait_ctrl_applied(self, limit=64):
+        """Wait for the modeled four-phase CTRL CDC to apply the programmed source value."""
+        while limit and self.s.ctrl_u != self.s.regs[CTRL]:
+            self.idle()
+            limit -= 1
+        if self.s.ctrl_u != self.s.regs[CTRL] or self.c.ctrl_u != self.s.ctrl_u:
+            raise Stop(f'CTRL CDC did not apply 0x{self.s.regs[CTRL]:X} within 64 cycles')
 
     def wait_ticks(self, n):
         while n:
@@ -1147,14 +1390,15 @@ def run_a(e, seed):
     t(True, BAUDDIV, 0)                                  # D-044
     t(True, CTRL, 0x3)                                   # RX_THR 0 (D-048)
     t(True, CTRL, 0x3 | (DEPTH + 1) << THR_SHIFT)        # RX_THR above DEPTH
-    t(True, CTRL, LOOPBACK | 1 << THR_SHIFT)             # D-057
+    t(True, CTRL, 1 << THR_SHIFT)                        # legal CTRL write; v1.0 LOOPBACK is covered in run C
     t(False, CTRL)
     t(False, TXDATA)                                     # write-only read (D-030)
     for _ in range(DEPTH + 1):
         e.idle(sp=True)
     t(False, RXDATA)                                     # empty read
     t(False, RXDATA, rp=(None, 0x41))                    # empty read in the cycle of a receiver push
-    t(False, RXDATA)                                     # that byte, read next
+    e.idle()                                             # allow the pushed write pointer to cross into PCLK
+    t(False, RXDATA)                                     # read after the RX FIFO entry is PCLK-visible
     for v in (0x11, 0x22):
         e.idle(rp=v)
     t(False, RXDATA)
@@ -1167,19 +1411,26 @@ def run_a(e, seed):
     # error bits, overrun, W1C against a receiver set (D-039, D-041, D-042, D-049, D-063)
     e.idle(rp=0x51 | FE_BIT)
     e.idle(rp=0x52 | PE_BIT)
+    e.idle()                                             # allow the FE/PE event CDC pulses to reach PCLK
+    e.idle()                                             # let the sticky register sample the final event pulse
     t(False, INT_STATUS)
     t(False, RXDATA)
     t(False, RXDATA)
     t(True, INT_STATUS, FE, rp=(None, 0x53 | FE_BIT))    # the receiver sets FE in the cycle of its clear
+    e.idle()                                             # allow the FE event and RX write pointer to reach PCLK
+    e.idle()                                             # let their synchronized PCLK state settle
     t(False, INT_STATUS)
     t(True, INT_STATUS, STICKY)
     t(False, RXDATA)                                     # drain 0x53, then a byte with both error bits (D-071 [9:8])
     e.idle(rp=0x54 | FE_BIT | PE_BIT)
+    e.idle()                                             # allow the RX write pointer to cross into PCLK
     t(False, RXDATA)
     t(True, INT_STATUS, STICKY)
     for v in range(DEPTH):
         e.idle(rp=0x60 + v)
     e.idle(rp=0x6F | FE_BIT | PE_BIT)                    # dropped: RX_OVR only
+    e.idle()                                             # allow the RX_OVR event to cross into PCLK
+    e.idle()                                             # let the sticky update settle before reading it
     t(False, INT_STATUS)
     for _ in range(DEPTH + 1):
         t(False, RXDATA)
@@ -1207,23 +1458,28 @@ def run_a(e, seed):
         t(True, INT_EN, src)
         if k:
             e.idle(rp=0x90)
+            e.idle()                                         # let the RX write pointer cross before reading the byte
             t(False, RXDATA)
     t(True, INT_EN, 0)
     t(True, TXDATA, 0x91)
     for bit, act in ((TX_OVF, None), (RX_OVR, None), (FE, 0x92 | FE_BIT), (PE, 0x93 | PE_BIT)):
-        t(True, INT_EN, bit << EN_SHIFT)
         if bit == TX_OVF:
             for b in range(DEPTH):
                 t(True, TXDATA, b)
         elif bit == RX_OVR:
             for b in range(DEPTH + 1):
                 e.idle(rp=b)
+            e.idle()                                         # allow RX_OVR and the RX write pointer to cross
+            e.idle()                                         # let the PCLK-visible state settle before the drain
             for _ in range(DEPTH):
                 t(False, RXDATA)
         else:
             e.idle(rp=act)
+            e.idle()                                         # allow the FE/PE event and RX pointer to cross
+            e.idle()                                         # let PCLK-visible event state settle
             t(False, RXDATA)
         e.idle()
+        t(True, INT_EN, bit << EN_SHIFT)                     # enable after this source reaches PCLK
         t(True, INT_STATUS, STICKY)
     t(True, INT_EN, 0)
     for off in range(WINDOW):                            # window sweep: every byte offset with no register
@@ -1275,6 +1531,7 @@ def run_b(e, seed):
     t(False, INT_STATUS)
     t(True, INT_STATUS, STICKY)
     t(True, CTRL, TX_EN | RX_EN | STOP2 | 1 << THR_SHIFT)   # D-062: one stop bit sent where two are set,
+    e.wait_ctrl_applied()                                   # isolate the STOP2 check from the preceding format's CDC phase
     d.send(0x12, one_stop=True, gap=0)                   # the next frame starts at once
     d.send(0x34)
     e.wait_idle()
@@ -1298,6 +1555,7 @@ def run_b(e, seed):
     e.wait_idle()
     t(False, RXDATA)
     t(True, CTRL, TX_EN | RX_EN | 1 << THR_SHIFT)
+    e.wait_ctrl_applied()                                   # RX_EN must reach the receiver before this frame starts
     d.send(0x9A)
     t(True, TXDATA, 0x9B)
     e.wait_ticks(40)

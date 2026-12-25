@@ -368,9 +368,16 @@
     apb_at(c0 + 16 * 11 + 1, 1'b1, A_CTRL, 32'h100 | uart_regs_pkg::CTRL_TX_EN_MSK | uart_regs_pkg::CTRL_RX_EN_MSK);
     wait_tx_done();
 `ifndef FLD_NO_FIELDS
+    // At BAUDDIV=1, a CTRL mailbox apply and the next TX pop can share one
+    // UART edge. Use BAUDDIV=2 so the write applies during the first idle
+    // cycle and the following frame pop samples the newly applied format.
+    // This preserves the REQ-FUNC-012 contract without relying on a race or
+    // changing the DUT's defined IDLE/apply behavior.
+    e_div(2);
     tx_field(1'b0, 1'b0, 1'b0, 1'b1, 1'b0, 1'b0);                 // PARITY_EN alone: 8N1 frame, then 8E1
     tx_field(1'b1, 1'b0, 1'b0, 1'b1, 1'b1, 1'b0);                 // PARITY_ODD alone: 8E1 frame, then 8O1
     tx_field(1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 1'b1);                 // STOP2 alone: 8N1 frame, then 8N2
+    e_div(1);
 `endif
     e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
 
@@ -394,13 +401,21 @@
         end
       end
     end
+    // CTRL is a PCLK request with UART-side application at an idle boundary.
+    // A disable requested during the false-start interval must not cancel a
+    // frame that the UART side has already re-armed for; verify it takes effect
+    // before the following frame instead.
     tick_sync();
     fork
-      begin line_t(1'b0, 3); line_t(1'b1, 6); send_t(8'h99, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 0, 0, 0, 1'b1); end
+      begin line_t(1'b0, 3); line_t(1'b1, 6); send_t(8'h99, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 0, 0, 0, 1'b0); end
       begin cycles(edv * 4); e_ctrl(1'b0, 1'b0, 1'b0, 1'b0); end
     join
+    while (u_dut.ctrl_u[uart_regs_pkg::CTRL_RX_EN_LSB] !== 1'b0) cycles(1);
+    tick_sync();
+    send_t(8'h9A, 1'b0, 1'b0, 1'b0, 1'b0, 1'b0, 0, 0, 0, 1'b1);
     quiet(2);
     e_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
+    while (u_dut.ctrl_u[uart_regs_pkg::CTRL_RX_EN_LSB] !== 1'b1) cycles(1);
     drain();
     sb_done("REQ-FUNC-020");
   endtask

@@ -105,7 +105,9 @@
     landed("TX_DONE set after TX_EN cleared in the last frame", k1, u_chk.f13[4]);
     apb(1'b1, A_CTRL, v);
 
-    // REQ-FUNC-001, TX_DONE: a write of 0 to it while set, a write of 1, then a W1C write in the cycle that sets it
+    // REQ-FUNC-001, TX_DONE: its source event crosses two event-FIFO pointer
+    // stages and is captured by INT_STATUS three PCLK edges after frame end.
+    // Place the W1C completion on that PCLK-visible set edge.
     apb(1'b1, A_INT, 32'h78);
     apb(1'b0, A_INT, 32'h0);
     apb(1'b1, A_INT, 32'h80);
@@ -114,16 +116,18 @@
     k0 = u_chk.f13_irq; k1 = u_chk.f1_meet[7];
     write_tx();
     wait_pop(c0);
-    apb_at(c0 + 16 * 10, 1'b1, A_INT, 32'h80);
+    apb_at(c0 + 16 * 10 + 3, 1'b1, A_INT, 32'h80);
     apb(1'b0, A_INT, 32'h0);
     landed("TX_DONE set with INT_EN 0x80", k0, u_chk.f13_irq);
     landed("TX_DONE set in its W1C clear cycle, then read", k1, u_chk.f1_meet[7]);
     apb(1'b1, A_EN, 32'hFF);
 
-    // REQ-FUNC-001, PE and FE: a W1C write in the cycle of the push that sets the bit (8E1; push delay measured)
+    // REQ-FUNC-001, PE and FE: a W1C write in the PCLK event-delivery cycle
+    // (8E1; the UART push source reaches INT_STATUS three PCLK edges later).
     lc_par_en = 1'b1;
     ctrl_val(1, 1'b0, v);
     apb(1'b1, A_CTRL, v);
+    do @(negedge pclk); while (u_dut.ctrl_u !== v[16:0]); // calibrate q only after the applied 8E1 format is active
     c0 = cyc;
     fork
       send(1'b0, 1'b0);
@@ -135,7 +139,7 @@
       k0 = u_chk.f1_meet[(k == 0) ? 6 : 5];
       fork
         send(k == 0, k == 1);
-        apb_at(c0 + q, 1'b1, A_INT, (k == 0) ? 32'h40 : 32'h20);
+        apb_at(c0 + q + 3, 1'b1, A_INT, (k == 0) ? 32'h40 : 32'h20);
       join
       apb(1'b0, A_INT, 32'h0);
       landed((k == 0) ? "PE set in its W1C clear cycle, then read" : "FE set in its W1C clear cycle, then read", k0,
@@ -143,17 +147,20 @@
       apb(1'b0, A_RX, 32'h0);
     end
 
-    // REQ-FUNC-002: the RX FIFO full, a read beside the push of a byte unlike every entry, then DEPTH reads to it
+    // D-114 v1.0 CDC: a PCLK read does not release UART-local full early. The
+    // overlapping push is dropped; the read returns the old head, then DEPTH-1
+    // reads drain the remaining entries and RX_OVR is visible in INT_STATUS.
     while (u_chk.rxq.size() < DEPTH) send(1'b0, 1'b0);
     do u = 8'(rnd()); while (u == 8'h0 || u_chk.rxq_has(u));
     c0 = cyc;
+    k0 = u_chk.ce8[5];
     fork
       send_b(u, 1'b0, 1'b0);
       apb_at(c0 + q, 1'b0, A_RX, 32'h0);
     join
-    k0 = u_chk.f2_drain;
-    repeat (DEPTH) apb(1'b0, A_RX, 32'h0);
-    landed("read at full beside a push, then the drain", k0, u_chk.f2_drain);
+    repeat (DEPTH - 1) apb(1'b0, A_RX, 32'h0);
+    apb(1'b0, A_INT, 32'h0);
+    landed("D-114 full/read/push follows UART-local full", k0, u_chk.ce8[5]);
 
     // REQ-FUNC-015's coverage (its cell): whole frames in 8N1, 8E1, 8O1, 8N2 and 8E2, each carrying 0x00, 0xFF, 0x55,
     // 0xAA and each one-hot byte, back to back at BAUDDIV 1 (the TX FIFO kept from running empty); then two frames at
