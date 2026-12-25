@@ -775,3 +775,9 @@ seed 1, command
 This is a directed simulation PASS, not a complete v1.0 release qualification;
 the remaining clean-cut, plant, bundle, hosted, and owner-review gates are
 still open.
+
+The dedicated integrated v1.0 path was also run on the same source checkpoint:
+`gmake apb-uart-v1` passed at all three PCLK/UART clock configurations. Its
+summary reports 35/45 SVA cover points across the three configurations; this
+is recorded as test PASS, not as full REQ-FUNC-014 coverage closure. Evidence:
+`build/reports/apb_uart_v1.txt`.
