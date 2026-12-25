@@ -65,3 +65,10 @@ if [ "$r" = not-run ] && [ "$row" = rule-3 ]; then
 fi
 printf '%-19s %-14s %-14s %-12s %-12s %s\n' "$name" "$def" "$test" "$row" "$expect" "$r"
 [ "$r" = "$expect" ] && echo "$h" > "$hf"
+row_rc=$?
+# Full campaigns can otherwise retain one large Verilator tree per mutation until the filesystem fills.
+# Opt-in pruning keeps the row report and input hash, then removes only this row's generated build trees.
+if [ "${MUTANT_PRUNE:-0}" = 1 ]; then
+  rm -rf -- "build/sim/${test}_$tag" "build/mut/${test}_$tag"
+fi
+exit "$row_rc"
