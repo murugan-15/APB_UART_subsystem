@@ -115,6 +115,10 @@ regs_idle_fifo      patch                uart_regs     rule-18  caught
 regs_thr_edge       patch                uart_regs     rule-18  caught
 regs_loop_ok        patch                uart_regs     rule-18  caught
 regs_sync_rst       patch                uart_regs     rule-18  caught
+# fifo_push_full is a boundary mutation: the APB plant removes both redundant full guards (wrapper and async FIFO),
+# because changing either guard alone is unobservable at this top; run E fills RX and sends one extra frame at full.
+# The top plant prints occupancy/push/pop/full at activation and is detected by the write-side depth assertion;
+# mutant_row.sh accepts only that exact assertion site.
 regs_no_psel        patch                uart_regs     rule-18  caught
 fifo_push_full      patch                apb_uart      replay   caught
 fifo_full_pop_drop  patch                apb_uart      REQ-FUNC-002 caught
@@ -166,6 +170,8 @@ regs_load_now       patch                apb_uart      REQ-FUNC-004 caught
 # or run E's driver scoreboard (every push against the frame sent). They run on apb_uart's short run E; the checks are
 # the same code in apb_uart_rx, whose whole run E is REQ-FUNC-021's and REQ-TIM-004's row evidence. rx_rxen_ignored
 # and rx_fe_stop2 are new (REQ-FUNC-010's rxen_ignored, REQ-ERR-011's fe_stop2; docs/gate6/func_b_twins.py, notes).
+# For rx_fmt_live, the APB plant also feeds the PCLK CTRL source into the receiver so its mid-frame write activates the
+# live-format fault; the standalone uart_receiver row changes the receiver input directly.
 rx_rxen_ignored     patch                apb_uart      REQ-FUNC-010 caught
 rx_rxen_abort       patch                apb_uart      REQ-FUNC-011 caught
 rx_fmt_live         patch                apb_uart      REQ-FUNC-012 caught

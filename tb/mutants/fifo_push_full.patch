@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 # Named mutant fifo_push_full (tb/mutants/mutants.txt): applied by make sim MUT=fifo_push_full to a copy of rtl/ in build/mut/.
+# Planted: remove the full-push rejection at every active FIFO boundary, including the APB RX wrapper and async FIFO.
 --- a/rtl/uart_fifo.sv
 +++ b/rtl/uart_fifo.sv
 @@ -55,7 +55,7 @@
@@ -9,6 +10,35 @@
    assign pop_act  = pop && !empty;
 -  assign push_act = push && (!full || pop_act);
 +  assign push_act = push;                         // mutant fifo_push_full: no guard at full
- 
+
    // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
    assign rdata    = empty ? '0 : mem_q[rd_q[AW-1:0]];
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -88,5 +88,5 @@
+   // A blocked push/pop is ignored in its own domain. Remote activity only
+   // changes these flags after the corresponding synchronized pointer advances.
+-  assign push_act = push && !full;
++  assign push_act = push;                         // mutant fifo_push_full: no guard at full
+   assign pop_act  = pop && !empty;
+   assign rdata    = empty ? '0 : mem_q[rbin_q[AW-1:0]];
+
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -105,7 +105,7 @@
+   assign tx_empty_p = (tx_wlevel == '0);
+
+   uart_async_fifo #(.DEPTH(DEPTH), .WIDTH(10)) u_rx_fifo (
+-    .wclk(clk_uart), .wrst_n(u_rst_n), .push(rx_push && !rx_full_u), .wdata(rx_wdata),
++    .wclk(clk_uart), .wrst_n(u_rst_n), .push(rx_push), .wdata(rx_wdata),
+     .full(rx_full_u), .wlevel(rx_wlevel), .rclk(pclk), .rrst_n(p_rst_n), .pop(rx_rd),
+     .rdata(rx_rdata), .empty(rx_empty_p), .rlevel(rx_level)
+   );
+@@ -170,5 +170,6 @@
+     // Cross-domain flags and levels are meaningful after both resets release.
+     if (p_rst_n && u_rst_n) begin
+       if (TMO_ASSERT_ON_OVERFLOW) assert (!any_event_overflow);
++      if (rx_push && rx_full_u) $display("MUT_FIFO_PUSH_FULL t=%0t wlevel=%0d push=%0b pop=%0b full=%0b", $time, rx_wlevel, rx_push, rx_rd, rx_full_u);
+       assert (tx_rlevel <= LVL_W'(DEPTH));
+       assert (rx_wlevel <= LVL_W'(DEPTH));

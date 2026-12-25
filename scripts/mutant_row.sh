@@ -52,6 +52,11 @@ elif grep -q 'verdict FAIL' "$rpt" 2>/dev/null && [ "$(fails | grep -c .)" -gt 0
     REQ-*) pat=" ($row${via:+|${via//,/|}}): "
            fails | grep -q -E "$pat" || r=caught-other;;
   esac
+elif [ "$name:$def:$test" = "fifo_push_full:patch:apb_uart" ] && grep -q 'Assertion failed in tb_apb_uart.*u_dut' "$rpt" 2>/dev/null; then
+  # The APB full-push mutant can trip the existing write-side FIFO-depth assertion before any readback check.
+  # Count only that exact invariant site as detection; unrelated assertion failures remain cover-only.
+  assert_line=$(grep -nF "assert (rx_wlevel <= LVL_W'(DEPTH));" "build/mut/${test}_$tag/rtl/apb_uart.sv" | cut -d: -f1)
+  if [ -n "$assert_line" ] && grep -Fq "apb_uart.sv:${assert_line}: Verilog \$stop" "$rpt"; then r=caught; else r=cover-only; fi
 elif grep -q 'verdict FAIL' "$rpt" 2>/dev/null; then r=cover-only
 else r=not-run
 fi
