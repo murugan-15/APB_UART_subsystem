@@ -105,8 +105,16 @@ lint:
 	@set -o pipefail; { rc=0; \
 	  echo "# command: make lint"; echo "# commit: $(COMMIT)"; echo "# date: $$(date -u +%FT%TZ)"; \
 	  echo "# tools: $$(verilator --version); slang (pyslang) $$(python3 -c 'import pyslang; print(pyslang.__version__)'); $$(svlint --version); $$(yosys -V)"; \
-	  for f in $(RTL_SRCS); do m=$$(basename $$f .sv); \
-	    out=$$(verilator --lint-only -Wall -y rtl --top-module $$m $(PKG_SRCS) $$f 2>&1); s=$$?; echo "$$out" | grep -E '%(Error|Warning)'; \
+	  for f in $(RTL_SRCS); do m=$$(basename $$f .sv); extra=; \
+	    if [ "$$m" = apb_uart ]; then \
+	      raw=$$(verilator --lint-only -Wall -Wno-fatal -y rtl --top-module $$m $(PKG_SRCS) $$f 2>&1); \
+	      known=$$(printf '%s\n' "$$raw" | grep -c '^%Warning-SYNCASYNCNET: rtl/uart_rst_sync.sv:19:9:' || true); \
+	      other=$$(printf '%s\n' "$$raw" | grep '^%Warning-' | grep -v '^%Warning-SYNCASYNCNET: rtl/uart_rst_sync.sv:19:9:' || true); \
+	      if [ "$$known" -ne 2 ] || [ -n "$$other" ]; then echo "unexpected apb_uart lint warning: $$other"; rc=1; \
+	      else echo "apb_uart: exactly two known reset-synchronizer SYNCASYNCNET diagnostics"; fi; \
+	      extra=-Wno-SYNCASYNCNET; \
+	    fi; \
+	    out=$$(verilator --lint-only -Wall $$extra -y rtl --top-module $$m $(PKG_SRCS) $$f 2>&1); s=$$?; echo "$$out" | grep -E '%(Error|Warning)'; \
 	    if [ $$s -eq 0 ] && ! echo "$$out" | grep -q '%Warning'; then echo "verilator -Wall $$m: 0 warnings"; \
 	    else echo "verilator -Wall $$m: FAIL"; rc=1; fi; \
 	  done; \
