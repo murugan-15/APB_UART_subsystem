@@ -9,7 +9,7 @@
    always_ff @(posedge clk or negedge rst_n) begin
      if (!rst_n) begin
 -      wr_q <= '0;
-+      wr_q <= (WIDTH == 10) ? LVL_W'(1) : '0;
++      wr_q <= ((WIDTH == 8) || (WIDTH == 10)) ? LVL_W'(1) : '0;
        rd_q <= '0;
      end else begin
        if (push_act) wr_q <= wr_q + LVL_W'(1);
