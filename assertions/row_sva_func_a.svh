@@ -57,12 +57,18 @@
   // compare and the pop check name the row whose condition holds (TX_EN cleared since the pop: -009; a format field
   // written: -012; after a TXDATA write at full until the queue gains a byte: REQ-ERR-001, row_sva_err_tim.svh; else
   // -015, or -009 for the pop), as the procedural checks do.
-  a_f009_bit:  assert property (x_run && x_trk && x_tfon && x_tfen |-> uart_tx == x_tfbit)
-    else sva_fail("REQ-FUNC-009", $sformatf("uart_tx %b, expected %b (TX_EN cleared since the pop)", uart_tx, x_tfbit));
-  a_f012_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && x_tffmt |-> uart_tx == x_tfbit)
-    else sva_fail("REQ-FUNC-012", $sformatf("uart_tx %b, expected %b (format written since the pop)", uart_tx, x_tfbit));
-  a_f015_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && !x_tffmt && !x_e1 |-> uart_tx == x_tfbit)
-    else sva_fail("REQ-FUNC-015", $sformatf("uart_tx %b, expected %b", uart_tx, x_tfbit));
+  a_f009_bit:  assert property (x_run && x_trk && x_tfon && x_tfen
+                             |-> tx_serial == x_tfbit && uart_tx == x_pinbit)
+    else sva_fail("REQ-FUNC-009", $sformatf("TX internal %b, pin %b, expected raw %b, pin %b (TX_EN cleared)",
+                                             tx_serial, uart_tx, x_tfbit, x_pinbit));
+  a_f012_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && x_tffmt
+                             |-> tx_serial == x_tfbit && uart_tx == x_pinbit)
+    else sva_fail("REQ-FUNC-012", $sformatf("TX internal %b, pin %b, expected raw %b, pin %b (format written)",
+                                             tx_serial, uart_tx, x_tfbit, x_pinbit));
+  a_f015_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && !x_tffmt && !x_e1
+                             |-> tx_serial == x_tfbit && uart_tx == x_pinbit)
+    else sva_fail("REQ-FUNC-015", $sformatf("TX internal %b, pin %b, expected raw %b, pin %b",
+                                             tx_serial, uart_tx, x_tfbit, x_pinbit));
   // REQ-FUNC-015: every pop strobe comes in a cycle with a baud tick (D-082); uart_tx is 1 with no frame in flight
   // (with TX_EN 0 and no pop that is REQ-FUNC-008's a_f008_line)
   a_f015_pop:  assert property (x_run && x_trk && tx_pop |-> tick)

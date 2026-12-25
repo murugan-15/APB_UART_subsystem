@@ -77,6 +77,8 @@ module tb_row_chk #(
   input  logic              pready,
   input  logic              pslverr,
   input  logic              uart_tx,
+  input  logic              tx_serial,    // UART-domain frame before the loopback pin hold-high mux
+  input  logic              loopback_active,
   input  logic              uart_rx,
   input  logic              irq,
   // strobes and internal state (D-066, D-105)
@@ -234,6 +236,7 @@ module tb_row_chk #(
   logic [15:0] m_sent = 16'(uart_regs_pkg::BAUDDIV_RST);
   bit          prev_req = 0, prev_ack = 0;
   bit          tx_idle_prev = 1;
+  bit          loopback_pin_prev = 0;
   int unsigned m_tmo = 0;
   // TX frame tracker (REQ-FUNC-008, -009, -012, -013, -015)
   logic [7:0]  tq[$];           // accepted TX bytes not yet popped
@@ -258,6 +261,7 @@ module tb_row_chk #(
   logic [2:0]  tf_cfg = '0;     // {PARITY_EN, PARITY_ODD, STOP2} as the pop cycle starts
   logic [15:0] tf_div = '0;     // the divisor the model gives the frame: the held value when popped in the load cycle
   bit          tf_b2b = 0;      // the frame was popped at the first tick after the previous frame's end
+  bit          tf_pin_loopback = 0; // any pin-suppressed cycle makes this frame ineligible for pin decoding
   bit          f15_arm = 0;     // a frame ended and no tick has passed without a pop since
   int unsigned f15_fmt[5], f15_byte[12], f15_div[2], f15_b2b = 0;   // covers of REQ-FUNC-015's whole frames
   // REQ-FUNC-004: a frame of 0x55 at 8N1 that starts in a load cycle, timed by the checker's own cycle count
@@ -411,7 +415,7 @@ module tb_row_chk #(
   logic [5:0]  x_st = '0;
   logic [31:0] x_baud = '0;
   logic [15:0] x_div = '0;
-  bit          x_txen = 0, x_tfon = 0, x_tfbit = 1, x_tfen = 0, x_tffmt = 0, x_fp = 0;
+  bit          x_txen = 0, x_tfon = 0, x_tfbit = 1, x_pinbit = 1, x_tfen = 0, x_tffmt = 0, x_fp = 0;
   int unsigned x_rxlvl = 0;
   logic [9:0]  x_head = '0;
   bit          x_rx = 0, x_rb = 0, x_rxen = 0, x_rprev = 1, x_rp = 0, x_sp = 0;   // receiver (FUNC-b): reference on,
@@ -497,7 +501,8 @@ module tb_row_chk #(
       tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
       m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
       prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST);
-      m_sent = 16'(uart_regs_pkg::BAUDDIV_RST); prev_req = 0; prev_ack = 0; tx_idle_prev = 1;
+      m_sent = 16'(uart_regs_pkg::BAUDDIV_RST); prev_req = 0; prev_ack = 0;
+      tx_idle_prev = 1; loopback_pin_prev = 0; tf_pin_loopback = 0;
       m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
@@ -586,6 +591,7 @@ module tb_row_chk #(
       if (done && !pwrite && r == R_VER) f23_rd++;
       x_ok = 1; x_trk = !strobe_run; x_int = int_exp[7:0]; x_en = m_en[7:0]; x_st = st_exp[5:0]; x_baud = m_baud;
       x_div = m_div; x_txen = tx_en_m; x_tfon = tf_on; x_tfbit = tf_on ? tf_bits[int'(tf_nt / 16)] : 1'b1;
+      x_pinbit = loopback_pin_prev || x_tfbit;
       x_tfen = tf_en; x_tffmt = tf_fmt; x_fp = fp_left > 0; x_rxlvl = lvl; x_head = (lvl > 0) ? rxq[0] : 10'h0;
 
       // REQ-FUNC-007: irq is the OR of the eight sources, each masked by its INT_EN bit
@@ -848,8 +854,12 @@ module tb_row_chk #(
       if (!strobe_run) begin
         if (tf_on) begin
           bi = int'(tf_nt / 16);
-          `R_CHECK(row, uart_tx === tf_bits[bi], $sformatf("uart_tx %b in bit %0d of %0d of the frame %b (tick %0d)",
-                   uart_tx, bi, tf_nb, tf_bits, tf_nt))
+          `R_CHECK(row, tx_serial === tf_bits[bi], $sformatf("internal TX %b in bit %0d of %0d of the frame %b (tick %0d)",
+                   tx_serial, bi, tf_nb, tf_bits, tf_nt))
+          if (loopback_pin_prev) tf_pin_loopback = 1;
+          `R_CHECK(row, uart_tx === (loopback_pin_prev ? 1'b1 : tf_bits[bi]),
+                   $sformatf("uart_tx %b in bit %0d of %0d (loopback %b, expected frame %b)",
+                             uart_tx, bi, tf_nb, loopback_pin_prev, tf_bits[bi]))
           if (en_clr) begin
             if (bi >= 1 && bi <= 8 && (tf_bits[8:1] >> bi) != (8'hFF >> bi)) f9_clr[1]++;   // a data bit, a 0 to come
             if (tf_par && bi == 9) f9_clr[2]++;                                                // the parity bit
@@ -863,8 +873,8 @@ module tb_row_chk #(
           end
         end else begin
           if (!tx_en_m && !tx_pop) rrow = "REQ-FUNC-008"; else if (e1_0) rrow = "REQ-ERR-001"; else rrow = "REQ-FUNC-015";
-          `R_CHECK(rrow, uart_tx === 1'b1,
-                   $sformatf("uart_tx %b with no frame in flight (TX_EN %b)", uart_tx, tx_en_m))
+          `R_CHECK(rrow, tx_serial === 1'b1 && uart_tx === 1'b1,
+                   $sformatf("TX internal %b, pin %b with no frame in flight (TX_EN %b)", tx_serial, uart_tx, tx_en_m))
         end
         if (tick && !tx_pop && !tf_on) f15_arm = 0;
         if (tf_end) begin                                   // the frame's last cycle (D-020)
@@ -899,7 +909,7 @@ module tb_row_chk #(
             if (tf_b2b) f15_b2b++;
             if (tf_fc != '0 && n_err == tf_err0)           // the frame carrying the changed field matched the reference in every cycle
               for (int f = 0; f < 3; f++) if (tf_fc == 3'(1 << f)) g12_tx[f]++;
-            if (dec_frm != 0)
+            if (dec_frm != 0 && !tf_pin_loopback)
               $fwrite(dec_frm, "%0d %0d %02h %0d %0d %0d %0d\n", tf_t0, $time, tf_byte, tf_cfg[2], tf_cfg[1], tf_cfg[0],
                       tf_div);
           end
@@ -913,7 +923,7 @@ module tb_row_chk #(
           if (tlvl == 1) f13[3]++;
           if (tlvl == 1 && f8_arm && !wr_tx) begin f8_fill++; f8_arm = 0; end   // the last filled byte leaves (in order: the tracker)
           if (en_clr) f9_clr[0]++;
-          tf_on  = 1; tf_nt = 0; tf_en = en_clr; tf_fmt = fmt_chg;
+          tf_on  = 1; tf_nt = 0; tf_en = en_clr; tf_fmt = fmt_chg; tf_pin_loopback = 0;
           tf_nb  = 10 + int'(m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB]) + int'(m_ctrl[uart_regs_pkg::CTRL_STOP2_LSB]);
           nxt    = (tq.size() > 0) ? tq[0] : 8'h0;
           tf_par = m_ctrl[uart_regs_pkg::CTRL_PARITY_EN_LSB];
@@ -1291,6 +1301,7 @@ module tb_row_chk #(
       // A two-flop PCLK synchronizer exposes the UART idle sample one
       // checker cycle later when both clocks share this bench's source.
       tx_idle_prev = tx_idle;
+      loopback_pin_prev = loopback_active;
     end
   end
 

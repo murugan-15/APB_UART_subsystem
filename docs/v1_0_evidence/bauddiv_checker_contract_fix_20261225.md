@@ -55,3 +55,28 @@ legal RX_THR range; invalid RX_THR plus LOOPBACK remains an error. The next
 focused `+stop_row=any` run reached `177340000 ps` and stopped on
 `REQ-FUNC-015` in the D4 TX frame monitor. This is now the first actionable
 failure; no clean cut or release claim is made.
+
+## Follow-up at `2602345`
+
+The D4 failure at 177340000 ps occurred immediately after the v1.0 loopback
+field became active. `uart_transmitter.sv` drives a raw serial stream for the
+internal receiver and registers the external pin high during loopback. The
+pin's hold-high response follows the loopback register by one cycle. The old
+`REQ-FUNC-015` monitor compared its frame bits only with the external pin.
+
+The fixture now checks the raw TX stream against the popped byte and frame
+format, and separately checks the external pin against the delayed loopback
+state. Its concurrent SVA checks both signals. Frames suppressed at the pin
+are excluded from the external pin decoder manifest. The focused run with
+`+stop_row=any` advanced past this TX mismatch and stopped at 177660000 ps on
+`REQ-FUNC-016`: the D4 receiver reference expects a frame while the DUT
+receiver remains idle. This is the next contract or RTL question to diagnose.
+The run is FAIL; REQ-FUNC-015 has not been qualified across a complete clean
+run or its full named plant set.
+
+A focused `tx_msb_first` plant initially failed to apply because its patch
+still named the pre-v1.0 external TX register assignment. Its context was
+updated for the v1.0 raw/external split. The plant then built and triggered
+`REQ-FUNC-015` at 610000 ps on a wrong internal data bit, before the clean
+run's receiver blocker. This is one attributable negative control, not a full
+clean/plant qualification of all REQ-FUNC-015 paths.
