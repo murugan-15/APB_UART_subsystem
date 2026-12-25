@@ -17,9 +17,9 @@
 //   Registers (REQ-IF-011): CTRL, BAUDDIV and INT_EN as the map stores a legal write (D-071), INT_STATUS's sticky
 //       bits TX_OVF, RX_OVR, FE, PE and TX_DONE (the clear of a W1C write, then the sets of the cycle: a set wins,
 //       D-042, D-049).
-//   BAUDDIV (REQ-FUNC-004 to -006, D-081): the held value (the last legal write), the pending flag (set by that write,
-//       cleared in the load cycle: the first cycle with the flag set and both state machines in IDLE as it starts,
-//       unless a write completes in it) and the divisor in use (the held value from the cycle after the load cycle).
+//   BAUDDIV (REQ-FUNC-004 to -006, D-115): the held value is captured when the PCLK mailbox sends its request;
+//       the UART apply acknowledgement changes the modeled active divisor, and the later PCLK completion clears
+//       the pending flag unless a new write completes in that cycle.
 //   RX timeout (REQ-FUNC-019, the count of REQ-TIM-001): baud ticks since the last push strobe or completing RXDATA
 //       read, against four character times of the format in CTRL now (640, 704, 768 ticks, D-061); the live source
 //       is that count at its limit with the model RX level above 0 (D-047).
@@ -82,6 +82,8 @@ module tb_row_chk #(
   // strobes and internal state (D-066, D-105)
   input  logic              tick,          // the baud tick
   input  logic [15:0]       div_use,       // the divisor in use, at the baud generator
+  input  logic              baud_mailbox_req, // source request, sampled after its PCLK edge
+  input  logic              baud_mailbox_ack, // destination apply acknowledgement
   input  logic              baud_mailbox_done, // PCLK-side four-phase acknowledge completion
   input  logic              tx_idle,       // the transmitter's state machine in IDLE
   input  logic              rx_idle,       // the receiver's state machine in IDLE
@@ -228,6 +230,9 @@ module tb_row_chk #(
   // BAUDDIV (REQ-FUNC-004 to -006) and the RX timeout count (REQ-FUNC-019)
   bit          m_pend = 0;
   logic [15:0] m_div = 16'(uart_regs_pkg::BAUDDIV_RST);
+  logic [15:0] m_sent = 16'(uart_regs_pkg::BAUDDIV_RST);
+  bit          prev_req = 0, prev_ack = 0;
+  bit          tx_idle_prev = 1;
   int unsigned m_tmo = 0;
   // TX frame tracker (REQ-FUNC-008, -009, -012, -013, -015)
   logic [7:0]  tq[$];           // accepted TX bytes not yet popped
@@ -490,7 +495,9 @@ module tb_row_chk #(
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
       tx_m = 0; m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
       m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
-      prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST); m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
+      prev_done = 0; m_pend = 0; m_div = 16'(uart_regs_pkg::BAUDDIV_RST);
+      m_sent = 16'(uart_regs_pkg::BAUDDIV_RST); prev_req = 0; prev_ack = 0; tx_idle_prev = 1;
+      m_tmo = 0; tf_on = 0; lt_on = 0; f15_arm = 0;
       ccyc = 0; fp_left = 0; rd_err = 0; baud_wr = 0; baud_zero = 0; baud_any = 0; f8_arm = 0; ver_wr = 0; live_w1 = 0; m_prev2 = 0;
       foreach (w1c_pend[i]) begin w1c_pend[i] = -1; meet_pend[i] = 0; end
       x_ok = 0;
@@ -529,15 +536,18 @@ module tb_row_chk #(
       wr_tx = done && pwrite && r == R_TX;
       thr   = int'(m_ctrl[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]);
       tx_en_m = m_ctrl[uart_regs_pkg::CTRL_TX_EN_LSB];
-      // D-115: the held value remains pending until the four-phase BAUDDIV
-      // mailbox acknowledge returns to PCLK.  The UART domain has already
-      // enforced its idle load condition; this pulse is the PCLK-visible
-      // completion event that clears the software-visible pending state.
-      ld    = m_pend && (baud_mailbox_done || div_use == m_baud[15:0]);
+      // Capture the held value when the PCLK mailbox sends it. The UART-domain
+      // acknowledgement marks the separate active-divisor apply event; the
+      // later PCLK completion clears only the software-visible pending bit.
+      if (baud_mailbox_req && !prev_req) m_sent = m_baud[15:0];
+      ld = baud_mailbox_ack && !prev_ack;
+      if (ld) m_div = m_sent;
+      prev_req = baud_mailbox_req;
+      prev_ack = baud_mailbox_ack;
       // the registers as the cycle starts (the model of REQ-FUNC-001, -006, -017 to -019)
       int_exp = 32'({m_sticky, m_tmo >= tmo_lim(m_ctrl) && lvl > 0, lvl >= thr, tlvl == 0});
       lim     = tmo_lim(m_ctrl);                            // the RX timeout limit as the cycle starts (D-061)
-      st_exp  = 32'({m_pend, tlvl == 0 && tx_idle, lvl == DEPTH, lvl == 0, tlvl == DEPTH, tlvl == 0});
+      st_exp  = 32'({m_pend, tlvl == 0 && tx_idle_prev, lvl == DEPTH, lvl == 0, tlvl == DEPTH, tlvl == 0});
       msk     = int_exp[7:0] & m_en[7:0];
       // REQ-RST-001: the first cycle after the release is still in reset; the first Setup cycle after it; the first
       // read of each register returns its reset value (a write first ends the claim: the value is then the write's)
@@ -1107,10 +1117,9 @@ module tb_row_chk #(
         e10_irq = 0;
       end
       m_sticky = (m_sticky & ~clr) | sets;
-      // BAUDDIV: the load cycle moves the held value into use; a write in it stays held (the last write wins)
-      if (ld) m_div = m_baud[15:0];
+      // A completed PCLK acknowledge clears pending unless this cycle writes a newer value.
       if (done && legal && pwrite && r == R_BAUD) m_pend = 1;
-      else if (ld) m_pend = 0;
+      else if (baud_mailbox_done) m_pend = 0;
       if ((wr_tx && tx_en_m) || en_clr) f8_arm = 0;        // a write with TX_EN 1, or TX_EN cleared: not the cell's
                                                            // fill, enable and drain (FAF-01)
       if (done && legal && pwrite) begin
@@ -1281,6 +1290,9 @@ module tb_row_chk #(
                  $sformatf("receiver pushed %h, the line carried %h", str_rx[0], mon_rx[0]))
         void'(mon_rx.pop_front()); void'(str_rx.pop_front());
       end
+      // A two-flop PCLK synchronizer exposes the UART idle sample one
+      // checker cycle later when both clocks share this bench's source.
+      tx_idle_prev = tx_idle;
     end
   end
 

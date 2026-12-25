@@ -51,7 +51,9 @@ module tb_apb_uart_bench #(
   tb_row_chk #(.DEPTH(DEPTH), .ADDR_W(ADDR_W), .LITE(LITE)) u_chk (
     .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .uart_rx(uart_rx), .irq(irq),
-    .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .baud_mailbox_done(u_dut.baud_mailbox_done), .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
+    .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .baud_mailbox_req(u_dut.u_baud_cdc.req_q),
+    .baud_mailbox_ack(u_dut.u_baud_cdc.ack_q), .baud_mailbox_done(u_dut.baud_mailbox_done),
+    .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
     .tx_pop(u_dut.tx_pop), .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata), .rx_s(u_dut.rx_line),
     .tx_lvl(u_dut.u_tx_fifo.wlevel), .rx_lvl(u_dut.u_rx_fifo.rlevel),
     .strobe_run(strobe_run), .lc_on(lc_on), .lc_bit(lc_bit), .lc_par_en(lc_par_en), .lc_par_odd(lc_par_odd), .lc_stop2(lc_stop2)

@@ -13,3 +13,26 @@ when the pending write, both UART state machines idle, and the acknowledge
 completion are all visible. This preserves last-write-wins, same-cycle writes,
 the held readback versus active divisor distinction, and all existing checks and
 coverage. Production RTL is unchanged.
+
+## Follow-up at `65a83c2`
+
+The preceding correction still used PCLK completion to predict the active
+divisor. Reproducing `+stop_row=any` showed its first failure at 260000 ps:
+`div_use=1`, model `54`, held `1`, pending `1`. `REQ-TIM-003` failures after that
+were consequences of the stale divisor model.
+
+The checker now captures the held value on the mailbox request edge and
+updates its active divisor model on the UART apply acknowledgement edge. PCLK
+completion alone clears the modeled pending bit. The first focused rerun moved
+past BAUDDIV and stopped at 173390000 ps on STATUS.TX_IDLE. The fixture now
+models the PCLK synchronized idle observation one checker cycle later; the
+second focused rerun moved past that and stopped at 173770000 ps on
+`REQ-ERR-016`: this older checker still rejects LOOPBACK=1, although D-057
+allows it in v1.0. The directed simulation remains FAIL. These runs establish
+only the absence of an earlier reported BAUDDIV mismatch, not a full pass or
+mutant qualification.
+
+The remaining checker still has pre-v1.0 assumptions. Reconcile its legality,
+readback, FIFO visibility, IRQ and timeout models against the v1.0 CDC RTL and
+decisions before the full clean cut. Use the first attributable failure per
+iteration and keep production behavior unchanged absent a separate diagnosis.
