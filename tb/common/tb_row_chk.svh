@@ -224,6 +224,8 @@ module tb_row_chk #(
 
   // ---- reference model ----------------------------------------------------------------------------------------------
   logic [9:0]  rxq[$];          // expected RX FIFO entries
+  int unsigned rx_writes = 0, rx_reads_visible = 0;
+  bit [2:0]    rx_read_pipe = '0; // APB pop reaches UART write side after two synchronizer flops
   logic [7:0]  txq[$];          // accepted TX bytes not yet seen on uart_tx
   int unsigned tx_m = 0;        // model TX level
   int unsigned tx_writes = 0, tx_pops_visible = 0;
@@ -478,8 +480,8 @@ module tb_row_chk #(
   endfunction
 
   always @(negedge pclk) begin : cycle
-    int          r, p, lvl, tlvl, wvl, thr, bi;
-    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg, tx_full_m;
+    int          r, p, lvl, tlvl, wvl, rx_wvl, thr, bi;
+    logic        acc, done, legal, rd_rx, wr_tx, keep, ovr, ovf0, ld, tx_en_m, tf_end, done_ev, en_clr, fmt_chg, tx_full_m, rx_full_m;
     logic [9:0]  head;
     logic [7:0]  nxt, msk;
     logic [7:3]  sets;        // TX_DONE, PE, FE, RX_OVR, TX_OVF set this cycle
@@ -502,6 +504,7 @@ module tb_row_chk #(
     logic [31:0] rb_exp;
     if (presetn !== 1'b1) begin
       rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
+      rx_writes = 0; rx_reads_visible = 0; rx_read_pipe = '0;
       tx_m = 0; tx_writes = 0; tx_pops_visible = 0; tx_pop_pipe = '0;
       m_ctrl = uart_regs_pkg::CTRL_RST; m_baud = uart_regs_pkg::BAUDDIV_RST; m_en = 32'h0;
       m_sticky = '0; last_v = 0; tag_head = 0; rd6_lvl = -1; l2_push = 0; rb_pair = -1; rb_mask = '0; unn_reg = -1;
@@ -539,6 +542,8 @@ module tb_row_chk #(
       p     = pair_of(pwrite, r);
       legal = legal_of(pwrite, r, pwdata);
       lvl   = rxq.size();
+      if (!strobe_run) rx_reads_visible += int'(rx_read_pipe[2]);
+      rx_wvl = strobe_run ? lvl : int'(rx_writes - rx_reads_visible);
       tlvl  = int'(tx_m);
       // The APB write side sees a UART pop only after its Gray read pointer
       // crosses two flops. The checker runs before the next rising edge, so
@@ -550,6 +555,7 @@ module tb_row_chk #(
       dt    = int'(tx_lvl);
       dr    = int'(rx_lvl);
       rd_rx = done && !pwrite && r == R_RX;
+      rx_full_m = strobe_run ? (lvl == DEPTH && !rd_rx) : (rx_wvl == DEPTH);
       wr_tx = done && pwrite && r == R_TX;
       thr   = int'(m_ctrl[uart_regs_pkg::CTRL_RX_THR_LSB +: 9]);
       tx_en_m = m_ctrl[uart_regs_pkg::CTRL_TX_EN_LSB];
@@ -792,8 +798,10 @@ module tb_row_chk #(
         if (rd6_lvl == 2 && l2_push && lvl > 0) c6_l2push++;
         rd6_lvl = lvl; l2_push = 0;
       end
-      ovr  = rx_push && lvl == DEPTH && !rd_rx;
-      keep = rx_push && !ovr;
+      // A same-cycle APB read cannot free the UART write side until its
+      // read pointer crosses the CDC synchronizer.
+      ovr  = rx_push && rx_full_m;
+      keep = rx_push && !rx_full_m;
       // REQ-ERR-008 to -010, -013: an overrun (the next DEPTH reads are compared under REQ-ERR-008) and the stored errors
       if (ovr) begin
         ce8[0]++;
@@ -811,7 +819,7 @@ module tb_row_chk #(
       if (e8_prev && rd_rx) ce8[3]++;                          // an overrun in the cycle before a completing read
       e8_prev = ovr;
       if (rx_push) e8_fp = 0;
-      if (rd_rx && lvl == DEPTH && rx_push) begin e8_fp = 1; ce8[5]++; end   // a push beside a read at full: no overrun
+      if (rd_rx && lvl == DEPTH && rx_push) begin e8_fp = 1; ce8[5]++; end   // full/read/push overlap; CDC mode overruns
       if (keep || rd_rx) e8_chain = 0;
       if (keep && rx_push_data[9:8] != 2'b00) begin
         if (rx_push_data[9:8] == 2'b01) ce13[0]++;
@@ -829,6 +837,10 @@ module tb_row_chk #(
         rxq.push_back(rx_push_data);
         if (rd_rx && lvl == 0) tag_head = 1;
         if (rd6_lvl == 2) l2_push = 1;
+      end
+      if (!strobe_run) begin
+        if (keep) rx_writes++;
+        rx_read_pipe = {rx_read_pipe[1:0], rd_rx && lvl > 0};
       end
       if (rx_push && lc_on) str_rx.push_back(rx_push_data[7:0]);
 

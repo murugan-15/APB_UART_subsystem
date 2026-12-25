@@ -120,3 +120,22 @@ The focused run passed the old `REQ-ERR-001` failure and stopped at 215430000
 ps on `REQ-FUNC-007`: IRQ 0 versus the checker's expected RX overrun source.
 The directed run remains FAIL; named TX overflow plants and the full clean run
 remain unqualified.
+
+## Follow-up at `979b0e3`
+
+The first RXDATA mismatch was 235200000 ps: the checker expected D1 but the
+DUT returned D2. A bounded D4 trace showed a simultaneous D1 push and APB
+read at 233160000 ps with UART-side RX FIFO write level 4 and full asserted;
+the FIFO dropped D1. At 234920000 ps D2 arrived with write level 3 and full
+deasserted, so it was stored. The old checker assumed the same-cycle APB read
+freed UART-side write space and kept D1. Temporary trace instrumentation was
+removed after the diagnosis.
+
+The checker now tracks accepted UART writes and a delayed APB read-pointer
+view for the RX FIFO write-side full decision. Its forced-strobe replay keeps
+its original single-domain contract. The focused run passed the old D1/D2
+ordering mismatch and stopped at 250550000 ps on `REQ-FUNC-007`: IRQ 0 while
+the checker predicts enabled FE/PE event bits. This is the next PCLK event-CDC
+sampling contract to inspect. Run D's pre-v1.0 full-plus-read expectation also
+needs review before a complete directed PASS. No named plant or release cut
+is credited from this focused failure run.
