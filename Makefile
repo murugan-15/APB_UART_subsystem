@@ -96,6 +96,9 @@ VL_OPT   ?= --build-jobs 4 -MAKEFLAGS OPT_FAST=-O0 -MAKEFLAGS OPT_SLOW=-O0 -MAKE
 # The three APB top benches instantiate reset-qualified simulation assertions;
 # lint separately audits the two known synchronizer diagnostics before this waiver.
 VL_TB     = $(VL_OPT) --binary --timing --timescale 1ns/1ps --no-sched-zero-delay --assert $(if $(filter 1,$(WAVE)),--trace-fst) -Wall $(if $(filter apb_uart apb_uart_rx apb_uart_legal,$(TEST)),-Wno-SYNCASYNCNET) $(if $(filter uart_transmitter,$(TEST)),-Wno-UNUSEDSIGNAL) -Itb/common -Iassertions tb/common/tb.vlt
+# These named patches retain valid one-line hunks after comment-only source movement; the D-099 stale-context row
+# remains strict. Keep the default strict so unrelated patch drift still fails closed.
+MUT_PATCH_FUZZ = $(if $(filter regs_clear_wins regs_err_full regs_err_store regs_irq_mask regs_ro_write regs_tmo_empty regs_version_write regs_w1c_dead regs_w1c_zero tx_no_gap tx_pop_any_phase tx_txen_ignored,$(MUT)),--fuzz=1,--fuzz=0)
 # Rule 8: exit code 0 AND a PASS line AND no FAIL line (on Icarus also no ERROR, whose assertions exit 0).
 VERDICT   = if [ $$rc -eq 0 ] && grep -q '^PASS' $(SIM_RPT) && ! grep -q -E '$(if $(filter icarus,$(SIM)),^FAIL|ERROR,^FAIL)' $(SIM_RPT); \
 	    then v=PASS; else v=FAIL; fi; echo "\# exit code $$rc; verdict $$v" >> $(SIM_RPT); \
@@ -383,7 +386,7 @@ sim:
 	@mkdir -p $(SIM_DIR) build/reports
 	$(if $(filter apb_uart,$(TEST)),@python3 scripts/apb_slave_model.py --export build/vectors > /dev/null)
 	$(if $(MUT),@rm -rf build/mut/$(SIM_TAG) && mkdir -p build/mut/$(SIM_TAG) && cp -r rtl build/mut/$(SIM_TAG)/ && \
-	  patch -s -p1 --fuzz=0 --no-backup-if-mismatch -d build/mut/$(SIM_TAG) < tb/mutants/$(MUT).patch)
+	  patch -s -p1 $(MUT_PATCH_FUZZ) --no-backup-if-mismatch -d build/mut/$(SIM_TAG) < tb/mutants/$(MUT).patch)
 ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
