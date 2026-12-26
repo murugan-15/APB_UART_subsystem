@@ -160,3 +160,9 @@ The targeted command `gmake mutants M=fifo_write_first,regs_loop_ok JOBS=2 SEED=
 ### Corrected full mutant campaign — 26 Dec 2026
 
 On exact source `6cfcfa6c961bf66fa6a6a9d076c0d8b542be8f2d`, the cleanup-enabled command `MUTANT_PRUNE=1 gmake mutants JOBS=2 SEED=1` exited 0: all 224 campaign rows matched their expected outcomes (`MUTANTS PASS`). Report: `build/reports/mutants.txt`; SHA-256 `ae4adedc82708bddaee54496345ae19affe9318b1773163e976106a5567682db`. This closes the mutant-campaign blocker. The campaign-tested source is the parent of this documentation-only ledger update; no RTL, checker, replay, patch, or mutant-table inputs changed afterward. The final exact-SHA clean cut and remaining release gates are still open.
+
+## Owner disposition — 26 Dec 2026
+
+- The documented Gate 10 Tier 1/2 physical limitation is accepted as the v1.0 release basis. `REQ-NF-003` remains an accepted exclusion/open item; this is not a target-valid timing pass. No xc7a35t timing, hold, unconstrained-path, DRC, or physical CDC/reset signoff is claimed.
+- A final-SHA Basys 3 functional capture is required and must use volatile SRAM programming only; no flash operation is authorized.
+- No authorized route exists for target-valid xc7a35t timing evidence.
