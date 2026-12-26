@@ -12,4 +12,16 @@
 +      if (pop_act)  rd_q <= rd_q + ((WIDTH == 10 && level >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1));
      end
    end
- 
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -136,2 +136,2 @@
+-      rbin_q  <= rbin_q + LVL_W'(1);
+-      rgray_q <= (rbin_q + LVL_W'(1)) ^ ((rbin_q + LVL_W'(1)) >> 1);
++      rbin_q  <= rbin_q + ((WIDTH == 10 && rlevel >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1));
++      rgray_q <= (rbin_q + ((WIDTH == 10 && rlevel >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1))) ^ ((rbin_q + ((WIDTH == 10 && rlevel >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1))) >> 1);
+@@ -146,2 +146,2 @@
+-      rbin_q  <= rbin_q + LVL_W'(1);
+-      rgray_q <= (rbin_q + LVL_W'(1)) ^ ((rbin_q + LVL_W'(1)) >> 1);
++      rbin_q  <= rbin_q + ((WIDTH == 10 && rlevel >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1));
++      rgray_q <= (rbin_q + ((WIDTH == 10 && rlevel >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1))) ^ ((rbin_q + ((WIDTH == 10 && rlevel >= LVL_W'(2)) ? LVL_W'(2) : LVL_W'(1))) >> 1);

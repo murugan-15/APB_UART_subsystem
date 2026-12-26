@@ -12,3 +12,9 @@
    assign push_act = push && (!full || pop_act);
  
    // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -91 +91 @@
+-  assign pop_act  = pop && !empty;
++  assign pop_act  = pop;

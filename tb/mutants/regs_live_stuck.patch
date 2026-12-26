@@ -4,9 +4,9 @@
 # Planted: a write of 1 to INT_STATUS[2:0] is stored (REQ-FUNC-019, live_stuck).
 --- a/rtl/uart_regs.sv
 +++ b/rtl/uart_regs.sv
-@@ -137,7 +137,11 @@
-   assign sets[5]  = rx_keep && rx_push_err[0];                                            // FE
-   assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
+@@ -143,7 +143,11 @@
+   assign sets[5]  = CDC_MODE ? event_fe : (rx_keep && rx_push_err[0]);                  // FE
+   assign sets[6]  = CDC_MODE ? event_pe : (rx_keep && rx_push_err[1]);                  // PE
    assign sets[7]  = tx_done;                                                              // TX_DONE
 -  assign int_status = 32'({sticky_q, live});
 +  logic [2:0] stuck_q;

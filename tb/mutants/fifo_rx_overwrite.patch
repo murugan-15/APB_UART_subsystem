@@ -12,3 +12,14 @@
    end
  
    always_ff @(posedge clk or negedge rst_n) begin
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -102,0 +103 @@
++    else if (push && full && WIDTH == 10) mem_q[wbin_q[AW-1:0] - AW'(1)] <= wdata;
+
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -108 +108 @@
+-    .wclk(clk_uart), .wrst_n(u_rst_n), .push(rx_push && !rx_full_u), .wdata(rx_wdata),
++    .wclk(clk_uart), .wrst_n(u_rst_n), .push(rx_push), .wdata(rx_wdata),

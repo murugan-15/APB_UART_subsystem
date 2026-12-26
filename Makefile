@@ -422,7 +422,7 @@ mutants:
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
 	  printf '%-19s %-14s %-14s %-12s %-12s %s\n' mutant plant test row expect result; \
 	  grep -v -E '^[[:space:]]*(#|$$)' tb/mutants/mutants.txt | awk -v m='$(M)' 'm == "" || index("," m ",", "," $$1 ",") { print NR, $$0 }' | \
-	    SEED=$(SEED) REUSE=$(REUSE) xargs -P $(JOBS) -L 1 sh -c 'n=$$0; scripts/mutant_row.sh "$$@" > build/mutrows/$$(printf %05d $$n).txt' \
+	    SEED=$(SEED) REUSE=$(REUSE) MAKE=$(MAKE) xargs -P $(JOBS) -L 1 sh -c 'n=$$0; scripts/mutant_row.sh "$$@" > build/mutrows/$$(printf %05d $$n).txt' \
 	    || rc=1; \
 	  cat build/mutrows/*.txt; \
 	  if [ $$rc -eq 0 ]; then echo "MUTANTS PASS (every outcome as expected)"; else echo "MUTANTS FAIL"; fi; exit $$rc; \

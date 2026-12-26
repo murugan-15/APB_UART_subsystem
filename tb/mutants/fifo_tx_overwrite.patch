@@ -31,3 +31,8 @@
    assign tx_wdata = pwdata[7:0];
  
    // Live sources and the sticky sets (D-042, D-046 to D-049, D-063).
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -102,0 +103 @@
++    else if (push && full && WIDTH == 8) mem_q[wbin_q[AW-1:0] - AW'(1)] <= wdata;
