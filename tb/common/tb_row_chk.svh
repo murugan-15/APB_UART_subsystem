@@ -226,11 +226,15 @@ module tb_row_chk #(
 
   // ---- reference model ----------------------------------------------------------------------------------------------
   logic [9:0]  rxq[$];          // expected RX FIFO entries
+  localparam logic [1:0] RX_ROW_NORMAL = 2'd0, RX_ROW_OVERRUN = 2'd1,
+                         RX_ROW_STALE_FULL = 2'd2, RX_ROW_FULL_POP = 2'd3;
+  logic [1:0]  rxq_row[$];      // requirement provenance for each queued byte's first data comparison
   bit          rx_uart_read_s0 = 0, rx_uart_read_s1 = 0, rx_uart_read_s2 = 0;
   int unsigned rx_uart_writes = 0, rx_uart_reads = 0;
   int unsigned rx_pclk_visible = 0;
   bit [2:0]    rx_write_pipe = '0; // accepted UART pushes cross to PCLK before affecting timeout IRQ visibility
   logic [9:0]  rx_write_data_pipe[3]; // the corresponding accepted data, held through the same pointer-crossing delay
+  logic [1:0]  rx_write_row_pipe[3];  // keep each accepted byte's comparison owner through that same crossing
   bit          rx_full_meta = 0, rx_full_pclk = 0; // UART-side full status crosses independently into PCLK
   logic [7:0]  txq[$];          // accepted TX bytes not yet seen on uart_tx
   int unsigned tx_m = 0;        // PCLK-visible TX occupancy
@@ -527,11 +531,14 @@ module tb_row_chk #(
     logic ctrl_req_old, ctrl_ack_old, ctrl_req_meta_old, ctrl_req_sync_old, ctrl_ack_meta_old;
     logic baud_req_old, baud_ack_old, baud_req_meta_old, baud_req_sync_old, baud_ack_meta_old;
     if (presetn !== 1'b1) begin
-      rxq.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
+      rxq.delete(); rxq_row.delete(); txq.delete(); mon_rx.delete(); str_rx.delete(); tq.delete();
       rx_uart_read_s0 = 0; rx_uart_read_s1 = 0; rx_uart_read_s2 = 0;
       rx_uart_writes = 0; rx_uart_reads = 0;
       rx_pclk_visible = 0; rx_write_pipe = '0;
-      foreach (rx_write_data_pipe[i]) rx_write_data_pipe[i] = '0;
+      foreach (rx_write_data_pipe[i]) begin
+        rx_write_data_pipe[i] = '0;
+        rx_write_row_pipe[i] = RX_ROW_NORMAL;
+      end
       rx_full_meta = 0; rx_full_pclk = 0;
       tx_m = 0; tx_uart_m = 0; tx_writes = 0; tx_pops_visible = 0;
       tx_write_pipe = '0; tx_pop_pipe = '0;
@@ -583,7 +590,11 @@ module tb_row_chk #(
       legal = legal_of(pwrite, r, pwdata);
       // A byte enters the PCLK-visible queue only when its accepted write
       // pointer has completed the same three-checker-edge crossing.
-      if (rx_write_pipe[2]) rxq.push_back(rx_write_data_pipe[2]);
+      if (rx_write_pipe[2]) begin
+        rxq.push_back(rx_write_data_pipe[2]);
+        rxq_row.push_back(rx_write_row_pipe[2]);
+      end
+      assert (rxq_row.size() == rxq.size()) else $fatal(1, "RX model provenance queue size mismatch");
       lvl   = rxq.size();
       if (!strobe_run) m_tmo_restart_pending += int'(m_tmo_restart_pipe[2]);
       tlvl  = int'(tx_m);
@@ -823,7 +834,7 @@ module tb_row_chk #(
       end
 
       // RX: REQ-IF-003, -005, -006, REQ-FUNC-002, -003, REQ-ERR-008
-      x_e8 = e8_left > 0;
+      x_e8 = (lvl > 0 && rxq_row[0] == RX_ROW_OVERRUN);
       if (rd_rx && lvl == 0) e3_kind = rx_push ? 1 : 0;      // REQ-ERR-003: an empty read (its STATUS read and byte follow)
       if (rd_rx && lvl == 0) e3_st = 0;
       if (rd_rx) begin
@@ -835,8 +846,8 @@ module tb_row_chk #(
         end else begin
           head = rxq[0];
           nxt  = (lvl >= 2) ? 8'(rxq[1]) : 8'h0;      // a cast, not a select: Icarus 13.0 selects no bits of an element
-          if (fp_left > 0) row = "REQ-FUNC-002";
-          else if (e8_left > 0) row = "REQ-ERR-008";             // the DEPTH reads after an overrun (REQ-ERR-008)
+          if (fp_left > 0 || rxq_row[0] == RX_ROW_FULL_POP) row = "REQ-FUNC-002";
+          else if (rxq_row[0] == RX_ROW_OVERRUN) row = "REQ-ERR-008";
           else row = "REQ-IF-005";
           if (prdata[7:0] === head[7:0]) `R_CHECK(row, 1'b1, "")
           else if (fp_left == 0 && e8_left == 0 && ((lvl >= 2 && prdata[7:0] === nxt) || (last_v && prdata[7:0] === last_rd)))
@@ -854,6 +865,7 @@ module tb_row_chk #(
           last_rd = prdata[7:0]; last_v = 1;
           if (e8_left > 0) e8_left--;
           void'(rxq.pop_front());
+          void'(rxq_row.pop_front());
         end
         if (fp_left > 0) begin
           fp_left--;
@@ -875,6 +887,15 @@ module tb_row_chk #(
         if (rx_push_data[7:0] != 8'(rxq[DEPTH-1])) ce8[2]++;  // a cast (Icarus 13.0)
         if (e8_fp) ce8[4]++;                                  // the first completion after a read of a full FIFO with a push
         e8_left = DEPTH; e8_chain = 1;
+        // Attribute preservation checks to the bytes already accepted before
+        // this overrun. Later accepted writes keep their own normal data-row
+        // provenance and cannot make an unrelated dropped write look like an
+        // overrun overwrite.
+        foreach (rxq_row[i])
+          if (rxq_row[i] == RX_ROW_NORMAL) rxq_row[i] = RX_ROW_OVERRUN;
+        foreach (rx_write_row_pipe[i])
+          if (rx_write_pipe[i] && rx_write_row_pipe[i] == RX_ROW_NORMAL)
+            rx_write_row_pipe[i] = RX_ROW_OVERRUN;
         if (rx_push_data[9:8] != 2'b00) begin
           e10_pend = 1; e10_irq = 1;
           if (m_sticky[6:5] == 2'b00) ce10[int'(rx_push_data[9:8]) - 1]++;
@@ -918,6 +939,14 @@ module tb_row_chk #(
       rx_write_data_pipe[2] = rx_write_data_pipe[1];
       rx_write_data_pipe[1] = rx_write_data_pipe[0];
       rx_write_data_pipe[0] = keep ? rx_push_data : '0;
+      rx_write_row_pipe[2] = rx_write_row_pipe[1];
+      rx_write_row_pipe[1] = rx_write_row_pipe[0];
+      if (keep && rd_rx && rx_full_pclk && !rx_full_source)
+        rx_write_row_pipe[0] = RX_ROW_STALE_FULL;
+      else if (keep && rd_rx && lvl == DEPTH)
+        rx_write_row_pipe[0] = RX_ROW_FULL_POP;
+      else
+        rx_write_row_pipe[0] = RX_ROW_NORMAL;
       if (rx_push && lc_on) str_rx.push_back(rx_push_data[7:0]);
 
       // TX: REQ-IF-007
@@ -946,8 +975,8 @@ module tb_row_chk #(
                                          | uart_regs_pkg::CTRL_STOP2_MSK)) != 0;
       tf_end  = 1'b0;
       done_ev = 1'b0;
-      if (tf_en) row = "REQ-FUNC-009";
-      else if (tf_fmt) row = "REQ-FUNC-012";
+      if (tf_fmt) row = "REQ-FUNC-012";
+      else if (tf_en) row = "REQ-FUNC-009";
       else if (e1_0) row = "REQ-ERR-001";                    // after a write at full, before the queue gains a byte
       else row = "REQ-FUNC-015";
       if (!strobe_run) begin
@@ -1016,7 +1045,7 @@ module tb_row_chk #(
           tf_on = 0;
         end
         if (tx_pop) begin
-          `R_CHECK((tf_fmt && !tf_en) ? "REQ-FUNC-012" : "REQ-FUNC-009", !tf_on, "shifter pop while a frame is in flight")
+          `R_CHECK(tf_fmt ? "REQ-FUNC-012" : "REQ-FUNC-009", !tf_on, "shifter pop while a frame is in flight")
           `R_CHECK("REQ-FUNC-015", tick === 1'b1, "shifter pop in a cycle with no baud tick")
           `R_CHECK("REQ-FUNC-008", tx_en_m === 1'b1, "shifter pop with TX_EN 0")
           if (tlvl == 1) f13[3]++;
