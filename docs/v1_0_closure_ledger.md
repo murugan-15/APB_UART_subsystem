@@ -145,3 +145,14 @@ This section supersedes the FIFO, semantic-rebind, activation, and wrong-detecto
 | Wrong-detector rows | The parity-live fault is owned by REQ-ERR-012. The live-format TX fault is owned by REQ-FUNC-012; checker priority and the corresponding SVA conditions now preserve that row when the same control write also clears TX_EN. | `rx_odd_live`: REQ-ERR-012 caught. `tx_fmt_live`: REQ-FUNC-012 caught in patch and SVA-only runs. |
 
 `git diff --check` passes. No full mutant campaign was run; these results qualify only the listed targeted rows and their stated clean controls. The candidate must still receive a clean-cut/full-campaign pass and the remaining release gates before any v1.0 completion claim.
+
+### Full campaign follow-up and binding closure — 26 Dec 2026
+
+The cleanup-enabled campaign on `251f393b14c524731869dc74bbb7a26061ddfabf` completed without disk exhaustion, but exited 2 with two `MISSED` rows: primitive `regs_loop_ok` under `rule-18` and APB `fifo_write_first` under `REQ-IF-005`. The earlier fullpop, empty-nolap, overflow-pop, and wrong-detector rows were caught in that same run.
+
+| Mutant | Evidence-based cause | Binding/control and targeted result |
+|---|---|---|
+| `regs_loop_ok` | The changed `!CDC_MODE` clause has no effect in the standalone `uart_regs` test (`CDC_MODE=0`). The behavior is the v1.0 APB contract with `CDC_MODE=1`, checked by REQ-ERR-016. | Removed the inactive primitive row and retained one APB patch row plus the APB SVA twin. Clean APB control passed; targeted patch and SVA rows each reported `REQ-ERR-016 caught`. |
+| `fifo_write_first` | In the APB top, the wrapper masks a push while the UART FIFO is locally full, so the mutation's `full && push` mux condition is not reached through the async FIFO. The synchronous primitive has an actual same-edge full/push/pop case. | Rebound the row to `TEST=uart_fifo`, whose existing head-data comparison checks that case. Clean primitive passed 499,446 checks; mutant failed at 90,000 ps with `rdata 0xe7`, expected `0x3f`, count 4. |
+
+The targeted command `gmake mutants M=fifo_write_first,regs_loop_ok JOBS=2 SEED=1` passed all three rows (FIFO patch, APB LOOPBACK patch, APB LOOPBACK SVA). Clean APB replay also passed. No production RTL changed. The full campaign must now be rerun once with per-row pruning on the corrected table; this targeted pass is not a full-campaign verdict.

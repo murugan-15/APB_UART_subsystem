@@ -114,7 +114,6 @@ regs_err_store      patch                uart_regs     rule-18  caught
 regs_version_depth  patch                uart_regs     rule-18  caught
 regs_idle_fifo      patch                uart_regs     rule-18  caught
 regs_thr_edge       patch                uart_regs     rule-18  caught
-regs_loop_ok        patch                uart_regs     rule-18  caught
 regs_sync_rst       patch                uart_regs     rule-18  caught
 # fifo_push_full is a boundary mutation: the APB plant removes both redundant full guards (wrapper and async FIFO),
 # because changing either guard alone is unobservable at this top; run E fills RX and sends one extra frame at full.
@@ -135,7 +134,9 @@ regs_err_full       patch                apb_uart      REQ-IF-002   caught
 fifo_stale_read     patch                apb_uart      REQ-IF-003   caught
 regs_err_rxread     patch                apb_uart      REQ-IF-004   caught
 regs_head_wrong     patch                apb_uart      REQ-IF-005   caught
-fifo_write_first    patch                apb_uart      REQ-IF-005   caught
+# The APB wrapper masks UART pushes when uart_async_fifo is locally full; write-first is therefore checked at the
+# standalone synchronous FIFO, where full+push+pop is an actual same-edge input combination.
+fifo_write_first    patch                uart_fifo     rule-18  caught
 top_rx_store_corrupt patch               apb_uart      REQ-IF-005   caught
 fifo_pop_two        patch                apb_uart      REQ-IF-006   caught
 regs_push_corrupt   patch                apb_uart      REQ-IF-007   caught
@@ -264,6 +265,7 @@ regs_drop_sets_err  patch                apb_uart      REQ-ERR-010  caught
 regs_no_err_flag    patch                apb_uart      REQ-ERR-013  caught
 regs_baud0_ok       patch                apb_uart      REQ-ERR-014  caught
 regs_thr0_ok        patch                apb_uart      REQ-ERR-015  caught
+# LOOPBACK acceptance is a CDC_MODE=1 contract; uart_regs' standalone test uses CDC_MODE=0 and cannot activate it.
 regs_loop_ok        patch                apb_uart      REQ-ERR-016  caught
 rx_tmo_768          patch                apb_uart      REQ-TIM-001  caught
 rx_tmo_drop         patch                apb_uart      REQ-TIM-002  caught
