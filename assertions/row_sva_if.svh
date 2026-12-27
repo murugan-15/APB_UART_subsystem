@@ -68,6 +68,9 @@
     else sva_fail("REQ-IF-012", $sformatf("rx_rd %b, completing RXDATA read request %b (PSEL %b PENABLE %b PREADY %b PWRITE %b PADDR %h)",
                                            rx_rd, s_if_rxdata_read,
                                            psel, penable, pready, pwrite, paddr));
+  a_if012_no_tx_push_without_write: assert property (x_run && tx_push |-> s_if_txdata_write)
+    else sva_fail("REQ-IF-012", $sformatf("tx_push %b outside a completing TXDATA write (PSEL %b PENABLE %b PREADY %b PWRITE %b PADDR %h)",
+                                           tx_push, psel, penable, pready, pwrite, paddr));
 
   // REQ-IF-013: unnamed bits are zero on every legal read; rmask is generated
   // from the register-map masks and does not depend on DUT read data.

@@ -95,6 +95,7 @@ module tb_row_chk #(
   input  logic              tx_idle,       // the transmitter's state machine in IDLE
   input  logic              rx_idle,       // the receiver's state machine in IDLE
   input  logic              tx_pop,
+  input  logic              tx_push,
   input  logic              rx_rd,
   input  logic              rx_push,
   input  logic [9:0]        rx_push_data,
