@@ -371,8 +371,6 @@ DEC_ARG   = $(if $(filter apb_uart,$(TEST)),+txdec=$(SIM_DIR))
 # fails on a missing or an unexpected one (I1-1008). rc is the simulator's exit code, kept in the report: a decoder failure
 # sets it to 1 only when the simulator's own status was 0. A run without its END marker is NOT JUDGED (I1-1001).
 TX_DEPTHS = 4 16
-DEC_TOOL  = $(if $(filter apb_uart,$(TEST)),echo "# decoder: $$(sigrok-cli --version | head -1); $$(sigrok-cli --version | grep -m1 libsigrokdecode)";)
-DECODE    = $(if $(filter apb_uart,$(TEST)),python3 scripts/tx_decode.py $(SIM_DIR) $(TX_DEPTHS) >> $(SIM_RPT) 2>&1 || { [ $$rc -ne 0 ] || rc=1; };)
 # One directed test, one seed, an FST waveform in build/sim/<tag>/wave.fst (WAVE=1); report build/reports/sim_<tag>.txt,
 # <tag> = <test>[_<MUT>][_<DEFS>][_icarus]. SIM=both runs Verilator, then Icarus (BUG-004: a race one hides, the other shows).
 ifeq ($(SIM),both)
@@ -391,16 +389,18 @@ ifeq ($(SIM),icarus)
 	@iverilog -g2012 -Itb/common $(if $(DEFS),-D$(DEFS)) -s tb_$(TEST) -o $(SIM_DIR)/sim.vvp $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { cat $(SIM_DIR)/build.log; exit 1; }
 	@rm -f $(SIM_RPT).inputs; { echo "# command: make sim TEST=$(TEST) SEED=$(SEED) SIM=icarus DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
-	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; $(DEC_TOOL) } >$(SIM_RPT); \
+	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(iverilog -V 2>&1 | head -1)"; \
+	  if [ "$(TEST)" = apb_uart ]; then echo "# decoder: $$(sigrok-cli --version | head -1); $$(sigrok-cli --version | grep -m1 libsigrokdecode)"; fi; } >$(SIM_RPT); \
 	  rm -f $(SIM_DIR)/tx_D*; vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) -fst >> $(SIM_RPT) 2>&1; rc=$$?; \
-	  $(DECODE) $(VERDICT)
+	  if [ "$(TEST)" = apb_uart ]; then python3 scripts/tx_decode.py $(SIM_DIR) $(TX_DEPTHS) >> $(SIM_RPT) 2>&1 || { [ $$rc -ne 0 ] || rc=1; }; fi; $(VERDICT)
 else
 	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
 	@rm -f $(SIM_RPT).inputs; { echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
-	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; $(DEC_TOOL) } >$(SIM_RPT); \
+	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
+	  if [ "$(TEST)" = apb_uart ]; then echo "# decoder: $$(sigrok-cli --version | head -1); $$(sigrok-cli --version | grep -m1 libsigrokdecode)"; fi; } >$(SIM_RPT); \
 	  rm -f $(SIM_DIR)/tx_D*; $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) >> $(SIM_RPT) 2>&1; rc=$$?; \
-	  $(DECODE) $(VERDICT)
+	  if [ "$(TEST)" = apb_uart ]; then python3 scripts/tx_decode.py $(SIM_DIR) $(TX_DEPTHS) >> $(SIM_RPT) 2>&1 || { [ $$rc -ne 0 ] || rc=1; }; fi; $(VERDICT)
 endif
 endif
 
