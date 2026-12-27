@@ -537,9 +537,13 @@ board-sim-plant: board-sim
 
 
 # Digital FIFO ordering proof with explicit global-step clock assumptions.
-.PHONY: fifo-formal
+.PHONY: fifo-formal apb-formal
 fifo-formal:
 	@python3 scripts/run_fifo_formal.py
+
+# Requirement-level APB register checks on the pinned guest toolchain.
+apb-formal:
+	@COMMIT='$(COMMIT)' python3 scripts/run_apb_formal.py
 
 clean:
 	rm -rf build

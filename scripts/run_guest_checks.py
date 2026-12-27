@@ -11,7 +11,7 @@ import uuid
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("targets", nargs="+", choices=("uvm-apb", "fifo-formal", "apb-uart-v1"))
+parser.add_argument("targets", nargs="+", choices=("uvm-apb", "fifo-formal", "apb-formal", "apb-uart-v1"))
 parser.add_argument("--machine", default="apb-uart-v01")
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--timeout", type=int, default=900, help="seconds per guest command")
@@ -22,14 +22,19 @@ if args.timeout < 1:
 def git(*command):
     return subprocess.check_output(["git", *command], cwd=root)
 
-if git("status", "--porcelain", "--untracked-files=no").strip():
-    raise SystemExit("Commit source changes before running guest checks.")
+# The guest receives `git archive HEAD`, not the live worktree. Include
+# untracked files in this guard so newly added proof collateral cannot be
+# silently omitted from an apparently successful exact-SHA run.
+if git("status", "--porcelain", "--untracked-files=all").strip():
+    raise SystemExit("Commit all source changes, including new files, before running guest checks.")
 sha = git("rev-parse", "HEAD").decode().strip()
 # Export only the committed inputs used by the selected targets. Release
 # evidence archives under docs/ are too large for the guest's /tmp filesystem.
 export_paths = {"Makefile", "rtl", "rdl/gen", "tb/v1_0"}
 if "fifo-formal" in args.targets:
     export_paths.update(("formal/v1_0/fifo", "scripts/run_fifo_formal.py"))
+if "apb-formal" in args.targets:
+    export_paths.update(("formal/v1_0/apb", "scripts/run_apb_formal.py"))
 if "apb-uart-v1" in args.targets:
     export_paths.add("scripts/cdc_coverage_summary.py")
 export_paths = sorted(export_paths)
@@ -75,7 +80,7 @@ except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
     exit_code = 1
 finally:
     try:
-        bundle = guest(fr"cd {remote} && if [ -d build ]; then find build -type f \( -path 'build/reports/*' -o -path 'build/uvm_apb/*.log' -o -path 'build/apb_uart_v1/*/coverage.dat' -o -path 'build/formal/fifo_order/*/status' -o -path 'build/formal/fifo_order/*/logfile.txt' -o -path 'build/formal/fifo_order/*/engine_0/*.vcd' \) -print0 | tar --null -T - -cf -; else tar -cf - --files-from /dev/null; fi", timeout=30)
+        bundle = guest(fr"cd {remote} && if [ -d build ]; then find build -type f \( -path 'build/reports/*' -o -path 'build/uvm_apb/*.log' -o -path 'build/apb_uart_v1/*/coverage.dat' -o -path 'build/formal/fifo_order/*/status' -o -path 'build/formal/fifo_order/*/logfile.txt' -o -path 'build/formal/fifo_order/*/engine_0/*.vcd' -o -path 'build/formal/apb_transfer/*/status' -o -path 'build/formal/apb_transfer/*/logfile.txt' -o -path 'build/formal/apb_transfer/*/engine_0/*.vcd' \) -print0 | tar --null -T - -cf -; else tar -cf - --files-from /dev/null; fi", timeout=30)
         if bundle.returncode == 0:
             (output / "reports.tar").write_bytes(bundle.stdout)
         else:
