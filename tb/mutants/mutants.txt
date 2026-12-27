@@ -213,7 +213,7 @@ regs_idle_fsm       sva                  apb_uart      REQ-FUNC-018 caught
 regs_live_missing   sva                  apb_uart      REQ-FUNC-019 caught
 regs_live_stuck     sva                  apb_uart      REQ-FUNC-019 caught
 regs_version_depth  sva                  apb_uart      REQ-FUNC-023 caught
-regs_stall          sva                  apb_uart      REQ-IF-001 caught-other
+regs_stall          sva                  apb_uart      REQ-IF-001 caught
 # FUNC-b's concurrent SVA (assertions/row_sva_func_b.svh): each FUNC-b twin again with plant "sva". tx_fmt_live fires
 # FUNC-a's REQ-FUNC-012 uart_tx property; rx_late has none (REQ-TIM-004's methods are sim and board).
 rx_rxen_ignored     sva                  apb_uart      REQ-FUNC-010 caught
