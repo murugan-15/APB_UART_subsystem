@@ -25,9 +25,9 @@
                   rx_idle, rx_push, rx_push_data, x_rp, x_rd));
   // REQ-FUNC-016: the edge rule (IDLE is left only on a tick with RX_EN 1, the line 0 and the previous sample 1), and
   // each frame (or no frame) as the reference has it: one push at the first stop bit's tick 9 with the byte voted
-  a_f016_edge: assert property (x_run && x_rx && rx_idle && !(tick && x_rxen && !rx_s && x_rprev) |=> rx_idle)
+  a_f016_edge: assert property (x_run && x_rx && !m_loopback && rx_idle && !(tick && x_rxen && !rx_s && x_rprev) |=> rx_idle)
     else sva_fail("REQ-FUNC-016", "the receiver left IDLE in a cycle that is not a detecting tick");
-  a_f016: assert property (x_run && x_rx && (x_rb ? x_rc == 0 : x_re == 0)
+  a_f016: assert property (x_run && x_rx && !m_loopback && (x_rb ? x_rc == 0 : x_re == 0)
                            |-> rx_idle == !x_rb && rx_push == x_rp && (!x_rp || rx_push_data[7:0] == x_rd[7:0]))
     else sva_fail("REQ-FUNC-016", $sformatf("IDLE %b, push %b %h; the reference %b, %b %h", rx_idle, rx_push,
                   rx_push_data[7:0], !x_rb, x_rp, x_rd[7:0]));
@@ -41,6 +41,24 @@
     else sva_fail("REQ-FUNC-021", $sformatf("re-armed frame: IDLE %b, push %b, the reference %b", rx_idle, rx_push, x_rp));
   a_f021_fe: assert property (x_run && x_rx && !x_rb && x_re == 3 |-> rx_idle)
     else sva_fail("REQ-FUNC-021", "out of IDLE after a framing error (a re-arm the stop majority forbids)");
+
+  // REQ-FUNC-014: the checker-owned held LOOPBACK state forces the external
+  // TX pin high and routes the independently tracked TX frame into the RX
+  // reference. A missing or altered RX push is checked against x_rp/x_rd.
+  a_f014_pin: assert property (x_run && m_loopback |-> uart_tx)
+    else sva_fail("REQ-FUNC-014", $sformatf("uart_tx %b while modeled LOOPBACK is active", uart_tx));
+  a_f014_rx: assert property (x_run && x_rx && m_loopback
+                              |-> rx_push == x_rp && (!x_rp || rx_push_data == x_rd))
+    else sva_fail("REQ-FUNC-014", $sformatf("loopback RX push %b/%h, TX-derived reference %b/%h",
+                                              rx_push, rx_push_data, x_rp, x_rd));
+
+  // REQ-FUNC-022: a change observed in the held loopback mux must have been
+  // preceded by both engines being idle at the UART edge that applied it.
+  a_f022_apply_idle: assert property (@(posedge clk_uart) x_run && $changed(loopback_active)
+                                      |-> $past(tx_idle && rx_idle))
+    else sva_fail("REQ-FUNC-022", $sformatf("LOOPBACK changed without prior joint idle (TX %b RX %b)",
+                                              tx_idle, rx_idle));
+
   // REQ-ERR-011, -012: the push's FE and PE as the reference decides them, and as the driver's frame gives them
   a_e011: assert property (x_run && x_rx && x_rp && rx_push |-> rx_push_data[8] == x_rd[8])
     else sva_fail("REQ-ERR-011", $sformatf("pushed FE %b, the reference %b", rx_push_data[8], x_rd[8]));

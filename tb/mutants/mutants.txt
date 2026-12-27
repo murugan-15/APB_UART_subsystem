@@ -232,6 +232,9 @@ rx_rearm_fe         sva                  apb_uart      REQ-FUNC-021 caught
 rx_no_rearm_start   sva                  apb_uart      REQ-FUNC-021 caught
 rx_fe_stop2         sva                  apb_uart      REQ-ERR-011  caught
 rx_pe_sense         sva                  apb_uart      REQ-ERR-012  caught
+loop_leak           sva                  apb_uart      REQ-FUNC-014 caught
+loop_rx             sva                  apb_uart      REQ-FUNC-014 caught
+loop_now            sva                  apb_uart      REQ-FUNC-022 caught
 # REQ-FUNC-015 (TX frame, FUNC-b): msb_first (tx_msb_first) and pop_any_phase (tx_pop_any_phase) on the whole block,
 # each caught by the frame tracker and again by the SVA alone. Plant "sigrok": the patch with SIGROK_ONLY defined, the
 # procedural checks and the SVA silenced, so only a FAIL line marked [sigrok] (scripts/tx_decode.py, sigrok-cli's
