@@ -2,11 +2,29 @@
 
 This is a source-bound procedure, not authorization to program hardware. If Gate 10 timing remains unqualified, the result must be labeled **experimental functional demonstration**, not timing closure.
 
-## Current bitstream identity
+## Source-bound build and rate selection
 
-The rebuilt bitstream in `build/openxc7_gate10/basys3_uart.bit` has SHA256 `ecb4b7d100b101f6e9d592a4e35c93b8a16c1d8e788487f018c3a0284b84a292`. Its `identity.txt` binds it to current source `8e32e4b4a04dbbc58056550b5faf141933dbe348`, exact part `xc7a35tcpg236-1`, top `basys3_uart`, XDC SHA256 `2b49cc60296ff5267c1bfa21a0b20851dc01861868ddc43a005475b4f4de4c89`, script SHA256 `75b944b6ce5275c3878fc13beabffbd8ae8ffee54508ed9a4d99dc94d19b8a6a`, Yosys 0.69, nextpnr revision `8f0c4902`, and command `scripts/openxc7/run_v1_0.sh`. RTL, generated package, board top, and XDC were unchanged from the prior `e6c820da` implementation; the script provenance discrepancy was resolved by this source-bound rebuild. The result remains indicative open-flow evidence only.
+Build `scripts/openxc7/run_v1_0.sh` from the exact source worktree. Record the source SHA,
+tool versions, exact part, XDC digest, bitstream digest, and load result in the generated
+`build/openxc7_gate10/identity.txt` and `SHA256SUMS`; do not copy an older identity into
+this source document. The exact target is `xc7a35tcpg236-1`. The open-flow timing result
+is indicative only and is not target-valid Vivado timing closure.
 
-The reviewed XDC maps `CLK100MHZ=W5`, `btnC=U18`, `RsRx=B18`, `RsTx=A18`, `led[0]=U16`, and `led[1]=E19`; both core clocks use the board 100 MHz oscillator. The open-flow timing result is indicative only.
+Set SW[2:0] before pressing and releasing the center button. The sequencer synchronizes
+the switches and applies the selected BAUDDIV during startup; changing rate requires
+another center-button reset.
+
+| SW[2:0] | Rate | BAUDDIV |
+|---|---:|---:|
+| 000 | 9600 | 651 |
+| 001 | 19200 | 326 |
+| 010 | 38400 | 163 |
+| 011 | 57600 | 109 |
+| 100 | 115200 | 54 |
+| 101 | 230400 | 27 |
+
+The XDC maps `CLK100MHZ=W5`, `btnC=U18`, `RsRx=B18`, `RsTx=A18`, SW[0]=V17,
+SW[1]=V16, SW[2]=W16, `led[0]=U16`, and `led[1]=E19`.
 
 ## Owner-approved Mac Terminal procedure
 
@@ -22,7 +40,7 @@ The reviewed XDC maps `CLK100MHZ=W5`, `btnC=U18`, `RsRx=B18`, `RsTx=A18`, `led[0
 
    `openFPGALoader -b basys3 /absolute/path/to/reviewed.bit`
 
-4. Capture UART TX/RX using the owner’s approved USB-UART/scope setup. Record raw bytes, decoder settings, baud rate, timestamp, board IDCODE, command transcript, and bitstream SHA. Expected functional observations are startup byte `55` and external-RX echo `a6`.
+4. At each switch code, run `python3 scripts/basys3_capture.py /dev/cu.usbserial-PORT RATE build/reports/bringup/RATE.bin`. Record the raw bytes, baud, timestamp, board IDCODE, command transcript, source SHA, bitstream SHA, and capture digest. Each run must observe startup `55` followed by the ordered `a6 3c 5a` echo burst.
 5. Preserve the raw capture, decoded output, tool versions, commands, and a SHA256 manifest. Report this as physical functional evidence separate from setup/hold, unconstrained-path, DRC, CDC, reset, and bundled-data closure.
 
-No programming or capture was performed by this checkpoint.
+Each of the six rates is a separate physical functional capture. Keep this evidence separate from setup/hold, unconstrained-path, DRC, CDC, reset, and bundled-data closure.

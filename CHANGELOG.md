@@ -8,7 +8,19 @@ Each release cut (D-003) has a section "## vX.Y" written when it is cut: what it
 
 ## Unreleased
 
-Nothing since the published v0.5 cut.
+The v1.0 candidate sets the read-only VERSION register to 1.0 and adds a synchronized
+Basys 3 switch selection for the six REQ-TIM-004 rates. This section does not claim a
+release: every v1.0 method must be backed by reports stamped with the final source SHA,
+and the cut is accepted only when `make cut CUT=v1.0` passes. Board captures must use
+the final-SHA bitstream. Tier 2 openXC7 observations remain indicative and are not
+Vivado timing closure.
+
+## v1.0
+
+Candidate scope: the requirements and methods in `docs/spec.md` and `docs/verification_plan.md`.
+Claims are admitted only by the exact-SHA `release/v1.0/` reports from a passing cut. Any
+approved exclusions must be named with their decision in `docs/cut_gaps.md`; no passing
+cut or final release is claimed by this candidate entry.
 
 ## v0.5
 

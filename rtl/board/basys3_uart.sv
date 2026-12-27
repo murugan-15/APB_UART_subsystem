@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 `default_nettype none
 module basys3_uart (
-  input logic CLK100MHZ, input logic btnC, input logic RsRx,
+  input logic CLK100MHZ, input logic btnC, input logic RsRx, input logic [2:0] sw,
   output logic RsTx, output logic [1:0] led
 );
   typedef enum logic [3:0] {B_RESET, B_CTRL, B_TX, B_STATUS, B_RX, B_TXWAIT, B_SETUP, B_ACCESS} state_t;
@@ -14,6 +14,21 @@ module basys3_uart (
   logic write_q;
   logic [7:0] rx_byte_q;
   logic [23:0] delay_q;
+  (* ASYNC_REG = "TRUE" *) logic [2:0] sw_meta_q;
+  (* ASYNC_REG = "TRUE" *) logic [2:0] sw_sync_q;
+  logic [1:0] sw_settle_q;
+
+  function automatic logic [15:0] bauddiv_for_switch(input logic [2:0] code);
+    case (code)
+      3'b000: bauddiv_for_switch = 16'd651; // 9600 baud
+      3'b001: bauddiv_for_switch = 16'd326; // 19200 baud
+      3'b010: bauddiv_for_switch = 16'd163; // 38400 baud
+      3'b011: bauddiv_for_switch = 16'd109; // 57600 baud
+      3'b100: bauddiv_for_switch = 16'd54;  // 115200 baud
+      3'b101: bauddiv_for_switch = 16'd27;  // 230400 baud
+      default: bauddiv_for_switch = 16'd54; // reserved codes default to 115200 baud
+    endcase
+  endfunction
 
   assign psel = (state_q == B_SETUP) || (state_q == B_ACCESS);
   assign penable = state_q == B_ACCESS;
@@ -25,9 +40,20 @@ module basys3_uart (
     if (btnC) begin
       state_q <= B_RESET; return_q <= B_RESET; paddr_q <= 0; pwdata_q <= 0; write_q <= 1'b0;
       rx_byte_q <= 0; delay_q <= 0;
+      sw_meta_q <= '0; sw_sync_q <= '0; sw_settle_q <= '0;
     end else begin
+      sw_meta_q <= sw;
+      sw_sync_q <= sw_meta_q;
       case (state_q)
-        B_RESET: begin paddr_q <= 12'h010; pwdata_q <= 32'd54; write_q <= 1'b1; return_q <= B_CTRL; state_q <= B_SETUP; end
+        // Wait for both switch synchronizer stages before selecting the boot rate.
+        // Change SW[2:0], then press/release btnC to apply the new BAUDDIV.
+        B_RESET: begin
+          if (sw_settle_q < 2) sw_settle_q <= sw_settle_q + 1'b1;
+          else begin
+            paddr_q <= 12'h010; pwdata_q <= {16'b0, bauddiv_for_switch(sw_sync_q)};
+            write_q <= 1'b1; return_q <= B_CTRL; state_q <= B_SETUP;
+          end
+        end
         B_CTRL: begin paddr_q <= 12'h00c; pwdata_q <= 32'h00000103; write_q <= 1'b1; return_q <= B_TX; state_q <= B_SETUP; end
         B_TX: begin paddr_q <= 12'h000; pwdata_q <= 32'h00000055; write_q <= 1'b1; return_q <= B_STATUS; state_q <= B_SETUP; end
         B_STATUS: begin

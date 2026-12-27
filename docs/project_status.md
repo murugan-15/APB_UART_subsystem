@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: v0.5 published; v1.0 work follows the staged plan
+Current phase/gate: v1.0 candidate requalification; no v1.0 cut has passed
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
-Active milestone:   Reconcile post-v0.5 evidence and plan the v1.0 pass
-Last updated:       2026-12-17
+Active milestone:   Requalify VERSION 1.0 metadata and six-rate Basys 3 support at one frozen source SHA
+Last updated:       2026-12-27
 ```
 
 ## Gate checklist
@@ -23,9 +23,9 @@ Last updated:       2026-12-17
 | 6 Stage 2 RTL | done (v0.1 cut passed 2026-12-11) | The tested v0.1 cut passed 59 requirement rows with 0 problems; see the v0.1 cut status below. |
 | 7 Stage 3 verification | done for v0.5 (2026-12-16) | The v0.5 clean cut passed 59 rows, 112/126 methods, and 0 problems; see the release status below. |
 | 8 Assertions & formal | done for v0.5 (2026-12-16) | The clean cut passed 62 assertion properties, 13 IF assertions, and the required formal jobs and controls; see the release evidence. |
-| 5-8 v1.0 pass (D-054) | not started | the v1.0 blocks (async FIFOs, per-domain reset synchronizers, register crossings, loopback) pass Gates 5 to 8 a second time after v0.5, with formal and the CDC review |
+| 5-8 v1.0 pass (D-054) | in progress | Existing v1.0 results are not yet re-stamped at the updated source SHA; requalification is required after source freeze. |
 | 9 Automation & CI | not started | |
-| 10 Synth / timing / CDC / FPGA | not started | |
+| 10 Synth / timing / CDC / FPGA | in progress | The board wrapper now selects all six REQ-TIM-004 rates from synchronized SW[2:0]; board simulation and final-SHA physical captures are pending for this source update. The openXC7 timing result remains indicative only. |
 | 11 Readiness review | not started | |
 | 12 Design defense and rebuild | not started | |
 
@@ -46,10 +46,12 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with an lcov HTML report (p17); mutation coverage with mcy (p19); sigrok line monitor (p20); UVM on Verilator (p15, D-012); covergroups through `get_inst_coverage()` (p26) | not run |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | not run |
 | 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | GHCR image and Codespaces remain at Gate 9. D-111 brought push RTL CI and weekly/manual/tag full CI forward. D-113 cold bootstrap and warm restore passed in run 48132089204 (2026-12-08). Warm run 48238824883 at d9563c6 (2026-12-09) passed lint, elaboration, clock check, both-simulator sweep and all 225 mutant rows. RTL workflow planted-failure validation remains unconfirmed. |
-| 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | partial: v1.0 mapped synthesis passes revised D-117 ceilings; openXC7 board route remains hold-failing and physical CDC constraints/real Basys 3 capture are open; details in `docs/v1_0_blocker_review.md` |
+| 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | in progress: rebuild and route the updated six-rate wrapper, capture all six rates on its final-SHA bitstream, and preserve the documented Tier 1/2 physical limitations; source-bound evidence pending |
 | 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | not run |
 
-## Check results (latest)
+## Check results (historical baseline; not current v1.0 qualification)
+
+The table below contains earlier project evidence. It does not qualify the current v1.0 candidate; only reports stamped with the final source SHA may support its cut.
 
 | Check | Status | Command | Evidence |
 |---|---|---|---|
@@ -63,7 +65,7 @@ Status: pass / fail / not run / not applicable, with evidence.
 | Formal | not run | `make formal` (not implemented) | |
 | Synthesis | pass — Yosys 0.72+2, v1.0 ceilings D-117, DEPTH 16/256; FIFO-in-flops plant refused | `make synth` | `build/reports/synth.txt`; input digest in report |
 | Timing | fail — openXC7 board route reports hold/min-time violations; setup Fmax alone is not closure | `make board-route` | `build/reports/board_route.txt`, `build/board/pnr.log`, `build/board/holdfix.log`; see blocker review |
-| FPGA bring-up | blocked — no real Basys 3 programming/capture evidence; no programming or flash operation performed | approved SRAM-only flow plus serial capture | Gate 10 blocker review |
+| FPGA bring-up | partial — the prior fixed-rate `c28cffa` image passed a 115200 capture; the current six-rate source update requires a new bitstream and all six captures | approved SRAM-only flow plus serial capture | `docs/v1_0_evidence/hardware_capture_procedure_20261224.md` |
 
 ## v0.1 cut status (2026-12-11)
 
@@ -77,7 +79,7 @@ remains open and no hosted validation result is claimed. The v0.1 cut is local e
 
 ## Decisions
 
-See `docs/decisions.md` (D-001 to D-117).
+See `docs/decisions.md` (D-001 to D-118).
 
 ## Open decisions (mine to make)
 

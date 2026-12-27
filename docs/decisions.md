@@ -2159,6 +2159,22 @@ Impact:        OI-14 is resolved for the v1.0 mapped core. Historical v0.1 limit
 Decided by:    Owner authorized the measured-budget revision (2026-12-17); ceiling values and margins are calculated from the cited synthesis evidence.
 Supersedes:    D-069 in part (v1.0 resource-ceiling basis only; v0.1 limits/evidence remain historical)
 
+### D-118 — Select all six REQ-TIM-004 rates on the Basys 3
+Date:          2026-12-27
+Phase:         v1.0 pass, Gate 10
+Decision:      The Basys 3 sequencer samples SW[2:0] through two synchronizer stages after center-button reset, then
+               writes the selected BAUDDIV before enabling the UART. Codes 000, 001, 010, 011, 100 and 101 select
+               9600, 19200, 38400, 57600, 115200 and 230400 baud using round(100 MHz / (16 x rate)), respectively:
+               651, 326, 163, 109, 54 and 27. Codes 110 and 111 select 115200 baud. Changing the switches requires
+               another center-button reset. The block's register and serial protocol behavior are unchanged.
+Alternatives:  Keep the board top fixed at BAUDDIV 54; add a software control path to the board sequencer.
+Reason:        REQ-TIM-004 requires physical board captures at each of its six nominal rates, and the board has no
+               other host-side APB control path.
+Impact:        rtl/board/basys3_uart.sv, rtl/board/basys3_uart.xdc, tb/board/tb_basys3_uart.sv,
+               scripts/basys3_capture.py and docs/v1_0_evidence/hardware_capture_procedure_20261224.md.
+Decided by:    Owner, 2026-12-27 (requested multi-rate board support for v1.0)
+Supersedes:    D-086 in part (fixed BAUDDIV 54 at startup only)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision
