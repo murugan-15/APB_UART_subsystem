@@ -87,8 +87,19 @@ def report_inputs(path):
                 'scripts/assertion_subset_report.py', 'scripts/mutant_row.sh', 'Makefile']
     if base == 'synth.txt':
         return ['rtl/', 'rdl/gen/', 'scripts/synth_check.py', 'scripts/synth_limits_v1.json', 'Makefile']
-    if base in ('v1_formal.txt', 'apb_formal.txt', 'fifo_formal.txt'):
-        return ['rtl/', 'rdl/gen/', 'formal/', 'assertions/', 'scripts/run_guest_checks.py', 'Makefile']
+    if base == 'elab.txt':
+        return ['rtl/', 'rdl/gen/', 'scripts/elab_check.py', 'tb/mutants/depth_any.patch',
+                'tb/mutants/addrw_any.patch', 'Makefile']
+    if base == 'apb_uart_v1.txt':
+        return ['rtl/', 'rdl/gen/', 'tb/v1_0/tb_apb_uart_v1.sv', 'scripts/cdc_coverage_summary.py', 'Makefile']
+    if base == 'v1_formal.txt':
+        return ['rtl/', 'rdl/gen/', 'formal/', 'assertions/', 'scripts/run_guest_checks.py',
+                'scripts/run_v1_formal.py', 'scripts/run_apb_formal.py', 'scripts/run_fifo_formal.py',
+                'scripts/cdc_check.py', 'Makefile']
+    if base == 'apb_formal.txt':
+        return ['rtl/', 'rdl/gen/', 'formal/v1_0/apb/', 'scripts/run_apb_formal.py', 'Makefile']
+    if base == 'fifo_formal.txt':
+        return ['rtl/', 'formal/v1_0/fifo/', 'scripts/run_fifo_formal.py', 'Makefile']
     if base.startswith('sim_'):
         name = base[len('sim_'):].removesuffix('_icarus.txt').removesuffix('.txt')
         extra = ['scripts/apb_slave_model.py', 'scripts/baud_tolerance.py', 'scripts/tx_decode.py'] if name == 'apb_uart' else []
@@ -124,8 +135,25 @@ def source_fingerprint(root, revision, inputs):
     return h.hexdigest()
 
 
-def report_tool_inputs_match(text):
+def formal_toolchain_matches(text, root):
+    """Check a formal report's declared toolchain against its source-bound emitter."""
+    records = re.findall(r'^# toolchain: (.+)$', text, re.M)
+    if len(records) != 1 or root is None:
+        return False
+    source = rd(os.path.join(root, 'scripts', 'run_apb_formal.py'))
+    expected = re.findall(r'^\s*"# toolchain: (.+)",\s*$', source, re.M)
+    if len(expected) != 1 or records[0] != expected[0]:
+        return False
+    commit = re.search(r'^# commit: (\S+)$', text, re.M)
+    command = re.search(r'^# command: gmake apb-formal COMMIT=(\S+)$', text, re.M)
+    return bool(commit and command and commit.group(1) == command.group(1))
+
+
+def report_tool_inputs_match(text, root=None):
     lines = re.findall(r'^# tools?: (.+)$', text, re.M)
+    toolchains = re.findall(r'^# toolchain: (.+)$', text, re.M)
+    if toolchains and not formal_toolchain_matches(text, root):
+        return False
     if not lines:
         return True
     checks = (
@@ -221,6 +249,30 @@ def fingerprint_selftest():
     return not tool_line_compatible('Verilator 5.050', 'Verilator 5.060', r'Verilator\s+([0-9.]+)')
 
 
+def provenance_contract_selftest():
+    """Keep report-to-input mappings and pinned formal tool records explicit."""
+    expected = {
+        'elab.txt': {'scripts/elab_check.py', 'tb/mutants/depth_any.patch', 'tb/mutants/addrw_any.patch'},
+        'apb_uart_v1.txt': {'tb/v1_0/tb_apb_uart_v1.sv', 'scripts/cdc_coverage_summary.py'},
+        'v1_formal.txt': {'scripts/run_v1_formal.py', 'scripts/run_apb_formal.py', 'scripts/run_fifo_formal.py'},
+        'apb_formal.txt': {'formal/v1_0/apb/', 'scripts/run_apb_formal.py'},
+    }
+    if any(not want.issubset(set(report_inputs(name))) for name, want in expected.items()):
+        return False
+    with tempfile.TemporaryDirectory() as root:
+        os.makedirs(os.path.join(root, 'scripts'))
+        record = 'pinned OrbStack guest; Yosys 0.69 with read_slang; SBY 0.70'
+        with open(os.path.join(root, 'scripts', 'run_apb_formal.py'), 'w') as f:
+            f.write(f'    "# toolchain: {record}",\n')
+        good = f'# commit: abc123\n# command: gmake apb-formal COMMIT=abc123\n# toolchain: {record}\n'
+        bad = good.replace('SBY 0.70', 'SBY 0.71')
+        if not report_tool_inputs_match(good, root) or report_tool_inputs_match(bad, root):
+            return False
+        if formal_toolchain_matches('# commit: abc123\n', root):
+            return False
+    return True
+
+
 def report_ok(path, head, root=None):
     """None if the report is current and passes by its type, else the problem."""
     t = rd(path)
@@ -240,9 +292,10 @@ def report_ok(path, head, root=None):
             same_inputs = False
         if not same_inputs:
             return f'{path}: stamped {old}; method-specific source fingerprint differs from {head}'
-        if os.path.basename(path) in ('v1_formal.txt', 'apb_formal.txt', 'fifo_formal.txt'):
-            return f'{path}: stamped {old}; no recorded tool-version fingerprint to validate'
-        if not report_tool_inputs_match(t):
+        base = os.path.basename(path)
+        if base in ('v1_formal.txt', 'apb_formal.txt') and not re.search(r'^# (?:tools?|toolchain): ', t, re.M):
+            return f'{path}: stamped {old}; missing recorded formal toolchain and exact-run provenance'
+        if not report_tool_inputs_match(t, root):
             return f'{path}: stamped {old}; recorded tool version differs from current tool input'
     base = os.path.basename(path)
     want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b', 'synth.txt': r'^RESULT PASS$'}.get(base, r'verdict PASS$')
@@ -562,11 +615,13 @@ def selftest():
         else:
             print(f'cut_check self-test: "{plant[0]}" not refused for its own reason; got {probs}')
     fingerprints_ok = fingerprint_selftest()
+    provenance_ok = provenance_contract_selftest()
     print('cut_check provenance self-test: ' + ('PASS' if fingerprints_ok else 'FAIL') +
           ' (metadata accepted; RTL, test, patch, harness and tool changes invalidate evidence)')
+    print('cut_check report-mapping/toolchain self-test: ' + ('PASS' if provenance_ok else 'FAIL'))
     print(f'cut_check self-test: {n} of {len(PLANTS) + 1} planted errors refused, each for its own reason; '
           f'the correct fixture {"passes" if ok else "FAILS"}')
-    return ok and n == len(PLANTS) + 1 and fingerprints_ok
+    return ok and n == len(PLANTS) + 1 and fingerprints_ok and provenance_ok
 
 
 def main(argv):
