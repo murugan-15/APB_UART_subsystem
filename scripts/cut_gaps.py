@@ -43,6 +43,8 @@ LIMITS = {   # cut: the limitations its CHANGELOG section states
         'workflow of D-111 is not part of the cut\'s evidence, D-101, and the light CI of D-015 runs no EDA tool).',
     ],
     'v1.0': [
+        'REQ-NF-001 is limited by its text to v0.1 and v0.5. D-051 makes v1.0 dual-clock; the older single-clock script '
+        'and review methods do not apply to v1.0, whose CDC structure and review are covered by REQ-NF-002.',
         'REQ-FUNC-002: D-114 supersedes D-036 for v1.0 RX FIFO crossings. A same-physical-interval PCLK read and '
         'UART-domain push does not guarantee admission while the UART-local full flag remains set; this cut makes no '
         'v1.0 simulation or SVA claim for the older same-domain full-pop exception. Cross-domain FIFO order and '
@@ -56,6 +58,11 @@ APPROVED_METHOD_LIMITATIONS = {
     ('REQ-FUNC-002', 'sim'): 'D-114',
     ('REQ-FUNC-002', 'assertion'): 'D-114',
     ('REQ-NF-003', 'script'): 'D-035',
+}
+V1_LIMITATION_BY_ROW = {
+    'REQ-NF-001': LIMITS['v1.0'][0],
+    'REQ-FUNC-002': LIMITS['v1.0'][1],
+    'REQ-NF-003': LIMITS['v1.0'][2],
 }
 HEAD = """<!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan -->
@@ -89,7 +96,7 @@ def generate(cut, spec_text):
     if cut == 'v1.0':
         for (rid, meth), decision in APPROVED_METHOD_LIMITATIONS.items():
             if rid in rows and meth in rows[rid][1]:
-                reason = LIMITS[cut][0] if rid == 'REQ-FUNC-002' else LIMITS[cut][1]
+                reason = V1_LIMITATION_BY_ROW[rid]
                 out.append(f'| {rid} | {meth} | limitation {decision} | owner | {reason} |\n')
     out.append('\n## Limitations\n\nEach is met by the cell of its row and stated so that the cut claims no more than '
                'was run.\n\n')

@@ -21,5 +21,6 @@ Cut: v1.0
 
 Each is met by the cell of its row and stated so that the cut claims no more than was run.
 
+- REQ-NF-001 is limited by its text to v0.1 and v0.5. D-051 makes v1.0 dual-clock; the older single-clock script and review methods do not apply to v1.0, whose CDC structure and review are covered by REQ-NF-002.
 - REQ-FUNC-002: D-114 supersedes D-036 for v1.0 RX FIFO crossings. A same-physical-interval PCLK read and UART-domain push does not guarantee admission while the UART-local full flag remains set; this cut makes no v1.0 simulation or SVA claim for the older same-domain full-pop exception. Cross-domain FIFO order and full/drop behavior remain covered by the current REQ-IF-005 and REQ-NF-002 evidence.
 - REQ-NF-003: no target-valid XC7A35T place-and-route timing-closure claim is made. The owner accepted the documented Tier 1/2 release basis under D-035; resource synthesis and functional board capture do not prove 100 MHz timing closure. Vivado/Tier 3 evidence remains unavailable.

@@ -16,6 +16,8 @@ the row, either
             that is not split are refused, I1-401);
   or a gap  a row of docs/cut_gaps.md: | ID | method | gate | owner | reason |, gate a number after the cut's gate
             (v0.1: 6, v0.5: 8, v1.0: 11), or "limitation D-NNN" naming a decision that accepts it (D-003).
+  or a scoped method  an explicit version-limited requirement method whose stated version range excludes this cut;
+            its lifecycle decision must exist and the cut's changelog must record the exclusion.
 A cut's defining methods take evidence only, never a gap: v0.1 sim and script; v0.5 adds assertion; v1.0 adds formal,
 board and review. A report is current when its "# commit:" line is HEAD without -dirty, and passes by its type:
 lint.txt "LINT PASS", mutants.txt "MUTANTS PASS", synth.txt "RESULT PASS" with a line for each of DEPTH 16 and
@@ -46,6 +48,13 @@ APPROVED_METHOD_LIMITATIONS = {
     ('v1.0', 'REQ-FUNC-002', 'sim'): 'D-114',
     ('v1.0', 'REQ-FUNC-002', 'assertion'): 'D-114',
     ('v1.0', 'REQ-NF-003', 'script'): 'D-035',
+}
+# A method is not carried forward when the requirement text explicitly limits
+# its version range. D-051 makes the v1.0 block dual-clock, so REQ-NF-001's
+# v0.1/v0.5 single-clock script and review methods do not apply to v1.0.
+OUT_OF_SCOPE_METHODS = {
+    ('v1.0', 'REQ-NF-001', 'script'): 'D-051',
+    ('v1.0', 'REQ-NF-001', 'review'): 'D-051',
 }
 SPLIT = {   # (row, method): the parts of its cell, each evidenced by its own carrier (I1-401)
     ('REQ-PAR-002', 'sim'): {'elab', 'offsets'},   # `make elab` (ADDR_W 5 to 32 elaborate, 0, 4, 33 stop); tb_apb_uart's
@@ -214,6 +223,11 @@ def check(cut, root, head, clean):
     total = met = 0
     for rid, (_, meths) in sorted(in_cut.items()):
         for meth in sorted(meths):
+            lifecycle = OUT_OF_SCOPE_METHODS.get((cut, rid, meth))
+            if lifecycle:
+                if lifecycle not in decisions:
+                    probs.append(f'{rid} {meth}: version scope names missing decision {lifecycle}')
+                continue
             total += 1
             g = gap.get((rid, meth))
             if (rid, meth) in evidence:
