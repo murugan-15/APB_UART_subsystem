@@ -149,6 +149,27 @@ def formal_toolchain_matches(text, root):
     return bool(commit and command and commit.group(1) == command.group(1))
 
 
+def formal_suite_toolchain_matches(path, text, root):
+    """The v1 suite inherits its tool record from the APB sub-run it executes."""
+    if os.path.basename(path) == 'apb_formal.txt':
+        return formal_toolchain_matches(text, root)
+    if os.path.basename(path) != 'v1_formal.txt' or root is None:
+        return False
+    commit = re.search(r'^# commit: (\S+)$', text, re.M)
+    scope = re.search(r'^# scope: exact-source formal suite;', text, re.M)
+    apb_pass = re.search(r'^apb_core: PASS exit=0$', text, re.M)
+    if not (commit and scope and apb_pass):
+        return False
+    companion_path = os.path.join(os.path.dirname(path), 'apb_formal.txt')
+    companion = rd(companion_path)
+    companion_commit = re.search(r'^# commit: (\S+)$', companion, re.M)
+    runner = rd(os.path.join(root, 'scripts', 'run_v1_formal.py'))
+    same_runner = ('run_script("apb_core", [sys.executable, "scripts/run_apb_formal.py"])' in runner and
+                   'run_sby(' in runner)
+    return bool(companion_commit and companion_commit.group(1) == commit.group(1) and same_runner and
+                formal_toolchain_matches(companion, root))
+
+
 def report_tool_inputs_match(text, root=None):
     lines = re.findall(r'^# tools?: (.+)$', text, re.M)
     toolchains = re.findall(r'^# toolchain: (.+)$', text, re.M)
@@ -261,14 +282,28 @@ def provenance_contract_selftest():
         return False
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, 'scripts'))
+        os.makedirs(os.path.join(root, 'build', 'reports'))
         record = 'pinned OrbStack guest; Yosys 0.69 with read_slang; SBY 0.70'
         with open(os.path.join(root, 'scripts', 'run_apb_formal.py'), 'w') as f:
             f.write(f'    "# toolchain: {record}",\n')
+        with open(os.path.join(root, 'scripts', 'run_v1_formal.py'), 'w') as f:
+            f.write('run_script("apb_core", [sys.executable, "scripts/run_apb_formal.py"])\nrun_sby("cfg_mailbox")\n')
         good = f'# commit: abc123\n# command: gmake apb-formal COMMIT=abc123\n# toolchain: {record}\n'
         bad = good.replace('SBY 0.70', 'SBY 0.71')
         if not report_tool_inputs_match(good, root) or report_tool_inputs_match(bad, root):
             return False
         if formal_toolchain_matches('# commit: abc123\n', root):
+            return False
+        apb_path = os.path.join(root, 'build', 'reports', 'apb_formal.txt')
+        v1_path = os.path.join(root, 'build', 'reports', 'v1_formal.txt')
+        with open(apb_path, 'w') as f:
+            f.write(good)
+        v1 = '# commit: abc123\n# scope: exact-source formal suite; assumptions listed\napb_core: PASS exit=0\nverdict PASS\n'
+        if not formal_suite_toolchain_matches(v1_path, v1, root):
+            return False
+        with open(apb_path, 'w') as f:
+            f.write(good.replace('abc123', 'other'))
+        if formal_suite_toolchain_matches(v1_path, v1, root):
             return False
     return True
 
@@ -293,8 +328,8 @@ def report_ok(path, head, root=None):
         if not same_inputs:
             return f'{path}: stamped {old}; method-specific source fingerprint differs from {head}'
         base = os.path.basename(path)
-        if base in ('v1_formal.txt', 'apb_formal.txt') and not re.search(r'^# (?:tools?|toolchain): ', t, re.M):
-            return f'{path}: stamped {old}; missing recorded formal toolchain and exact-run provenance'
+        if base in ('v1_formal.txt', 'apb_formal.txt') and not formal_suite_toolchain_matches(path, t, root):
+            return f'{path}: stamped {old}; no matching same-commit formal-suite toolchain record'
         if not report_tool_inputs_match(t, root):
             return f'{path}: stamped {old}; recorded tool version differs from current tool input'
     base = os.path.basename(path)
