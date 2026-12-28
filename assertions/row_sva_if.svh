@@ -34,6 +34,12 @@
   // RXDATA read must issue the single FIFO read strobe for that transaction.
   a_if006_nonempty_read_pop: assert property (x_run && s_if_rxdata_read && x_rxlvl > 0 |-> rx_rd)
     else sva_fail("REQ-IF-006", $sformatf("nonempty RXDATA read at modeled level %0d did not issue rx_rd", x_rxlvl));
+  // The read pointer must advance by exactly one on the following sample;
+  // a single rx_rd strobe alone cannot detect a mutant that advances it twice.
+  a_if006_exactly_one_pop: assert property (x_run && s_if_rxdata_read && x_rxlvl > 0
+                                             |=> rx_rbin == ($past(rx_rbin) + 1'b1))
+    else sva_fail("REQ-IF-006", $sformatf("RX read pointer %0d, expected one-entry advance from %0d",
+                                           rx_rbin, $past(rx_rbin)));
 
   // REQ-IF-007: accepted TX bytes are checked against the independent frame
   // tracker at the serial output. Do not assert the PCLK-paced occupancy at

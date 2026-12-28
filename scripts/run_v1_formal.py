@@ -88,6 +88,7 @@ lines.extend([
     "REQ-NF-002: structural CDC inventory plus FIFO, config, event, timeout-restart and reset-release component proofs",
     "REQ-RST-001: APB register reset values, FIFO reset-empty assertions and per-domain two-edge reset release",
     "REQ-TIM-003: independent baud-cycle ghost recurrence with legal nonzero divisor",
+    "# evidence: formal REQ-ERR-007, REQ-IF-012, REQ-FUNC-004, REQ-NF-002, REQ-RST-001, REQ-TIM-003",
     "# limits: no universal no-loss claim for arbitrary clock ratios; bounded component proofs retain each harness assumption",
     f"verdict {'FAIL' if failed else 'PASS'}",
 ])

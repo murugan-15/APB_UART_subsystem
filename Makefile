@@ -149,7 +149,7 @@ lint:
 	  o=$$(python3 scripts/reg_out_check.py --rtl build/mut/tx_comb/rtl 2>&1); \
 	  if grep -q '^FAIL: uart_transmitter.tx' <<< "$$o"; then echo "self-test: reg_out_check rejects tb/mutants/tx_comb.patch"; \
 	  else echo "self-test: reg_out_check accepts tb/mutants/tx_comb.patch: FAIL"; rc=1; fi; \
-	  if [ $$rc -eq 0 ]; then echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
+	  if [ $$rc -eq 0 ]; then echo "# evidence: script REQ-NF-004"; echo "LINT PASS"; else echo "LINT FAIL"; fi; exit $$rc; \
 	} 2>&1 | tee build/reports/lint.txt
 
 # Focused primitive check for the v1.0 Gray-pointer FIFO. The same directed
@@ -449,6 +449,7 @@ cut:
 	for t in $(patsubst tb/tests/tb_%.sv,%,$(wildcard tb/tests/tb_*.sv)); do \
 	  $(MAKE) --no-print-directory sim TEST=$$t SEED=$(SEED) SIM=both || exit 1; done
 	$(MAKE) --no-print-directory mutants
+	python3 scripts/assertion_subset_report.py
 	python3 scripts/cut_check.py --cut $(CUT) --archive release/$(CUT)
 
 # D-012 UVM 2020 integration smoke. UVM_NO_MALLOC uses the kit's stdlib.h path

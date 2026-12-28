@@ -102,6 +102,7 @@ module tb_row_chk #(
   input  logic              rx_s,          // uart_rx after the synchronizer: the line the receiver samples
   input  logic [$clog2(DEPTH):0] tx_lvl,   // DUT TX FIFO level: covers only
   input  logic [$clog2(DEPTH):0] rx_lvl,   // DUT RX FIFO level: covers only
+  input  logic [$clog2(DEPTH):0] rx_rbin,  // RX FIFO read pointer, used only for exact-pop SVA qualification
   // the bench's run: strobe_run in run A (the strobes are the cycle model's stimulus, which may pop an empty FIFO,
   // D-102); the line configuration in run C
   input  logic              strobe_run,

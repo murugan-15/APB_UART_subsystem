@@ -42,6 +42,20 @@ LIMITS = {   # cut: the limitations its CHANGELOG section states
         '`make lint`, `make elab` and `make cut` on the pinned tools; they are not claimed as CI evidence (the RTL '
         'workflow of D-111 is not part of the cut\'s evidence, D-101, and the light CI of D-015 runs no EDA tool).',
     ],
+    'v1.0': [
+        'REQ-FUNC-002: D-114 supersedes D-036 for v1.0 RX FIFO crossings. A same-physical-interval PCLK read and '
+        'UART-domain push does not guarantee admission while the UART-local full flag remains set; this cut makes no '
+        'v1.0 simulation or SVA claim for the older same-domain full-pop exception. Cross-domain FIFO order and '
+        'full/drop behavior remain covered by the current REQ-IF-005 and REQ-NF-002 evidence.',
+        'REQ-NF-003: no target-valid XC7A35T place-and-route timing-closure claim is made. The owner accepted the '
+        'documented Tier 1/2 release basis under D-035; resource synthesis and functional board capture do not prove '
+        '100 MHz timing closure. Vivado/Tier 3 evidence remains unavailable.',
+    ],
+}
+APPROVED_METHOD_LIMITATIONS = {
+    ('REQ-FUNC-002', 'sim'): 'D-114',
+    ('REQ-FUNC-002', 'assertion'): 'D-114',
+    ('REQ-NF-003', 'script'): 'D-035',
 }
 HEAD = """<!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan -->
@@ -72,6 +86,11 @@ def generate(cut, spec_text):
         for m in sorted(meths - DEFINING[cut], key=list(GATE).index):
             g = GATE[m][0]   # a method whose gate this cut closes is a limitation until the cut that defines it (D-101)
             out.append(f'| {rid} | {m} | {g if g > CUT_GATE[cut] else "limitation D-101"} | owner | {GATE[m][1]} |\n')
+    if cut == 'v1.0':
+        for (rid, meth), decision in APPROVED_METHOD_LIMITATIONS.items():
+            if rid in rows and meth in rows[rid][1]:
+                reason = LIMITS[cut][0] if rid == 'REQ-FUNC-002' else LIMITS[cut][1]
+                out.append(f'| {rid} | {meth} | limitation {decision} | owner | {reason} |\n')
     out.append('\n## Limitations\n\nEach is met by the cell of its row and stated so that the cut claims no more than '
                'was run.\n\n')
     out += [f'- {x}\n' for x in LIMITS.get(cut, [])]

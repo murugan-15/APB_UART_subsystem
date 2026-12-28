@@ -40,6 +40,13 @@ CUTS = ['v0.1', 'v0.5', 'v1.0']
 KNOWN = {'sim', 'assertion', 'formal', 'board', 'review', 'script'}
 DEFINING = {'v0.1': {'sim', 'script'}, 'v0.5': {'sim', 'script', 'assertion'}, 'v1.0': set(KNOWN)}
 CUT_GATE = {'v0.1': 6, 'v0.5': 8, 'v1.0': 11}       # PLANS.md section 4: the gate whose exit allows the cut
+# Explicit owner decisions that supersede an older requirement method at v1.0.
+# No other defining method can be excused by a cut_gaps row.
+APPROVED_METHOD_LIMITATIONS = {
+    ('v1.0', 'REQ-FUNC-002', 'sim'): 'D-114',
+    ('v1.0', 'REQ-FUNC-002', 'assertion'): 'D-114',
+    ('v1.0', 'REQ-NF-003', 'script'): 'D-035',
+}
 SPLIT = {   # (row, method): the parts of its cell, each evidenced by its own carrier (I1-401)
     ('REQ-PAR-002', 'sim'): {'elab', 'offsets'},   # `make elab` (ADDR_W 5 to 32 elaborate, 0, 4, 33 stop); tb_apb_uart's
                                                    # unmapped-offset sweep at ADDR_W 5
@@ -212,7 +219,10 @@ def check(cut, root, head, clean):
             if (rid, meth) in evidence:
                 met += 1
             elif meth in DEFINING[cut]:
-                probs.append(f'{rid} {meth}: no current evidence, and {cut} requires {meth} (a gap cannot excuse it)')
+                decision = APPROVED_METHOD_LIMITATIONS.get((cut, rid, meth))
+                if g != (f'limitation {decision}' if decision else None) or decision not in decisions:
+                    probs.append(f'{rid} {meth}: no current evidence, and {cut} requires {meth} '
+                                 '(only an explicit owner-approved method lifecycle exception may stand)')
             elif g is None:
                 probs.append(f'{rid} {meth}: no evidence and no gap in docs/cut_gaps.md')
             elif g.startswith('limitation'):
@@ -277,7 +287,7 @@ PLANTS = [  # name, file, old, new, the problem it must give
     ('a defining method excused by a gap', [('build/reports/docs.txt', '# evidence: script REQ-A-002\n', ''),
                                             ('docs/cut_gaps.md', '| REQ-A-001 |',
                                              '| REQ-A-002 | script | 8 | owner | later |\n| REQ-A-001 |')],
-     None, None, 'REQ-A-002 script: no current evidence, and v0.1 requires script (a gap cannot excuse it)'),
+     None, None, 'REQ-A-002 script: no current evidence, and v0.1 requires script'),
     ('a malformed requirement row', 'docs/spec.md', '| REQ-A-002 | x | b | v0.1 | script | c |', '| REQ-A-002 | x |',
      'REQ-A-002: malformed row'),
     ('a verdict that only starts with PASS', 'build/reports/sim_t.txt', 'verdict PASS', 'verdict PASSED',

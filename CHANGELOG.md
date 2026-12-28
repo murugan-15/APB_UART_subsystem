@@ -22,6 +22,15 @@ Claims are admitted only by the exact-SHA `release/v1.0/` reports from a passing
 approved exclusions must be named with their decision in `docs/cut_gaps.md`; no passing
 cut or final release is claimed by this candidate entry.
 
+### Explicit limitations
+
+- `REQ-FUNC-002: D-114 supersedes D-036 for v1.0 RX FIFO crossings. A same-physical-interval PCLK read and UART-domain push does not guarantee admission while the UART-local full flag remains set; this cut makes no v1.0 simulation or SVA claim for the older same-domain full-pop exception. Cross-domain FIFO order and full/drop behavior remain covered by the current REQ-IF-005 and REQ-NF-002 evidence.`
+- `REQ-NF-003: no target-valid XC7A35T place-and-route timing-closure claim is made. The owner accepted the documented Tier 1/2 release basis under D-035; resource synthesis and functional board capture do not prove 100 MHz timing closure. Vivado/Tier 3 evidence remains unavailable.`
+
+The exact-SHA v1.0 cut remains the release authority. Its report archive must contain current
+simulation, assertion, formal, board, review, synthesis, lint and mutant evidence; this
+candidate section alone is not a completion claim.
+
 ## v0.5
 
 Published from tested source [`997b7f672cf346445560dc1580f49c91a7038321`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.5).
