@@ -13,12 +13,16 @@ module baud_period_formal(
   wire [16:0] model_next = model_count + 17'd1;
   wire model_tick = model_next >= {1'b0, div};
   logic tick;
+  logic started = 1'b0;
 
   uart_baud dut (.clk(clk), .rst_n(rst_n), .div(div), .tick(tick));
 
-  // This pinned Slang/Yosys frontend models formal initialization with an
-  // initial assumption; it does not accept the Yosys-only $initstate name.
-  initial assume (!rst_n);
+  // Constrain reset at the first sampled clock edge. This avoids both the
+  // unsupported $initstate name and input reads in an initial block.
+  always_ff @(posedge clk) begin
+    if (!started) assume (!rst_n);
+    started <= 1'b1;
+  end
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
