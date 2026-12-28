@@ -36,7 +36,7 @@ for name, task in (("prove", "prove"), ("cover", "cover")):
 
 lines = [
     f"# commit: {commit}",
-    "# command: gmake apb-formal COMMIT=<exact-source-commit>",
+    f"# command: gmake apb-formal COMMIT={commit}",
     "# toolchain: pinned OrbStack guest; Yosys 0.69 with read_slang; SBY 0.70",
     "# scope: actual uart_regs APB outputs; unconstrained APB/data inputs; prove and cover",
     *results,
