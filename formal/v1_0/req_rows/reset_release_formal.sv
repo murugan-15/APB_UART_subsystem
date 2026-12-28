@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 `default_nettype none
 
 // Independent two-domain reset release model for REQ-RST-001 / REQ-NF-002.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 `default_nettype none
 
 // APB-caused side-effect proof for REQ-ERR-007 and REQ-IF-012.

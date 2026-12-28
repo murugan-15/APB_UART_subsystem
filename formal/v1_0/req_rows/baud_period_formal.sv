@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 `default_nettype none
 
 // Independent cycle model for REQ-TIM-003. The model keeps elapsed UART

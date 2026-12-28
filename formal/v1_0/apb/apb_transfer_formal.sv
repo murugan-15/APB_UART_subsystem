@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 `default_nettype none
 
 // Requirement-level APB proof for the v1.0 register slave.
