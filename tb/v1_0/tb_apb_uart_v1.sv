@@ -18,6 +18,48 @@ module tb_apb_uart_v1 #(
   logic [7:0] expected [0:3];
   logic failed = 1'b0;
 
+  // NF-002 / D-116 evidence: queue each accepted PCLK RXDATA read and retire
+  // it only when the UART-domain restart pulse is consumed. Latency counts
+  // clk_uart rising edges strictly after the completed read through restart.
+  integer mon_tmo_reads = 0, mon_tmo_restarts = 0;
+  wire signed [31:0] mon_tmo_pending = mon_tmo_reads - mon_tmo_restarts;
+  integer mon_tmo_head = 0, mon_tmo_tail = 0, mon_tmo_max = 0;
+  integer mon_tmo_age [0:15];
+  time mon_tmo_read_time [0:15];
+  bit mon_tmo_overflow = 1'b0, mon_tmo_unmatched = 1'b0;
+
+  always @(posedge pclk) begin
+    if (u_dut.rx_rd) begin
+      if (mon_tmo_pending == 16) begin
+        mon_tmo_overflow = 1'b1;
+      end else begin
+        mon_tmo_read_time[mon_tmo_tail] = $time;
+        mon_tmo_age[mon_tmo_tail] = 0;
+        mon_tmo_tail = (mon_tmo_tail + 1) % 16;
+        mon_tmo_reads = mon_tmo_reads + 1;
+      end
+    end
+  end
+
+  always @(posedge clk_uart) begin
+    for (int q = 0; q < 16; q++) begin
+      if ((q < mon_tmo_pending) && ($time > mon_tmo_read_time[(mon_tmo_head + q) % 16]))
+        mon_tmo_age[(mon_tmo_head + q) % 16] = mon_tmo_age[(mon_tmo_head + q) % 16] + 1;
+    end
+    if (u_dut.rx_restart) begin
+      if (mon_tmo_pending == 0) begin
+        mon_tmo_unmatched = 1'b1;
+      end else begin
+        if (mon_tmo_age[mon_tmo_head] > mon_tmo_max)
+          mon_tmo_max = mon_tmo_age[mon_tmo_head];
+        $display("NF002_TMO_TOKEN read=%0d latency=%0d_UART_CYCLES", mon_tmo_restarts + 1,
+                 mon_tmo_age[mon_tmo_head]);
+        mon_tmo_head = (mon_tmo_head + 1) % 16;
+        mon_tmo_restarts = mon_tmo_restarts + 1;
+      end
+    end
+  end
+
   initial begin pclk = 1'b0; forever #(P_HALF) pclk = ~pclk; end
   initial begin clk_uart = 1'b0; #(U_PHASE); forever #(U_HALF) clk_uart = ~clk_uart; end
 
@@ -109,6 +151,7 @@ module tb_apb_uart_v1 #(
 
   initial begin
     integer i;
+    integer tmo_read_base, tmo_restart_base;
     expected[0] = 8'hA5; expected[1] = 8'h3C; expected[2] = 8'hC3; expected[3] = 8'h96;
     reset_block();
     $display("stage reset complete");
@@ -177,6 +220,38 @@ module tb_apb_uart_v1 #(
       failed = 1'b1;
     end
     $display("stage external framing error received");
+
+    // Six empty reads are legal RXDATA reads and each must enqueue a distinct
+    // timeout-restart token. At divisor 64 all six fit before the next tick.
+    wait (mon_tmo_pending == 0);
+    apb_write(12'h010, 32'd64);
+    wait_status(32'h20, 32'h00, 200);
+    tmo_read_base = mon_tmo_reads;
+    tmo_restart_base = mon_tmo_restarts;
+    for (i = 0; i < 6; i++) apb_read(12'h004, read_value);
+    if (mon_tmo_reads != tmo_read_base + 6 || mon_tmo_pending != 6 || mon_tmo_overflow) begin
+      $display("FAIL NF-002 timeout queue did not accept six reads: reads=%0d pending=%0d overflow=%b",
+               mon_tmo_reads - tmo_read_base, mon_tmo_pending, mon_tmo_overflow);
+      failed = 1'b1;
+    end
+    if (mon_tmo_restarts != tmo_restart_base) begin
+      $display("FAIL NF-002 reads were not queued before the first timeout tick");
+      failed = 1'b1;
+    end
+    for (i = 0; i < 512 && mon_tmo_restarts < tmo_restart_base + 6; i++) begin
+      @(posedge clk_uart);
+      #1ps;
+    end
+    if (mon_tmo_restarts != tmo_restart_base + 6 || mon_tmo_pending != 0 ||
+        mon_tmo_overflow || mon_tmo_unmatched || mon_tmo_max > 450) begin
+      $display("FAIL NF-002 restart delivery: reads=%0d restarts=%0d pending=%0d overflow=%b unmatched=%b max=%0d",
+               mon_tmo_reads - tmo_read_base, mon_tmo_restarts - tmo_restart_base,
+               mon_tmo_pending, mon_tmo_overflow, mon_tmo_unmatched, mon_tmo_max);
+      failed = 1'b1;
+    end else begin
+      $display("NF002_TMO_SUMMARY divisor=64 queued=6 restarted=6 max_latency=%0d_UART_CYCLES limit=450",
+               mon_tmo_max);
+    end
 
     // Reset during a live TX frame must asynchronously clear the UART output
     // and release both domains on their own clock edges.

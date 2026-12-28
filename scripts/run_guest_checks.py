@@ -11,7 +11,7 @@ import uuid
 
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("targets", nargs="+", choices=("uvm-apb", "fifo-formal", "apb-formal", "apb-uart-v1"))
+parser.add_argument("targets", nargs="+", choices=("uvm-apb", "fifo-formal", "apb-formal", "apb-uart-v1", "v1-formal"))
 parser.add_argument("--machine", default="apb-uart-v01")
 parser.add_argument("--output", type=Path, required=True)
 parser.add_argument("--timeout", type=int, default=900, help="seconds per guest command")
@@ -35,6 +35,9 @@ if "fifo-formal" in args.targets:
     export_paths.update(("formal/v1_0/fifo", "scripts/run_fifo_formal.py"))
 if "apb-formal" in args.targets:
     export_paths.update(("formal/v1_0/apb", "scripts/run_apb_formal.py"))
+if "v1-formal" in args.targets:
+    export_paths.update(("formal/v1_0", "scripts/run_v1_formal.py", "scripts/run_apb_formal.py",
+                         "scripts/run_fifo_formal.py", "scripts/cdc_check.py"))
 if "apb-uart-v1" in args.targets:
     export_paths.add("scripts/cdc_coverage_summary.py")
 export_paths = sorted(export_paths)

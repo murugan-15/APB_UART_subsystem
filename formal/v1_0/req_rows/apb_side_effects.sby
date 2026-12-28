@@ -1,0 +1,24 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+prove: depth 24
+cover: mode cover
+cover: depth 48
+multiclock on
+
+[engines]
+prove: abc pdr
+cover: smtbmc z3
+
+[script]
+prove: read_slang --std 1800-2017 uart_regs_pkg.sv uart_regs.sv apb_side_effects_formal.sv
+cover: read_slang --std 1800-2017 uart_regs_pkg.sv uart_regs.sv apb_side_effects_formal.sv
+prep -top apb_side_effects_formal
+
+[files]
+rdl/gen/uart_regs_pkg.sv
+rtl/uart_regs.sv
+formal/v1_0/req_rows/apb_side_effects_formal.sv

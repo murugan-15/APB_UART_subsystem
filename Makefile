@@ -269,7 +269,7 @@ apb-uart-v1:
 	  echo "# tool: $$(verilator --version)"; \
 	  for config in 5:7:2 5:3:1 7:8:3; do tail=$${config#*:}; ph=$${config%%:*}; uh=$${tail%%:*}; phase=$${tail##*:}; \
 	    obj=build/apb_uart_v1/p$${ph}_u$${uh}_x$${phase}; echo "# config: P_HALF=$$ph U_HALF=$$uh U_PHASE=$$phase"; \
-    verilator --binary --timing --coverage --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET --top-module tb_apb_uart_v1 \
+    verilator --binary --timing --coverage --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET -Wno-BLKSEQ -Wno-PROCASSINIT --top-module tb_apb_uart_v1 \
 	      --Mdir $$obj -GP_HALF=$$ph -GU_HALF=$$uh -GU_PHASE=$$phase \
 	      tb/v1_0/tb_apb_uart_v1.sv $(PKG_SRCS) $(RTL_SRCS) || { rc=1; break; }; \
 	    $$obj/Vtb_apb_uart_v1 +verilator+coverage+file+$$obj/coverage.dat || { rc=1; break; }; \
@@ -537,13 +537,17 @@ board-sim-plant: board-sim
 
 
 # Digital FIFO ordering proof with explicit global-step clock assumptions.
-.PHONY: fifo-formal apb-formal
+.PHONY: fifo-formal apb-formal v1-formal
 fifo-formal:
 	@python3 scripts/run_fifo_formal.py
 
 # Requirement-level APB register checks on the pinned guest toolchain.
 apb-formal:
 	@COMMIT='$(COMMIT)' python3 scripts/run_apb_formal.py
+
+# Exact-source component suite mapped to the remaining v1.0 formal rows.
+v1-formal:
+	@COMMIT='$(COMMIT)' python3 scripts/run_v1_formal.py
 
 clean:
 	rm -rf build

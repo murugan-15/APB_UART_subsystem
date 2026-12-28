@@ -73,6 +73,8 @@ module apb_transfer_formal(
   // Independent IRQ reference state. These are ghost registers updated from
   // APB pins and source inputs. No DUT live bit or irq output feeds this model.
   logic [16:0] model_ctrl = uart_regs_pkg::CTRL_RST[16:0];
+  logic [15:0] model_baud = uart_regs_pkg::BAUDDIV_RST[15:0];
+  logic model_baud_pend = 1'b0;
   logic [7:0] model_inten = uart_regs_pkg::INT_EN_RST[7:0];
   logic [7:3] model_sticky = uart_regs_pkg::INT_STATUS_RST[7:3];
   wire [2:0] model_live = {
@@ -93,11 +95,19 @@ module apb_transfer_formal(
   always_ff @(posedge pclk or negedge rst_n) begin
     if (!rst_n) begin
       model_ctrl <= uart_regs_pkg::CTRL_RST[16:0];
+      model_baud <= uart_regs_pkg::BAUDDIV_RST[15:0];
+      model_baud_pend <= 1'b0;
       model_inten <= uart_regs_pkg::INT_EN_RST[7:0];
       model_sticky <= uart_regs_pkg::INT_STATUS_RST[7:3];
     end else begin
       if (model_write_ok && sel_ctrl)
         model_ctrl <= pwdata[16:0] & uart_regs_pkg::CTRL_MASK[16:0];
+      if (model_write_ok && sel_baud) begin
+        model_baud <= pwdata[15:0];
+        model_baud_pend <= 1'b1;
+      end else if (baud_apply_done) begin
+        model_baud_pend <= 1'b0;
+      end
       if (model_write_ok && sel_inten)
         model_inten <= pwdata[7:0];
       model_sticky <= (model_sticky & ~((model_write_ok && sel_int_status) ? pwdata[7:3] : 5'b0))
@@ -199,12 +209,16 @@ module apb_transfer_formal(
     // REQ-FUNC-007 uses only the ghost registers above and independent input
     // sources. It is checked every cycle, including reset (INT_EN resets 0).
     assert (irq == model_irq);
+    assert (dut.baud_q == model_baud);
+    assert (dut.pend_q == model_baud_pend);
 
     // Reachable interface transactions keep the safety assertions from being
     // vacuous. tx_full is an unconstrained slave input in this harness.
     cover (psel && penable && pwrite && sel_tx && tx_full);
     cover (rejected_access);
     cover (psel && penable && !pwrite && !expected_read_error);
+    cover (model_write_ok && sel_baud);
+    cover (model_baud_pend && baud_apply_done);
   end
 endmodule
 

@@ -27,6 +27,13 @@ module fifo_formal;
     past_valid <= 1;
     wclk_prev <= wclk;
     rclk_prev <= rclk;
+    if (!wrst_n) begin
+      assert (dut.wbin_q == '0 && dut.wgray_q == '0 && wlevel == '0);
+    end
+    if (!rrst_n) begin
+      assert (dut.rbin_q == '0 && dut.rgray_q == '0 && rlevel == '0);
+    end
+    if (!wrst_n && !rrst_n) assert (empty && !full);
     if (!wrst_n) wgap <= 0;
     else if (w_rise) wgap <= 0;
     else wgap <= wgap + 1;

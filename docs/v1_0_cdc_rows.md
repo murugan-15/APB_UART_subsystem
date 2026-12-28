@@ -21,29 +21,30 @@ Bounds are intentionally open until measured on integrated RTL as D-087 requires
 
 | Row | Clock cases | Maximum observed source-to-destination latency | Evidence |
 |---|---|---:|---|
-| CDC-CTRL | `pclk=10 ns`, `clk_uart=14 ns`, phase 2 ns; 10/6 ns, phase 1 ns; 14/16 ns, phase 3 ns | 323 UART cycles from APB write completion to observed CTRL effect | `build/reports/apb_uart_v1.txt`; test config IDs 5:7:2, 5:3:1, 7:8:3. Includes idle-gated apply while TX is active and a later last-write-wins update. |
-| CDC-BAUDDIV | same three clocks/phases | 327 UART cycles from APB write completion to PCLK observing apply acknowledgement | `build/reports/apb_uart_v1.txt`; maximum includes deliberate idle gating and outstanding mailbox writes. |
-| CDC-TX-FIFO | same three clocks/phases | 3 UART cycles from APB write to UART-side visibility | `build/reports/apb_uart_v1.txt`; directed integrated data/empty checks. |
-| CDC-RX-FIFO | same three clocks/phases | 4 PCLK cycles from receiver push to APB-visible data in the slow PCLK case | `build/reports/apb_uart_v1.txt`; independent RX/APB scoreboard. |
-| CDC-RX-PIN | same three clocks/phases | 2 UART cycles for a stable pin level to pass its synchronizer; observed frame-level RX visibility is 3–4 PCLK cycles | RTL two-flop synchronizer plus integrated receiver scoreboards. No metastability MTBF claim. |
-| CDC-TMO-READ | same three clocks/phases; six reads queued at divisor 64 | 367 UART cycles from RXDATA completion to its timeout restart in the longest case | `build/reports/apb_uart_v1.txt`; per-instance integrated backlog cover and primitive full-read/overflow test. |
-| CDC-EVENT | same three clocks/phases; tested event backlog without overflow | 4 PCLK cycles maximum from source event to sticky APB event in this matrix | `build/reports/apb_uart_v1.txt`; class queues tested for FE and TX_DONE. D-075 remains unbounded; no global no-overflow envelope is claimed. |
+| CDC-CTRL | `pclk=10 ns`, `clk_uart=14 ns`, phase 2 ns; 10/6 ns, phase 1 ns; 14/16 ns, phase 3 ns | TBD on this source | No source-current transaction-to-apply observer yet. |
+| CDC-BAUDDIV | same three clocks/phases | TBD on this source | No source-current transaction-to-apply/ack observer yet. |
+| CDC-TX-FIFO | same three clocks/phases | TBD on this source | Scoreboard checks data/order; source-current latency observer remains open. |
+| CDC-RX-FIFO | same three clocks/phases | TBD on this source | Scoreboard checks data/order; source-current latency observer remains open. |
+| CDC-RX-PIN | same three clocks/phases | TBD on this source | Two-flop structure is checked; frame-level cycle bound is not measured by the current testbench. No metastability MTBF claim. |
+| CDC-TMO-READ | same three clocks/phases; six reads queued at divisor 64 | 361 / 335 / 358 UART cycles observed; each case asserts `<=450` | Current test queues six accepted empty RXDATA reads at divisor 64, checks six restarts in order, no overflow/unmatched restart, and the latency limit. See `build/reports/apb_uart_v1.txt`. |
+| CDC-EVENT | same three clocks/phases; tested event backlog without overflow | TBD on this source | Sticky event behavior is checked; source-current latency observer remains open. D-075 remains unbounded; no global no-overflow envelope is claimed. |
 | CDC-RESET | asynchronous assert; phase varies independently against both clocks | release after two rising edges in each respective domain | `uart_rst_sync.sv`, `scripts/reset_release.py`, and integrated reset-during-traffic directed test. A complete asynchronous phase sweep remains open. |
 
 ### Measured integrated matrix
 
-The testbench reports `ctrl_apply_u`, `baud_apply_u`, `tx_visible_u`, `rx_visible_p`,
-`fe_event_p`, and `tmo_restart_u` observations. Results are respectively:
+The source-current testbench reports the completion-to-restart latency for each accepted RXDATA read. The six-read divisor-64 batch gives:
 
-| Periods (ns), phase | CTRL | BAUDDIV | TX FIFO | RX FIFO | FE event | timeout restart |
-|---|---:|---:|---:|---:|---:|---:|
-| 10 / 14, 2 ns | 323 | 327 | 3 | 4 | 4 | 367 |
-| 10 / 6, 1 ns | 317 | 327 | 3 | 3 | 3 | 345 |
-| 14 / 16, 3 ns | 322 | 327 | 3 | 3 | 3 | 362 |
+| Periods (ns), phase | queued reads | restarts | maximum observed read-to-restart latency | checked limit |
+|---|---:|---:|---:|---:|
+| 10 / 14, 2 ns | 6 | 6 | 361 UART cycles | 450 UART cycles |
+| 10 / 6, 1 ns | 6 | 6 | 335 UART cycles | 450 UART cycles |
+| 14 / 16, 3 ns | 6 | 6 | 358 UART cycles | 450 UART cycles |
 
-These are testbench observation deltas, not protocol guarantees. The periods are three selected
-unrelated cases; the phase values are one deterministic phase per ratio, not a full exhaustive
-phase sweep. Event-latency values exclude reset and no-overflow is a separate condition.
+These are observed deltas for the explicit six-read backlog case, not universal protocol bounds.
+The periods are three selected unrelated cases; phase values are one deterministic phase per
+ratio, not a full exhaustive phase sweep. Each run verifies six accepted reads, six ordered
+restarts, and no timeout-restart FIFO overflow. Other CDC latency rows remain open until their
+own source-current observers and checks are added.
 
 ## Gate trace
 
