@@ -14,7 +14,7 @@ prove: abc pdr
 cover: smtbmc z3
 
 [script]
-read_slang --std 1800-2017 rtl/uart_rst_sync.sv formal/v1_0/req_rows/reset_release_formal.sv
+read_slang --std 1800-2017 uart_rst_sync.sv reset_release_formal.sv
 prep -top reset_release_formal
 
 [files]

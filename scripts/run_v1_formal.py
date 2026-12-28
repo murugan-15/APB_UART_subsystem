@@ -24,7 +24,10 @@ failed = False
 def run_script(name, command):
     global failed
     try:
-        run = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=240)
+        env = os.environ.copy()
+        script_dir = str(ROOT / "scripts")
+        env["PYTHONPATH"] = script_dir + os.pathsep + env.get("PYTHONPATH", "")
+        run = subprocess.run(command, cwd=ROOT, env=env, text=True, capture_output=True, timeout=240)
         out = run.stdout + run.stderr
         (REPORT_DIR / f"{name}.log").write_text(out)
         ok = run.returncode == 0

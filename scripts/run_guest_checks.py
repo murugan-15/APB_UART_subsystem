@@ -37,7 +37,7 @@ if "apb-formal" in args.targets:
     export_paths.update(("formal/v1_0/apb", "scripts/run_apb_formal.py"))
 if "v1-formal" in args.targets:
     export_paths.update(("formal/v1_0", "scripts/run_v1_formal.py", "scripts/run_apb_formal.py",
-                         "scripts/run_fifo_formal.py", "scripts/cdc_check.py"))
+                         "scripts/run_fifo_formal.py", "scripts/cdc_check.py", "scripts/clk_check.py"))
 if "apb-uart-v1" in args.targets:
     export_paths.add("scripts/cdc_coverage_summary.py")
 export_paths = sorted(export_paths)
