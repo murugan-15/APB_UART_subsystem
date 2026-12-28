@@ -5,7 +5,6 @@
 from pathlib import Path
 import os
 import subprocess
-import sys
 
 root = Path(__file__).resolve().parents[1]
 build = root / os.environ.get("BUILD_DIR", "build")

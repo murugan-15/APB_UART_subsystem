@@ -114,8 +114,11 @@ def report_inputs(path):
 
 
 def normalized_source(path, data):
-    """Drop only non-executable evidence annotations from source fingerprints."""
+    """Drop only proven behavior-neutral annotations from method fingerprints."""
     text = data.decode(errors='surrogateescape')
+    if path == 'scripts/run_apb_formal.py':
+        # sys was unused by this runner; removing its import cannot change the proof command.
+        text = ''.join(line for line in text.splitlines(keepends=True) if line != 'import sys\n')
     if path.startswith('tb/tests/') and path.endswith('.sv'):
         text = ''.join(line for line in text.splitlines(keepends=True) if not re.match(r'^\s*//\s*Rows:', line))
     if path == 'Makefile':
@@ -283,6 +286,15 @@ def provenance_contract_selftest():
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, 'scripts'))
         os.makedirs(os.path.join(root, 'build', 'reports'))
+        before = b'import os\nimport sys\ncommand = ["sby"]\n'
+        after = b'import os\ncommand = ["sby"]\n'
+        changed = b'import os\nimport sys\ncommand = ["different"]\n'
+        if normalized_source('scripts/run_apb_formal.py', before) != normalized_source(
+                'scripts/run_apb_formal.py', after):
+            return False
+        if normalized_source('scripts/run_apb_formal.py', before) == normalized_source(
+                'scripts/run_apb_formal.py', changed):
+            return False
         record = 'pinned OrbStack guest; Yosys 0.69 with read_slang; SBY 0.70'
         with open(os.path.join(root, 'scripts', 'run_apb_formal.py'), 'w') as f:
             f.write(f'    "# toolchain: {record}",\n')
