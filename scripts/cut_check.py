@@ -31,6 +31,8 @@ Usage:  python3 scripts/cut_check.py --cut v0.1                 the check (exit 
         python3 scripts/cut_check.py --selftest                 planted errors on a fixture, each must give its own problem
 """
 import glob
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -74,14 +76,174 @@ def rd(path):
     return open(path).read() if os.path.exists(path) else ''
 
 
-def report_ok(path, head):
+def report_inputs(path):
+    """Tracked source inputs whose contents determine a report's method verdict."""
+    base = os.path.basename(path)
+    if base == 'mutants.txt':
+        return ['rtl/', 'rdl/gen/', 'tb/common/', 'tb/mutants/', 'tb/tests/', 'scripts/mutant_row.sh',
+                'scripts/inputs_hash.sh', 'Makefile']
+    if base == 'assertions_sva.txt':
+        return ['rtl/', 'rdl/gen/', 'assertions/', 'tb/common/', 'tb/mutants/', 'tb/tests/',
+                'scripts/assertion_subset_report.py', 'scripts/mutant_row.sh', 'Makefile']
+    if base == 'synth.txt':
+        return ['rtl/', 'rdl/gen/', 'scripts/synth_check.py', 'scripts/synth_limits_v1.json', 'Makefile']
+    if base in ('v1_formal.txt', 'apb_formal.txt', 'fifo_formal.txt'):
+        return ['rtl/', 'rdl/gen/', 'formal/', 'assertions/', 'scripts/run_guest_checks.py', 'Makefile']
+    if base.startswith('sim_'):
+        name = base[len('sim_'):].removesuffix('_icarus.txt').removesuffix('.txt')
+        extra = ['scripts/apb_slave_model.py', 'scripts/baud_tolerance.py', 'scripts/tx_decode.py'] if name == 'apb_uart' else []
+        return ['rtl/', 'rdl/gen/', 'tb/common/', f'tb/tests/tb_{name}.sv', 'Makefile', *extra]
+    if base == 'lint.txt':
+        return ['rtl/', 'tb/', '.svlint.toml', 'Makefile']
+    if base == 'board.txt':
+        return ['rtl/board/', 'rtl/', 'rdl/gen/', 'scripts/openxc7/run_v1_0.sh', 'scripts/basys3_capture.py']
+    if base.startswith('review_'):
+        return ['docs/spec.md', 'docs/decisions.md', 'rtl/', 'rdl/gen/']
+    return None
+
+
+def normalized_source(path, data):
+    """Drop only non-executable evidence annotations from source fingerprints."""
+    text = data.decode(errors='surrogateescape')
+    if path.startswith('tb/tests/') and path.endswith('.sv'):
+        text = ''.join(line for line in text.splitlines(keepends=True) if not re.match(r'^\s*//\s*Rows:', line))
+    if path == 'Makefile':
+        text = ''.join(line for line in text.splitlines(keepends=True)
+                       if '# evidence: sim REQ-NF-002' not in line)
+    return text.encode(errors='surrogateescape')
+
+
+def source_fingerprint(root, revision, inputs):
+    cmd = ['git', '-C', root, 'ls-tree', '-r', '-z', '--name-only', revision, '--', *inputs]
+    names = subprocess.run(cmd, capture_output=True, check=True).stdout.split(b'\0')
+    h = hashlib.sha256()
+    for raw in sorted(x for x in names if x):
+        name = raw.decode()
+        blob = subprocess.run(['git', '-C', root, 'show', f'{revision}:{name}'], capture_output=True, check=True).stdout
+        h.update(name.encode() + b'\0' + normalized_source(name, blob) + b'\0')
+    return h.hexdigest()
+
+
+def report_tool_inputs_match(text):
+    lines = re.findall(r'^# tools?: (.+)$', text, re.M)
+    if not lines:
+        return True
+    checks = (
+        (r'Verilator\s+([0-9.]+)', ['verilator', '--version']),
+        (r'Icarus Verilog version\s+([0-9.]+)', ['iverilog', '-V']),
+        (r'Yosys\s+([0-9.]+)', ['yosys', '-V']),
+    )
+    for line in lines:
+        for pattern, command in checks:
+            m = re.search(pattern, line)
+            if m:
+                current = subprocess.run(command, capture_output=True, text=True).stdout
+                if not tool_line_compatible(line, current, pattern):
+                    return False
+    return True
+
+
+def tool_line_compatible(recorded, current, pattern):
+    m = re.search(pattern, recorded)
+    return bool(m and m.group(1) in current)
+
+
+def fingerprint_selftest():
+    """Prove metadata-only edits reuse evidence and method-input/tool edits invalidate it."""
+    def run(repo, *args):
+        return subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=True).stdout.strip()
+    with tempfile.TemporaryDirectory() as repo:
+        run(repo, 'init', '-q')
+        run(repo, 'config', 'user.name', 'cut-check selftest')
+        run(repo, 'config', 'user.email', 'cut-check@example.invalid')
+        files = {
+            'rtl/dut.sv': 'module dut; endmodule\n',
+            'tb/tests/tb_uart.sv': '// Rows: REQ-FUNC-014\nmodule tb; endmodule\n',
+            'tb/mutants/fault.patch': 'patch-v1\n',
+            'formal/uart.sv': 'module harness; endmodule\n',
+            'Makefile': 'sim: pass\n# evidence: sim REQ-NF-002\n',
+            'docs/readme.md': 'draft\n',
+        }
+        for name, content in files.items():
+            os.makedirs(os.path.dirname(os.path.join(repo, name)), exist_ok=True)
+            open(os.path.join(repo, name), 'w').write(content)
+        run(repo, 'add', '.')
+        run(repo, 'commit', '-qm', 'baseline')
+        base = run(repo, 'rev-parse', 'HEAD')
+        sim = ['rtl/', 'tb/tests/tb_uart.sv', 'Makefile']
+        mutant = ['rtl/', 'tb/tests/', 'tb/mutants/', 'Makefile']
+        formal = ['rtl/', 'formal/', 'Makefile']
+        before = source_fingerprint(repo, base, sim)
+        with open(os.path.join(repo, 'tb/tests/tb_uart.sv'), 'w') as f:
+            f.write('// Rows: REQ-FUNC-022\nmodule tb; endmodule\n')
+        with open(os.path.join(repo, 'Makefile'), 'w') as f:
+            f.write('sim: pass\n# evidence: sim REQ-NF-002 (same tested recipe)\n')
+        run(repo, 'add', 'tb/tests/tb_uart.sv', 'Makefile')
+        run(repo, 'commit', '-qm', 'evidence annotations only')
+        metadata_head = run(repo, 'rev-parse', 'HEAD')
+        if before != source_fingerprint(repo, metadata_head, sim):
+            return False
+        with open(os.path.join(repo, 'docs/readme.md'), 'a') as f:
+            f.write('docs-only change\n')
+        run(repo, 'add', 'docs/readme.md')
+        run(repo, 'commit', '-qm', 'docs only')
+        docs_head = run(repo, 'rev-parse', 'HEAD')
+        if before != source_fingerprint(repo, docs_head, sim):
+            return False
+        with open(os.path.join(repo, 'rtl/dut.sv'), 'a') as f:
+            f.write('// changed RTL input\n')
+        run(repo, 'add', 'rtl/dut.sv')
+        run(repo, 'commit', '-qm', 'rtl changed')
+        rtl_head = run(repo, 'rev-parse', 'HEAD')
+        if source_fingerprint(repo, docs_head, sim) == source_fingerprint(repo, rtl_head, sim):
+            return False
+        with open(os.path.join(repo, 'tb/tests/tb_uart.sv'), 'a') as f:
+            f.write('initial $display("changed test");\n')
+        run(repo, 'add', 'tb/tests/tb_uart.sv')
+        run(repo, 'commit', '-qm', 'test changed')
+        test_head = run(repo, 'rev-parse', 'HEAD')
+        if source_fingerprint(repo, rtl_head, sim) == source_fingerprint(repo, test_head, sim):
+            return False
+        with open(os.path.join(repo, 'tb/mutants/fault.patch'), 'a') as f:
+            f.write('changed patch\n')
+        run(repo, 'add', 'tb/mutants/fault.patch')
+        run(repo, 'commit', '-qm', 'patch changed')
+        patch_head = run(repo, 'rev-parse', 'HEAD')
+        if source_fingerprint(repo, test_head, mutant) == source_fingerprint(repo, patch_head, mutant):
+            return False
+        with open(os.path.join(repo, 'formal/uart.sv'), 'a') as f:
+            f.write('// changed harness input\n')
+        run(repo, 'add', 'formal/uart.sv')
+        run(repo, 'commit', '-qm', 'harness changed')
+        harness_head = run(repo, 'rev-parse', 'HEAD')
+        if source_fingerprint(repo, patch_head, formal) == source_fingerprint(repo, harness_head, formal):
+            return False
+    return not tool_line_compatible('Verilator 5.050', 'Verilator 5.060', r'Verilator\s+([0-9.]+)')
+
+
+def report_ok(path, head, root=None):
     """None if the report is current and passes by its type, else the problem."""
     t = rd(path)
     if not t:
         return f'{path}: missing'
     m = re.search(r'^# commit: (\S+)', t, re.M)
-    if not m or m.group(1) != head:
-        return f'{path}: stamped {m.group(1) if m else "nothing"}, not {head}'
+    if not m:
+        return f'{path}: stamped nothing, not {head}'
+    if m.group(1) != head:
+        inputs = report_inputs(path)
+        old = m.group(1)
+        if root is None or inputs is None:
+            return f'{path}: stamped {old}, not {head}'
+        try:
+            same_inputs = source_fingerprint(root, old, inputs) == source_fingerprint(root, head, inputs)
+        except (subprocess.CalledProcessError, OSError):
+            same_inputs = False
+        if not same_inputs:
+            return f'{path}: stamped {old}; method-specific source fingerprint differs from {head}'
+        if os.path.basename(path) in ('v1_formal.txt', 'apb_formal.txt', 'fifo_formal.txt'):
+            return f'{path}: stamped {old}; no recorded tool-version fingerprint to validate'
+        if not report_tool_inputs_match(t):
+            return f'{path}: stamped {old}; recorded tool version differs from current tool input'
     base = os.path.basename(path)
     want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b', 'synth.txt': r'^RESULT PASS$'}.get(base, r'verdict PASS$')
     if not re.search(want, t, re.M):
@@ -154,13 +316,13 @@ def check(cut, root, head, clean):
     if not in_cut:
         probs.append('no rows found in docs/spec.md for this cut')
     for name in ('lint.txt', 'mutants.txt', 'synth.txt'):
-        e = report_ok(p('build', 'reports', name), head)
+        e = report_ok(p('build', 'reports', name), head, root)
         if e:
             probs.append(e)
     evidence, tagged = set(), []
     for t in sorted(glob.glob(p('tb', 'tests', 'tb_*.sv'))):
         name = os.path.basename(t)[3:-3]
-        es = [report_ok(p('build', 'reports', f'sim_{name}{s}.txt'), head) for s in ('', '_icarus')]
+        es = [report_ok(p('build', 'reports', f'sim_{name}{s}.txt'), head, root) for s in ('', '_icarus')]
         es = [e for e in es if e]
         probs += es
         if not es:
@@ -169,7 +331,7 @@ def check(cut, root, head, clean):
                 if m:
                     tagged += [(tok, 'sim', f'tb_{name}.sv') for tok in re.findall(TOKEN, m.group(1))]
     for r in sorted(glob.glob(p('build', 'reports', '*.txt'))):
-        if report_ok(r, head):
+        if report_ok(r, head, root):
             continue
         for m in re.finditer(r'^# evidence: (\w+) (.*)$', rd(r), re.M):
             tagged += [(tok, m.group(1), os.path.basename(r)) for tok in re.findall(TOKEN, m.group(2))]
@@ -254,12 +416,21 @@ def check(cut, root, head, clean):
 
 def archive(root, head, dest):
     os.makedirs(dest, exist_ok=True)
-    n = 0
+    records = []
     for r in sorted(glob.glob(os.path.join(root, 'build', 'reports', '*.txt'))):
-        if re.search(rf'^# commit: {re.escape(head)}$', rd(r), re.M):
+        if report_ok(r, head, root) is None:
             shutil.copy(r, dest)
-            n += 1
-    return n
+            report = rd(r)
+            m = re.search(r'^# commit: (\S+)', report, re.M)
+            inputs = report_inputs(r)
+            records.append({'report': os.path.basename(r), 'report_commit': m.group(1) if m else None,
+                            'source_fingerprint': source_fingerprint(root, head, inputs) if inputs else None,
+                            'tool_lines_sha256': hashlib.sha256('\n'.join(re.findall(r'^# tools?: .+$', report, re.M)).encode()).hexdigest(),
+                            'report_sha256': hashlib.sha256(open(r, 'rb').read()).hexdigest()})
+    with open(os.path.join(dest, 'manifest.json'), 'w') as f:
+        json.dump({'final_source_sha': head, 'reports': records}, f, indent=2, sort_keys=True)
+        f.write('\n')
+    return len(records)
 
 
 FIXTURE = {
@@ -309,7 +480,8 @@ PLANTS = [  # name, file, old, new, the problem it must give
      'REQ-A-002: malformed row'),
     ('a verdict that only starts with PASS', 'build/reports/sim_t.txt', 'verdict PASS', 'verdict PASSED',
      'sim_t.txt: no passing verdict'),
-    ('a sim report of another commit', 'build/reports/sim_t.txt', 'commit: abc', 'commit: xyz', 'stamped xyz, not abc'),
+    ('a sim report of another commit', 'build/reports/sim_t.txt', 'commit: abc', 'commit: xyz',
+     'method-specific source fingerprint differs from abc'),
     ('a sim report from a dirty tree', 'build/reports/sim_t.txt', 'commit: abc', 'commit: abc-dirty', 'stamped abc-dirty'),
     ('a sim report with no stamp', 'build/reports/sim_t.txt', '# commit: abc\n', '', 'stamped nothing'),
     ('a failing sim report', 'build/reports/sim_t_icarus.txt', 'verdict PASS', 'verdict FAIL', 'sim_t_icarus.txt: no passing'),
@@ -389,9 +561,12 @@ def selftest():
             n += 1
         else:
             print(f'cut_check self-test: "{plant[0]}" not refused for its own reason; got {probs}')
+    fingerprints_ok = fingerprint_selftest()
+    print('cut_check provenance self-test: ' + ('PASS' if fingerprints_ok else 'FAIL') +
+          ' (metadata accepted; RTL, test, patch, harness and tool changes invalidate evidence)')
     print(f'cut_check self-test: {n} of {len(PLANTS) + 1} planted errors refused, each for its own reason; '
           f'the correct fixture {"passes" if ok else "FAILS"}')
-    return ok and n == len(PLANTS) + 1
+    return ok and n == len(PLANTS) + 1 and fingerprints_ok
 
 
 def main(argv):
