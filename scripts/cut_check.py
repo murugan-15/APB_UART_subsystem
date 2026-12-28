@@ -53,6 +53,9 @@ APPROVED_METHOD_LIMITATIONS = {
 # its version range. D-051 makes the v1.0 block dual-clock, so REQ-NF-001's
 # v0.1/v0.5 single-clock script and review methods do not apply to v1.0.
 OUT_OF_SCOPE_METHODS = {
+    # D-057 is explicitly a pre-v1.0 rule; v1.0 accepts LOOPBACK under REQ-FUNC-014.
+    ('v1.0', 'REQ-ERR-016', 'sim'): 'D-057',
+    ('v1.0', 'REQ-ERR-016', 'assertion'): 'D-057',
     ('v1.0', 'REQ-NF-001', 'script'): 'D-051',
     ('v1.0', 'REQ-NF-001', 'review'): 'D-051',
 }

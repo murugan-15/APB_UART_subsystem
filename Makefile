@@ -275,6 +275,7 @@ apb-uart-v1:
 	    $$obj/Vtb_apb_uart_v1 +verilator+coverage+file+$$obj/coverage.dat || { rc=1; break; }; \
 	  done; \
 	  if [ $$rc -eq 0 ]; then python3 scripts/cdc_coverage_summary.py build/apb_uart_v1/p*_u*_x*/coverage.dat || rc=1; fi; \
+	  if [ $$rc -eq 0 ]; then echo "# evidence: sim REQ-NF-002"; fi; \
 	  echo "# exit code $$rc; verdict $$([ $$rc -eq 0 ] && echo PASS || echo FAIL)"; exit $$rc; \
 	} 2>&1 | tee build/reports/apb_uart_v1.txt
 

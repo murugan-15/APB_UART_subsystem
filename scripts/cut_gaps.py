@@ -43,6 +43,8 @@ LIMITS = {   # cut: the limitations its CHANGELOG section states
         'workflow of D-111 is not part of the cut\'s evidence, D-101, and the light CI of D-015 runs no EDA tool).',
     ],
     'v1.0': [
+        'REQ-ERR-016 is explicitly a pre-v1.0 rule (D-057). Its rejection simulation and assertion apply only to v0.1/v0.5; '
+        'v1.0 stores legal LOOPBACK writes under REQ-FUNC-014. No v1.0 rejection pass is claimed.',
         'REQ-NF-001 is limited by its text to v0.1 and v0.5. D-051 makes v1.0 dual-clock; the older single-clock script '
         'and review methods do not apply to v1.0, whose CDC structure and review are covered by REQ-NF-002.',
         'REQ-FUNC-002: D-114 supersedes D-036 for v1.0 RX FIFO crossings. A same-physical-interval PCLK read and '
@@ -60,9 +62,9 @@ APPROVED_METHOD_LIMITATIONS = {
     ('REQ-NF-003', 'script'): 'D-035',
 }
 V1_LIMITATION_BY_ROW = {
-    'REQ-NF-001': LIMITS['v1.0'][0],
-    'REQ-FUNC-002': LIMITS['v1.0'][1],
-    'REQ-NF-003': LIMITS['v1.0'][2],
+    'REQ-NF-001': LIMITS['v1.0'][1],
+    'REQ-FUNC-002': LIMITS['v1.0'][2],
+    'REQ-NF-003': LIMITS['v1.0'][3],
 }
 HEAD = """<!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan -->
