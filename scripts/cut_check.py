@@ -399,7 +399,7 @@ def main(argv):
         return 2
     if not selftest():
         return 1
-    head = subprocess.run(['git', 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True).stdout.strip()
+    head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
     clean = subprocess.run(['git', 'status', '--porcelain'], capture_output=True, text=True).stdout.strip() == ''
     probs, nrows, total, met = check(argv[1], '.', head, clean)
     for x in probs:

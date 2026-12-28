@@ -78,7 +78,7 @@ SHARD_ARG = $(if $(SHARD),+shard=$(SHARD))
 # PLUSARGS: more run-time arguments (make mutants passes +stop_row=<row>[,<via>] or +stop_row=any: tb_row_chk, tb_check.svh).
 PLUSARGS ?=
 # Rule 22's stamp: -dirty when a tracked file differs from HEAD or an untracked file exists under these paths.
-COMMIT    = $$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain -- rtl tb assertions scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
+COMMIT    = $$(git rev-parse HEAD)$$(test -z "$$(git status --porcelain -- rtl tb assertions scripts Makefile .svlint.toml 2>/dev/null)" || echo -dirty)
 # Rule 20: the number of lint waivers in rtl/ may only go down; raising this needs an approved, recorded reason.
 # 1: apb_uart.sv, the FIFO levels left unconnected (PINCONNECTEMPTY), planned by D-092 (architecture.md, FIFO interface);
 #    approved by the owner 2026-12-07.
