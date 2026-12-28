@@ -10,37 +10,35 @@ module reset_release_formal(
   input logic arst_n
 );
   logic p_rst_n, u_rst_n;
-  logic pclk_prev = 1'b0, uclk_prev = 1'b0;
   logic [1:0] p_edges = 0, u_edges = 0;
-  logic model_valid = 1'b0;
-  wire pclk_rise = pclk && !pclk_prev;
-  wire uclk_rise = uclk && !uclk_prev;
-  wire p_expected_release = arst_n && (p_edges == 2'd2);
-  wire u_expected_release = arst_n && (u_edges == 2'd2);
 
   uart_rst_sync p_reset (.clk(pclk), .arst_n(arst_n), .rst_n(p_rst_n));
   uart_rst_sync u_reset (.clk(uclk), .arst_n(arst_n), .rst_n(u_rst_n));
 
-  always_ff @(posedge formal_gclk) begin
-    if (!model_valid) assume (!arst_n);
-    model_valid <= 1'b1;
-    pclk_prev <= pclk;
-    uclk_prev <= uclk;
-    if (!arst_n) begin
-      p_edges <= 0;
-      u_edges <= 0;
-    end else begin
-      if (pclk_rise && p_edges < 2) p_edges <= p_edges + 1'b1;
-      if (uclk_rise && u_edges < 2) u_edges <= u_edges + 1'b1;
-    end
+  initial assume (!arst_n);
+
+  always_ff @(posedge pclk or negedge arst_n) begin
+    if (!arst_n) p_edges <= 0;
+    else if (p_edges < 2) p_edges <= p_edges + 1'b1;
+  end
+  always_ff @(posedge uclk or negedge arst_n) begin
+    if (!arst_n) u_edges <= 0;
+    else if (u_edges < 2) u_edges <= u_edges + 1'b1;
   end
 
-  always_comb if (model_valid) begin
-    assert (p_rst_n == p_expected_release);
-    assert (u_rst_n == u_expected_release);
-    if (p_edges == 2 && u_edges < 2) assert (p_rst_n && !u_rst_n);
-    if (u_edges == 2 && p_edges < 2) assert (u_rst_n && !p_rst_n);
+  // Assertions sample before each local edge update: count 0/1 must still be
+  // held in reset; count 2 must already have released on the preceding edge.
+  always_ff @(posedge pclk) if (arst_n) begin
+    assert (!p_rst_n || p_edges == 2);
+    if (p_edges == 2) assert (p_rst_n);
+    if (p_edges == 2 && u_edges < 2) assert (!u_rst_n);
     cover (p_edges == 2 && u_edges < 2);
+    cover (p_edges == 2 && u_edges == 2);
+  end
+  always_ff @(posedge uclk) if (arst_n) begin
+    assert (!u_rst_n || u_edges == 2);
+    if (u_edges == 2) assert (u_rst_n);
+    if (u_edges == 2 && p_edges < 2) assert (!p_rst_n);
     cover (u_edges == 2 && p_edges < 2);
     cover (p_edges == 2 && u_edges == 2);
   end

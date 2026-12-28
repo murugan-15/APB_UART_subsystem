@@ -16,9 +16,9 @@ module baud_period_formal(
 
   uart_baud dut (.clk(clk), .rst_n(rst_n), .div(div), .tick(tick));
 
-  always_ff @(posedge clk) begin
-    if ($initstate) assume (!rst_n);
-  end
+  // This pinned Slang/Yosys frontend models formal initialization with an
+  // initial assumption; it does not accept the Yosys-only $initstate name.
+  initial assume (!rst_n);
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
