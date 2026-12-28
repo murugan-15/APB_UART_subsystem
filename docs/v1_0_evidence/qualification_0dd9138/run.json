@@ -1,0 +1,23 @@
+{
+  "commit": "0dd9138a0898a46daf99961a52f4c739d6c583f5",
+  "machine": "apb-uart-v01",
+  "guest_dir": "/tmp/apb-uart-check-1a1a58b724214a7889c7c1a3c5397ec7",
+  "export_paths": [
+    "Makefile",
+    "formal/v1_0",
+    "rdl/gen",
+    "rtl",
+    "scripts/cdc_check.py",
+    "scripts/cdc_coverage_summary.py",
+    "scripts/clk_check.py",
+    "scripts/run_apb_formal.py",
+    "scripts/run_fifo_formal.py",
+    "scripts/run_v1_formal.py",
+    "tb/v1_0"
+  ],
+  "targets": {
+    "v1-formal": 0,
+    "apb-uart-v1": 0
+  },
+  "source_archive_sha256": "f3ea2edd075983d6962caf5730a9d8e5ea2e6c4e2987e941c56dc7d029737b5c"
+}

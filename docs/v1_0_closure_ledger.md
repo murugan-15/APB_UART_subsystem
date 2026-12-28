@@ -166,3 +166,29 @@ On exact source `6cfcfa6c961bf66fa6a6a9d076c0d8b542be8f2d`, the cleanup-enabled 
 - The documented Gate 10 Tier 1/2 physical limitation is accepted as the v1.0 release basis. `REQ-NF-003` remains an accepted exclusion/open item; this is not a target-valid timing pass. No xc7a35t timing, hold, unconstrained-path, DRC, or physical CDC/reset signoff is claimed.
 - A final-SHA Basys 3 functional capture is required and must use volatile SRAM programming only; no flash operation is authorized.
 - No authorized route exists for target-valid xc7a35t timing evidence.
+
+## Exact-source formal and NF-002 latency update — 28 Dec 2026
+
+The source-bound candidate `0dd9138a0898a46daf99961a52f4c739d6c583f5` passed the pinned guest's focused formal and integrated latency targets. The single command was:
+
+```sh
+python3 scripts/run_guest_checks.py v1-formal apb-uart-v1 \
+  --output /private/tmp/apb_uart_0dd9138_qualification --timeout 900
+```
+
+Both targets returned 0. The archived `run.json` binds the run to the exact commit, guest machine and source archive SHA-256 `f3ea2edd075983d6962caf5730a9d8e5ea2e6c4e2987e941c56dc7d029737b5c`. Raw logs, formal task results, per-case coverage files and trace collateral are retained in `docs/v1_0_evidence/qualification_0dd9138/`; its manifest verifies the four retained evidence files. The formal report records passing prove/cover jobs and expected-failure named plants; each plant was accepted only when the intended assertion fired.
+
+| Requirement row | Exact runner/report mapping and scope |
+|---|---|
+| REQ-ERR-007 | APB transfer and APB side-effect harnesses check rejected-access decode, register state and strobes; the FIFO component proof separately checks its stated safety invariants. The APB harness does not prove FIFO entries or pointer behavior. |
+| REQ-FUNC-004 | APB transfer harness checks the independent BAUDDIV/pending ghost state; the config mailbox harness checks held payload and apply handshake; baud recurrence is separately proved by `baud_period`. |
+| REQ-FUNC-007 | APB transfer harness checks the independently modeled masked live/sticky IRQ source equation. |
+| REQ-IF-001, REQ-IF-010 | APB transfer harness proves and covers PREADY-on-Access and PSLVERR-only-on-completed-Access. |
+| REQ-IF-012 | APB side-effect harness checks rejected/noncompleted APB state and strobes; FIFO storage and pointer effects remain separate obligations. |
+| REQ-NF-002 | Structural CDC inventory, FIFO/config/event/timeout component proofs, reset-release proof, and the measured integrated timeout-restart transaction below. The formal no-loss scope remains conditional on clock progress and no overflow; no arbitrary-ratio no-loss theorem is claimed. |
+| REQ-RST-001 | APB register reset checks, FIFO reset-state proof, and independent PCLK/UART two-edge reset-release proof. The reset harness proves synchronizer release behavior, not physical recovery/removal timing. |
+| REQ-TIM-003 | `baud_period` proves and covers the independent baud counter recurrence for legal nonzero divisors; it does not prove APB/mailbox acceptance. |
+
+The integrated test timestamps each accepted `u_dut.rx_rd` at the PCLK completion edge, queues it, counts only later UART rising edges, and retires it on the corresponding consumed `u_dut.rx_restart`. Six empty RXDATA reads were queued at divisor 64 before the first restart. In clock cases PCLK/UART half-period/phase `(5,7,2)`, `(5,3,1)`, and `(7,8,3)`, all six tokens restarted in order; there was no overflow or unmatched restart; measured maxima were 361, 335 and 358 UART cycles against the checked 450-cycle limit. The integrated command passed all three cases. These are measured observations for the listed ratios/phases, not a universal CDC latency bound. The source and artifact identity are in `docs/v1_0_evidence/qualification_0dd9138/`.
+
+This qualifies the requested NF-002 timeout-restart transaction measurement at the cited source. It does not close unrelated open release items such as second-reader sign-offs, all-rate final-SHA Basys 3 evidence, hosted publication, or the full release cut. The formal task report carries component assumptions and limits; no top-level universal no-loss or physical CDC claim is made.
