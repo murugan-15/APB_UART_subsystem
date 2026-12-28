@@ -35,10 +35,3 @@
      .full(rx_full_u), .wlevel(rx_wlevel), .rclk(pclk), .rrst_n(p_rst_n), .pop(rx_rd),
      .rdata(rx_rdata), .empty(rx_empty_p), .rlevel(rx_level)
    );
-@@ -170,5 +170,6 @@
-     // Cross-domain flags and levels are meaningful after both resets release.
-     if (p_rst_n && u_rst_n) begin
-       if (TMO_ASSERT_ON_OVERFLOW) assert (!any_event_overflow);
-+      if (rx_push && rx_full_u) $display("MUT_FIFO_PUSH_FULL t=%0t wlevel=%0d push=%0b pop=%0b full=%0b", $time, rx_wlevel, rx_push, rx_rd, rx_full_u);
-       assert (tx_rlevel <= LVL_W'(DEPTH));
-       assert (rx_wlevel <= LVL_W'(DEPTH));
