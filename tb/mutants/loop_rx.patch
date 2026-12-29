@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -98,1 +98,1 @@
+-  assign rx_line = loopback_q ? tx_line : rx_pin_sync;
++  assign rx_line = rx_pin_sync;

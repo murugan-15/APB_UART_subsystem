@@ -13,3 +13,9 @@
  
    always_ff @(posedge clk) begin
      if (push_act) mem_q[wr_q[AW-1:0]] <= wdata;
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -92 +92 @@
+-  assign rdata    = empty ? '0 : mem_q[rbin_q[AW-1:0]];
++  assign rdata    = empty ? '0 : (full && push) ? wdata : mem_q[rbin_q[AW-1:0]];

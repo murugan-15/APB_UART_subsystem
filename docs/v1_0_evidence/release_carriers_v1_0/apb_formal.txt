@@ -1,0 +1,8 @@
+# commit: 86f0c7e78ed8c033c482235dff14f024bcbe5c28
+# command: gmake apb-formal COMMIT=86f0c7e78ed8c033c482235dff14f024bcbe5c28
+# toolchain: pinned OrbStack guest; Yosys 0.69 with read_slang; SBY 0.70
+# scope: actual uart_regs APB outputs; unconstrained APB/data inputs; prove and cover
+prove: PASS, exit 0, PASS
+cover: PASS, exit 0, PASS
+# evidence: formal REQ-IF-001, REQ-IF-010, REQ-FUNC-007
+verdict PASS

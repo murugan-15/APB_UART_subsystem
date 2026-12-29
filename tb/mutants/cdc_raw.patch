@@ -1,0 +1,5 @@
+--- a/rtl/uart_sync2.sv
++++ b/rtl/uart_sync2.sv
+@@ -40 +40 @@
+-  assign q = sync_q;
++  assign q = d;

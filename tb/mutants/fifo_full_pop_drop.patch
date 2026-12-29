@@ -12,3 +12,9 @@
  
    // D-103: 0 while empty, so unwritten or stale storage never reaches the port.
    assign rdata    = empty ? '0 : mem_q[rd_q[AW-1:0]];
+
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -108 +108 @@
+-    .wclk(clk_uart), .wrst_n(u_rst_n), .push(rx_push && !rx_full_u), .wdata(rx_wdata),
++    .wclk(clk_uart), .wrst_n(u_rst_n), .push(rx_push && !rx_full_u && !(rx_full_p && rx_rd)), .wdata(rx_wdata),

@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
-# Named mutant regs_baud_now (tb/mutants/mutants.txt): applied by make sim MUT=regs_baud_now to a copy of rtl/ in build/mut/.
-# Planted: a written BAUDDIV value is in use from the cycle after the write, whatever the state machines: the cell's "at once", during a frame (REQ-FUNC-004, baud_now).
+# Named mutant regs_baud_now: BAUDDIV applies without waiting for both engines to be idle.
 --- a/rtl/uart_regs.sv
 +++ b/rtl/uart_regs.sv
-@@ -158,7 +158,7 @@
-     end
-   end
- 
--  assign ld = pend_q && tx_idle && rx_idle;                                               // D-060, D-081
-+  assign ld = pend_q && (tx_idle || !tx_idle) && (rx_idle || !rx_idle);                                               // D-060, D-081
- 
-   always_ff @(posedge clk or negedge rst_n) begin
-     if (!rst_n) begin
+@@ -167 +167 @@
+-  assign ld = pend_q && tx_idle && rx_idle && !CDC_MODE;                                 // D-060, D-081
++  assign ld = pend_q && !CDC_MODE && (rx_idle || !rx_idle);                                 // D-060, D-081
+
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -78 +78 @@
+-    .dclk(clk_uart), .drst_n(u_rst_n), .apply_enable(tx_idle && rx_idle), .dest_value(div_u)
++    .dclk(clk_uart), .drst_n(u_rst_n), .apply_enable(1'b1), .dest_value(div_u)

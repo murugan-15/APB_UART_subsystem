@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 # Named mutant rst_rxptr (tb/mutants/mutants.txt): applied by make sim MUT=rst_rxptr to a copy of rtl/ in build/mut/.
-# Planted: the RX FIFO resets with one stale entry (REQ-RST-001, rst_rxptr).
---- a/rtl/uart_fifo.sv
-+++ b/rtl/uart_fifo.sv
-@@ -66,7 +66,7 @@
- 
-   always_ff @(posedge clk or negedge rst_n) begin
-     if (!rst_n) begin
--      wr_q <= '0;
-+      wr_q <= (WIDTH == 10) ? LVL_W'(1) : '0;
-       rd_q <= '0;
-     end else begin
-       if (push_act) wr_q <= wr_q + LVL_W'(1);
+# Planted: the RX async FIFO resets with one stale entry (REQ-RST-001, rst_rxptr).
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -117,8 +117,8 @@
+ `else
+   always_ff @(posedge wclk or negedge wrst_n) begin
+     if (!wrst_n) begin
+-      wbin_q  <= '0;
+-      wgray_q <= '0;
++      wbin_q  <= (WIDTH == 10) ? LVL_W'(1) : '0;
++      wgray_q <= (WIDTH == 10) ? LVL_W'(1) : '0;
+     end else if (push_act) begin
+       wbin_q  <= wbin_q + LVL_W'(1);
+       wgray_q <= (wbin_q + LVL_W'(1)) ^ ((wbin_q + LVL_W'(1)) >> 1);

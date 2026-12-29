@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 # Named mutant rx_fmt_live (tb/mutants/mutants.txt): applied by make sim MUT=rx_fmt_live to a copy of rtl/ in build/mut/.
-# Planted: the parity state taken from the live PARITY_EN, not the value taken at the detecting tick (D-065).
+# Planted: use live PARITY_EN for RX frame control; at APB level, bypass the idle-gated CTRL mailbox so the live input can change mid-frame.
 --- a/rtl/uart_receiver.sv
 +++ b/rtl/uart_receiver.sv
 @@ -116,7 +116,7 @@
@@ -13,3 +13,13 @@
              else          state_d = STOP;
            end
          end
+
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -137,5 +137,5 @@
+   uart_receiver u_rx (
+-    .clk(clk_uart), .rst_n(u_rst_n), .tick(tick), .rx_en(rx_en_u), .parity_en(parity_en_u),
++    .clk(clk_uart), .rst_n(u_rst_n), .tick(tick), .rx_en(rx_en_u), .parity_en(ctrl_p[uart_regs_pkg::CTRL_PARITY_EN_LSB]),
+     .parity_odd(parity_odd_u), .stop2(stop2_u), .rx_s(rx_line), .rx_read(rx_restart),
+     .push(rx_push), .push_data(rx_wdata), .idle(rx_idle), .tmo_hit(rx_tmo_hit_u)
+   );

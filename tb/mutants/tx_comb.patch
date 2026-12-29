@@ -5,12 +5,8 @@
 # twin, not a row of mutants.txt.
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -59,7 +59,7 @@
-   assign pop     = (state_q == IDLE) && tick && tx_en && !fifo_empty;
-   assign idle    = (state_q == IDLE);
-   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
--  assign tx      = tx_q;
+@@ -66,1 +66,1 @@
+-  assign tx      = tx_pin_q;
 +  assign tx      = (state_q == START) ? 1'b0 : (state_q == DATA) ? shift_q[0] : (state_q == PARITY) ? par_bit_q : 1'b1;
-   assign data_bit = shift_d[0];   // outside always_comb: Icarus does not support constant selects in one
  
    always_comb begin

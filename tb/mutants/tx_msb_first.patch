@@ -4,10 +4,7 @@
 # Planted: the transmitter sends the data bits MSB first: the shift register moves left and the bit on tx is its top bit (REQ-FUNC-015, msb_first).
 --- a/rtl/uart_transmitter.sv
 +++ b/rtl/uart_transmitter.sv
-@@ -60,7 +60,7 @@
-   assign idle    = (state_q == IDLE);
-   assign done    = (state_q == STOP) && bit_end && (stop_idx_q == stop2_q) && fifo_empty;
-   assign tx      = tx_q;
+@@ -67,1 +67,1 @@
 -  assign data_bit = shift_d[0];   // outside always_comb: Icarus does not support constant selects in one
 +  assign data_bit = shift_d[7];   // outside always_comb: Icarus does not support constant selects in one
  

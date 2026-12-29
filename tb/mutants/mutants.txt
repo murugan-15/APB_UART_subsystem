@@ -38,8 +38,9 @@
 # their row checks come at M1.6. tb/mutants/tx_comb.patch is not a row: no simulation sees a combinational tx
 # (M134-04), so it is the planted error of make lint's registered-output check (scripts/reg_out_check.py).
 # The REQ-FUNC rows (v0.1 cut, FUNC-a, 2026-12-07): each row's named twin of its verify cell, caught by tb_apb_uart's
-# row checker for that row. fifo_full_pop_drop is REQ-FUNC-002's full_pop_drop (its replay row above now names the
-# row); regs_baud_now is REQ-FUNC-004's baud_now (in use from the cycle after the write); regs_load_now (either engine
+# row checker for that row. In the APB async-FIFO replay, fifo_full_pop_drop is rebound to REQ-IF-005: D-114 removes
+# the v0.1 same-domain full/read acceptance rule, and the APB wrapper mutant instead drops a UART-accepted byte while
+# the PCLK full indication is stale. The primitive uart_fifo twin remains a rule-18 check. regs_baud_now is REQ-FUNC-004's baud_now (in use from the cycle after the write); regs_load_now (either engine
 # idle) is a second REQ-FUNC-004 twin on the whole block since run D writes a new value during an RX frame alone (FA-04).
 # Own-row rule (2026-12-07, proposal 2): a row naming a spec row (REQ-*) is caught only when a FAIL line names that
 # row, or one of the rows of its optional sixth column (via: the rows whose checks the cell names for that twin,
@@ -69,7 +70,7 @@ tx_pop_any_phase    patch                uart_transmitter rule-18  caught
 tx_txen_ignored     patch                uart_transmitter rule-18  caught
 tx_txen_abort       patch                uart_transmitter rule-18  caught
 tx_fmt_live         patch                uart_transmitter rule-18  caught
-rx_odd_live         patch                apb_uart      REQ-FUNC-012 caught
+rx_odd_live         patch                apb_uart      REQ-ERR-012  caught
 tx_odd_live         patch                apb_uart      REQ-FUNC-012 caught
 rx_stop2_live       patch                apb_uart      REQ-FUNC-016 caught
 # T2 (2026-12-09): planted misses of the new covers; each is a testbench define that leaves its cover at 0, so the run
@@ -113,14 +114,19 @@ regs_err_store      patch                uart_regs     rule-18  caught
 regs_version_depth  patch                uart_regs     rule-18  caught
 regs_idle_fifo      patch                uart_regs     rule-18  caught
 regs_thr_edge       patch                uart_regs     rule-18  caught
-regs_loop_ok        patch                uart_regs     rule-18  caught
 regs_sync_rst       patch                uart_regs     rule-18  caught
+# fifo_push_full is a boundary mutation: the APB plant removes both redundant full guards (wrapper and async FIFO),
+# because changing either guard alone is unobservable at this top; run E fills RX and sends one extra frame at full.
+# The top plant prints occupancy/push/pop/full at activation and is detected by the write-side depth assertion;
+# mutant_row.sh accepts only that exact assertion site.
 regs_no_psel        patch                uart_regs     rule-18  caught
 fifo_push_full      patch                apb_uart      replay   caught
-fifo_full_pop_drop  patch                apb_uart      REQ-FUNC-002 caught
+fifo_full_pop_drop  patch                apb_uart      REQ-IF-005   caught
 fifo_pop_empty      patch                apb_uart      replay   caught
 fifo_rdata_raw      patch                apb_uart      replay   caught
-fifo_empty_nolap    patch                apb_uart      replay   caught
+# fifo_empty_nolap needs the long D16 RX replay to pass the pointer lap; that targeted row reaches a full-FIFO read
+# and the overrun-protection comparison directly. The general APB replay stalls under this fault before its report.
+fifo_empty_nolap    patch                apb_uart_rx   REQ-ERR-008 caught
 # Row twins of the whole-block row checkers (tb/common/tb_row_chk.svh, D-094): each must fail its row's check in
 # tb_apb_uart. REQ-IF-012's fourth twin, setup_ctrl, changes nothing a read or the line shows (its cell: formal only).
 regs_stall          patch                apb_uart      REQ-IF-001   caught
@@ -128,7 +134,9 @@ regs_err_full       patch                apb_uart      REQ-IF-002   caught
 fifo_stale_read     patch                apb_uart      REQ-IF-003   caught
 regs_err_rxread     patch                apb_uart      REQ-IF-004   caught
 regs_head_wrong     patch                apb_uart      REQ-IF-005   caught
-fifo_write_first    patch                apb_uart      REQ-IF-005   caught
+# The APB wrapper masks UART pushes when uart_async_fifo is locally full; write-first is therefore checked at the
+# standalone synchronous FIFO, where full+push+pop is an actual same-edge input combination.
+fifo_write_first    patch                uart_fifo     rule-18  caught
 top_rx_store_corrupt patch               apb_uart      REQ-IF-005   caught
 fifo_pop_two        patch                apb_uart      REQ-IF-006   caught
 regs_push_corrupt   patch                apb_uart      REQ-IF-007   caught
@@ -166,6 +174,8 @@ regs_load_now       patch                apb_uart      REQ-FUNC-004 caught
 # or run E's driver scoreboard (every push against the frame sent). They run on apb_uart's short run E; the checks are
 # the same code in apb_uart_rx, whose whole run E is REQ-FUNC-021's and REQ-TIM-004's row evidence. rx_rxen_ignored
 # and rx_fe_stop2 are new (REQ-FUNC-010's rxen_ignored, REQ-ERR-011's fe_stop2; docs/gate6/func_b_twins.py, notes).
+# For rx_fmt_live, the APB plant also feeds the PCLK CTRL source into the receiver so its mid-frame write activates the
+# live-format fault; the standalone uart_receiver row changes the receiver input directly.
 rx_rxen_ignored     patch                apb_uart      REQ-FUNC-010 caught
 rx_rxen_abort       patch                apb_uart      REQ-FUNC-011 caught
 rx_fmt_live         patch                apb_uart      REQ-FUNC-012 caught
@@ -186,7 +196,7 @@ rx_late             patch                apb_uart      REQ-TIM-004  caught
 # planted error of the plant: REQ-IF-001 has no SVA here, so other rows' [sva] lines must not count it (caught-other).
 regs_w1c_dead       sva                  apb_uart      REQ-FUNC-001 caught
 regs_w1c_zero       sva                  apb_uart      REQ-FUNC-001 caught
-fifo_full_pop_drop  sva                  apb_uart      REQ-FUNC-002 caught
+fifo_full_pop_drop  sva                  apb_uart      REQ-IF-005   caught
 top_errbits_lost    sva                  apb_uart      REQ-FUNC-003 caught
 regs_baud_now       sva                  apb_uart      REQ-FUNC-004 caught
 regs_load_now       sva                  apb_uart      REQ-FUNC-004 caught
@@ -203,7 +213,18 @@ regs_idle_fsm       sva                  apb_uart      REQ-FUNC-018 caught
 regs_live_missing   sva                  apb_uart      REQ-FUNC-019 caught
 regs_live_stuck     sva                  apb_uart      REQ-FUNC-019 caught
 regs_version_depth  sva                  apb_uart      REQ-FUNC-023 caught
-regs_stall          sva                  apb_uart      REQ-IF-001 caught-other
+regs_stall          sva                  apb_uart      REQ-IF-001 caught
+regs_err_full       sva                  apb_uart      REQ-IF-002 caught
+regs_err_rxread     sva                  apb_uart      REQ-IF-004 caught
+fifo_pop_two        sva                  apb_uart      REQ-IF-006 caught
+regs_push_corrupt   sva                  apb_uart      REQ-IF-007 caught
+regs_err_data       sva                  apb_uart      REQ-IF-008 caught
+regs_err_ctrl       sva                  apb_uart      REQ-IF-009 caught
+regs_err_idle       sva                  apb_uart      REQ-IF-010 caught
+regs_ovf_always     sva                  apb_uart      REQ-IF-011 caught
+regs_double_pop     sva                  apb_uart      REQ-IF-012 caught
+regs_setup_push     sva                  apb_uart      REQ-IF-012 caught
+regs_unnamed_kept   sva                  apb_uart      REQ-IF-013 caught
 # FUNC-b's concurrent SVA (assertions/row_sva_func_b.svh): each FUNC-b twin again with plant "sva". tx_fmt_live fires
 # FUNC-a's REQ-FUNC-012 uart_tx property; rx_late has none (REQ-TIM-004's methods are sim and board).
 rx_rxen_ignored     sva                  apb_uart      REQ-FUNC-010 caught
@@ -219,6 +240,9 @@ rx_rearm_fe         sva                  apb_uart      REQ-FUNC-021 caught
 rx_no_rearm_start   sva                  apb_uart      REQ-FUNC-021 caught
 rx_fe_stop2         sva                  apb_uart      REQ-ERR-011  caught
 rx_pe_sense         sva                  apb_uart      REQ-ERR-012  caught
+loop_leak           sva                  apb_uart      REQ-FUNC-014 caught
+loop_rx             sva                  apb_uart      REQ-FUNC-014 caught
+loop_now            sva                  apb_uart      REQ-FUNC-022 caught
 # REQ-FUNC-015 (TX frame, FUNC-b): msb_first (tx_msb_first) and pop_any_phase (tx_pop_any_phase) on the whole block,
 # each caught by the frame tracker and again by the SVA alone. Plant "sigrok": the patch with SIGROK_ONLY defined, the
 # procedural checks and the SVA silenced, so only a FAIL line marked [sigrok] (scripts/tx_decode.py, sigrok-cli's
@@ -255,6 +279,7 @@ regs_drop_sets_err  patch                apb_uart      REQ-ERR-010  caught
 regs_no_err_flag    patch                apb_uart      REQ-ERR-013  caught
 regs_baud0_ok       patch                apb_uart      REQ-ERR-014  caught
 regs_thr0_ok        patch                apb_uart      REQ-ERR-015  caught
+# LOOPBACK acceptance is a CDC_MODE=1 contract; uart_regs' standalone test uses CDC_MODE=0 and cannot activate it.
 regs_loop_ok        patch                apb_uart      REQ-ERR-016  caught
 rx_tmo_768          patch                apb_uart      REQ-TIM-001  caught
 rx_tmo_drop         patch                apb_uart      REQ-TIM-002  caught
@@ -264,6 +289,7 @@ fifo_tx_overwrite   sva                  apb_uart      REQ-ERR-001  caught
 regs_ovf_pop        sva                  apb_uart      REQ-ERR-001  caught
 regs_no_ovf         sva                  apb_uart      REQ-ERR-002  caught
 fifo_pop_empty      sva                  apb_uart      REQ-ERR-003  caught
+fifo_stale_read     sva                  apb_uart      REQ-IF-003  caught
 regs_decode_4_2     sva                  apb_uart      REQ-ERR-004  caught
 regs_ro_write       sva                  apb_uart      REQ-ERR-005  caught
 regs_version_write  sva                  apb_uart      REQ-ERR-005  caught

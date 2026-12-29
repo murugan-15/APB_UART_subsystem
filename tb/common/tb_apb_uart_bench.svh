@@ -38,7 +38,7 @@ module tb_apb_uart_bench #(
   logic        f_one = 1'b1, f_zero = 1'b0;   // forced values held in variables (as in p30)
 
   apb_uart #(.DEPTH(DEPTH), .ADDR_W(ADDR_W)) u_dut (
-    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
+    .pclk(pclk), .clk_uart(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
     .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_rx(uart_rx), .uart_tx(uart_tx), .irq(irq)
   );
 
@@ -49,11 +49,17 @@ module tb_apb_uart_bench #(
   logic        lc_on = 1'b0, lc_par_en = 1'b0, lc_par_odd = 1'b0, lc_stop2 = 1'b0;
   int unsigned lc_bit = 16;
   tb_row_chk #(.DEPTH(DEPTH), .ADDR_W(ADDR_W), .LITE(LITE)) u_chk (
-    .pclk(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
-    .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .uart_rx(uart_rx), .irq(irq),
-    .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
-    .tx_pop(u_dut.tx_pop), .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata), .rx_s(u_dut.rx_s),
+    .pclk(pclk), .clk_uart(pclk), .presetn(presetn), .psel(psel), .penable(penable), .pwrite(pwrite), .paddr(paddr[ADDR_W-1:0]), .pwdata(pwdata),
+    .prdata(prdata), .pready(pready), .pslverr(pslverr), .uart_tx(uart_tx), .event_rxovr_p(u_dut.evt_ovr_p),
+    .event_fe_p(u_dut.evt_fe_p), .event_pe_p(u_dut.evt_pe_p),
+    .tx_serial(u_dut.tx_line), .loopback_active(u_dut.loopback_q), .ctrl_applied(u_dut.ctrl_u), .uart_rx(uart_rx), .irq(irq),
+    .tick(u_dut.tick), .div_use(u_dut.u_baud.div), .baud_mailbox_req(u_dut.u_baud_cdc.req_q),
+    .baud_mailbox_ack(u_dut.u_baud_cdc.ack_q), .baud_mailbox_done(u_dut.baud_mailbox_done),
+    .tx_idle(u_dut.tx_idle), .rx_idle(u_dut.rx_idle),
+    .tx_pop(u_dut.tx_pop), .tx_push(u_dut.tx_push), .rx_rd(u_dut.rx_rd),
+    .rx_push(u_dut.rx_push), .rx_push_data(u_dut.rx_wdata), .rx_s(u_dut.rx_line),
     .tx_lvl(u_dut.u_tx_fifo.wlevel), .rx_lvl(u_dut.u_rx_fifo.rlevel),
+    .rx_rbin(u_dut.u_rx_fifo.rbin_q),
     .strobe_run(strobe_run), .lc_on(lc_on), .lc_bit(lc_bit), .lc_par_en(lc_par_en), .lc_par_odd(lc_par_odd), .lc_stop2(lc_stop2)
   );
 
@@ -64,7 +70,7 @@ module tb_apb_uart_bench #(
     #1 presetn = 1'b1;
     do begin
       @(posedge pclk); #1;
-    end while (u_dut.rst_n !== 1'b1);   // the synchronized reset rose at this edge: the next edge is counted
+    end while (u_dut.p_rst_n !== 1'b1); // the synchronized PCLK reset rose at this edge: the next edge is counted
   endtask
 
   // One run: r 0 is A (strobe mode), 1 is B (line mode).

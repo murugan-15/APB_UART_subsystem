@@ -4,8 +4,9 @@
 // uart_sync2: two-flop synchronizer for a signal from another clock domain (D-084).
 // Domain: clk; rst_n is the domain's synchronized reset (asynchronous assertion, D-001).
 // Parameters: WIDTH, the bits synchronized, each on its own (so only a level, or a Gray code that
-// changes one bit at a time, may be wider than 1); RST_VAL, the reset value of both flops: 1 for
-// uart_rx, the idle line (D-093), 0 for every v1.0 synchronizer (D-093 erratum K-01).
+// changes one bit at a time, may be wider than 1); RST_VAL, the reset value of both flops. It must
+// match the carried signal's reset level: 1 for uart_rx and tx_idle, 0 for RX full, RX idle and
+// timeout (D-093).
 // q follows d two rising clk edges after d is stable before an edge. The flops carry no vendor
 // attribute (conventions section 6): the board constraint marks them at Gate 10.
 `default_nettype none

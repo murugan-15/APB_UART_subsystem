@@ -1,0 +1,4 @@
+The bundle contains this ref:
+38c65f006e35db2d052f4a86c4a5bb55943c97d7 HEAD
+The bundle records a complete history.
+The bundle uses this hash algorithm: sha1

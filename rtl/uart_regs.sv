@@ -26,6 +26,7 @@
 module uart_regs #(
   parameter int unsigned DEPTH  = 16,                 // FIFO entries: a power of two, 4 to 256 (D-040)
   parameter int unsigned ADDR_W = 12,                 // paddr bits: 5 to 32 (D-079)
+  parameter bit CDC_MODE = 1'b0,                      // v1.0: UART side acknowledges baud apply (D-115)
   localparam int unsigned LVL_W = $clog2(DEPTH) + 1   // FIFO level, 0 to DEPTH (D-091)
 ) (
   input  logic              clk,
@@ -46,6 +47,8 @@ module uart_regs #(
   output logic              parity_odd,
   output logic              stop2,
   output logic [15:0]       div,
+  output logic [16:0]       ctrl_value,
+  input  logic              baud_apply_done,
   // TX FIFO write side
   output logic              tx_push,
   output logic [7:0]        tx_wdata,
@@ -63,6 +66,9 @@ module uart_regs #(
   input  logic              rx_idle,                  // the receiver state machine is in IDLE (D-060)
   input  logic              rx_push,                  // the receiver completes a character (D-037)
   input  logic [1:0]        rx_push_err,              // {PE, FE} of that character
+  input  logic              event_rxovr,              // v1.0: UART-domain overrun event after CDC
+  input  logic              event_fe,                 // v1.0: stored framing error event after CDC
+  input  logic              event_pe,                 // v1.0: stored parity error event after CDC
   input  logic              rx_tmo_hit,               // the RX timeout count has reached its limit (D-107)
   output logic              irq
 );
@@ -117,7 +123,7 @@ module uart_regs #(
   assign err_wr = !(sel_tx || sel_ctrl || sel_baud || sel_en || sel_int)                  // D-027, D-033, D-104
                || (sel_baud && (pwdata[15:0] == '0))                                       // D-044
                || (sel_ctrl && ((thr_w == '0) || (thr_w > THR_W'(DEPTH))                   // D-048
-                                || pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB]));                            // D-057
+                                || (!CDC_MODE && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB])));             // D-057, v1.0 D-052
   assign err_rd = !(sel_rx || sel_st || sel_ctrl || sel_baud || sel_en || sel_int || sel_ver);   // D-027, D-030
   assign err    = pwrite ? err_wr : err_rd;
 
@@ -133,9 +139,9 @@ module uart_regs #(
   assign live[2]  = rx_tmo_hit && !rx_empty;
   assign rx_keep  = rx_push && (!rx_full || rx_rd);                                       // D-036
   assign sets[3]  = wr_ok && sel_tx && tx_full;                                           // TX_OVF
-  assign sets[4]  = rx_push && !rx_keep;                                                  // RX_OVR
-  assign sets[5]  = rx_keep && rx_push_err[0];                                            // FE
-  assign sets[6]  = rx_keep && rx_push_err[1];                                            // PE
+  assign sets[4]  = CDC_MODE ? event_rxovr : (rx_push && !rx_keep);                      // RX_OVR
+  assign sets[5]  = CDC_MODE ? event_fe : (rx_keep && rx_push_err[0]);                  // FE
+  assign sets[6]  = CDC_MODE ? event_pe : (rx_keep && rx_push_err[1]);                  // PE
   assign sets[7]  = tx_done;                                                              // TX_DONE
   assign int_status = 32'({sticky_q, live});
   assign irq      = |(int_status[7:0] & inten_q);
@@ -158,7 +164,7 @@ module uart_regs #(
     end
   end
 
-  assign ld = pend_q && tx_idle && rx_idle;                                               // D-060, D-081
+  assign ld = pend_q && tx_idle && rx_idle && !CDC_MODE;                                 // D-060, D-081
 
   always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
@@ -175,7 +181,7 @@ module uart_regs #(
       if (wr_ok && sel_baud) begin                                                        // this cycle's write
         baud_q <= pwdata[15:0];
         pend_q <= 1'b1;
-      end else if (ld) begin
+      end else if ((!CDC_MODE && ld) || (CDC_MODE && baud_apply_done)) begin
         pend_q <= 1'b0;
       end
       sticky_q <= (sticky_q & ~((wr_ok && sel_int) ? pwdata[7:3] : 5'b0)) | sets;          // a set wins (D-042)
@@ -187,7 +193,8 @@ module uart_regs #(
   assign parity_en  = ctrl_q[uart_regs_pkg::CTRL_PARITY_EN_LSB];
   assign parity_odd = ctrl_q[uart_regs_pkg::CTRL_PARITY_ODD_LSB];
   assign stop2      = ctrl_q[uart_regs_pkg::CTRL_STOP2_LSB];
-  assign div        = div_q;
+  assign div        = CDC_MODE ? baud_q : div_q;
+  assign ctrl_value = ctrl_q;
 
 endmodule
 

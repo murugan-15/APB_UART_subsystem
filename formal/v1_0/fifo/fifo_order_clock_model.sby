@@ -1,0 +1,24 @@
+[tasks]
+prove
+cover
+plant
+
+[options]
+prove: mode prove
+cover: mode cover
+plant: mode bmc
+depth 80
+multiclock on
+
+[engines]
+smtbmc z3
+
+[script]
+plant: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL -D PLANT_ORDER uart_async_fifo.sv fifo_order_clock_model_formal.sv
+~plant: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL uart_async_fifo.sv fifo_order_clock_model_formal.sv
+prep -top fifo_order_clock_model_formal
+memory_map
+
+[files]
+rtl/uart_async_fifo.sv
+formal/v1_0/fifo/fifo_order_clock_model_formal.sv

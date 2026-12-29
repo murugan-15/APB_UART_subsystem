@@ -1,0 +1,8 @@
+--- a/rtl/uart_event_cdc.sv
++++ b/rtl/uart_event_cdc.sv
+@@ -65,1 +65,1 @@
+-      overflow_q <= 1'b1;
++      overflow_q <= 1'b0;
+@@ -78,1 +78,1 @@
+-      overflow_q <= 1'b1;
++      overflow_q <= 1'b0;

@@ -13,3 +13,9 @@
    assign tx_wdata = pwdata[7:0];
  
    // Live sources and the sticky sets (D-042, D-046 to D-049, D-063).
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -90 +90 @@
+-  assign push_act = push && !full;
++  assign push_act = push && (!full || pop_act);

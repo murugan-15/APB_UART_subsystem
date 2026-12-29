@@ -26,10 +26,12 @@
     else sva_fail("REQ-ERR-014", $sformatf("PSLVERR 0 on a BAUDDIV write of %h", pwdata));
   a_e015: assert property (s_ctrl && (s_thr == 9'd0 || 32'(s_thr) > DEPTH) |-> pslverr)
     else sva_fail("REQ-ERR-015", $sformatf("PSLVERR 0 on a CTRL write with RX_THR %0d", s_thr));
-  a_e016: assert property (s_ctrl && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB] |-> pslverr)
-    else sva_fail("REQ-ERR-016", "PSLVERR 0 on a CTRL write with LOOPBACK 1");
-  a_e016_rd: assert property (s_rd && paddr == ADDR_W'(uart_regs_pkg::CTRL_OFF) |-> !prdata[uart_regs_pkg::CTRL_LOOPBACK_LSB])
-    else sva_fail("REQ-ERR-016", "CTRL read with LOOPBACK 1");
+  // D-057 was the pre-v1.0 rule. D-083 makes LOOPBACK a legal v1.0 CTRL
+  // field; its in-use mux value is deferred, while the register readback is
+  // the held written value. Keep a must-fail assertion for the stale error
+  // mutant without rejecting the v1.0 contract.
+  a_e016: assert property (s_ctrl && pwdata[uart_regs_pkg::CTRL_LOOPBACK_LSB] && s_thr != 9'd0 && 32'(s_thr) <= DEPTH |-> !pslverr)
+    else sva_fail("REQ-ERR-016", "PSLVERR 1 on a legal v1.0 CTRL.LOOPBACK write");
 
   // REQ-ERR-001: after a write at full, until the queue gains a byte, uart_tx and each pop follow the model's queue
   a_e001_bit:  assert property (x_run && x_trk && x_tfon && !x_tfen && !x_tffmt && x_e1 |-> uart_tx == x_tfbit)

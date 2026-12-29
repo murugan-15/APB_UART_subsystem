@@ -1,0 +1,29 @@
+[tasks]
+prove
+cover
+plant
+
+[options]
+prove: mode prove
+cover: mode cover
+plant: mode bmc
+prove: depth 80
+cover: depth 80
+plant: depth 80
+multiclock on
+
+[engines]
+prove: abc pdr
+cover: smtbmc z3
+plant: smtbmc z3
+
+[script]
+prove: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL uart_async_fifo.sv uart_tmo_restart_cdc.sv tmo_restart_formal.sv
+cover: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL uart_async_fifo.sv uart_tmo_restart_cdc.sv tmo_restart_formal.sv
+plant: read_slang --std 1800-2017 -D FORMAL_GCLK_MODEL -D PLANT_TMO_DROP_RESTART uart_async_fifo.sv uart_tmo_restart_cdc.sv tmo_restart_formal.sv
+prep -top tmo_restart_formal
+
+[files]
+rtl/uart_async_fifo.sv
+rtl/uart_tmo_restart_cdc.sv
+formal/v1_0/cdc/tmo_restart_formal.sv

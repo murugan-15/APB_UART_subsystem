@@ -12,3 +12,9 @@
    assign full     = (level == LVL_W'(DEPTH));
    assign wlevel   = level;
    assign rlevel   = level;
+
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -84 +84 @@
+-  assign empty = (rgray_q == wgray_rsync_q);
++  assign empty = (rbin_q[AW-1:0] == wbin_rsync[AW-1:0]);

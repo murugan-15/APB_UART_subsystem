@@ -1,0 +1,22 @@
+# commit: 0dd9138a0898a46daf99961a52f4c739d6c583f5
+# scope: exact-source formal suite; component assumptions are stated by each harness
+apb_core: PASS exit=0
+fifo_core: PASS exit=0
+apb_side_effects: prove=PASS/0/PASS, cover=PASS/0/PASS
+cfg_mailbox: prove=PASS/0/PASS, cover=PASS/0/PASS, plant=FAIL/2/PASS
+event_cdc: prove=PASS/0/PASS, cover=PASS/0/PASS, plant=FAIL/2/PASS
+tmo_restart: prove=PASS/0/PASS, cover=PASS/0/PASS, plant=FAIL/2/PASS
+tmo_overflow: prove=PASS/0/PASS, cover=PASS/0/PASS, plant=FAIL/2/PASS
+baud_period: prove=PASS/0/PASS, cover=PASS/0/PASS
+reset_release: prove=PASS/0/PASS, cover=PASS/0/PASS
+cdc_structure: PASS exit=0
+# row mapping (conditional scope is documented in the harnesses):
+REQ-ERR-007: APB rejection state/strobe proof plus FIFO component safety proof
+REQ-IF-012: noncompleted APB state/strobe proof plus FIFO component safety proof
+REQ-FUNC-004: APB BAUDDIV/pending ghost model plus held-payload/apply mailbox proof; baud recurrence separate
+REQ-NF-002: structural CDC inventory plus FIFO, config, event, timeout-restart and reset-release component proofs
+REQ-RST-001: APB register reset values, FIFO reset-empty assertions and per-domain two-edge reset release
+REQ-TIM-003: independent baud-cycle ghost recurrence with legal nonzero divisor
+# limits: no universal no-loss claim for arbitrary clock ratios; bounded component proofs retain each harness assumption
+verdict PASS
+

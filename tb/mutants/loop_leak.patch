@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+--- a/rtl/apb_uart.sv
++++ b/rtl/apb_uart.sv
+@@ -156,1 +156,1 @@
+-  assign uart_tx = tx_pin;
++  assign uart_tx = loopback_q ? tx_line : tx_pin;

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 # Named mutant depth_any (tb/mutants/mutants.txt): applied by make sim MUT=depth_any to a copy of rtl/ in build/mut/.
-# Planted: the DEPTH checks of uart_regs and uart_fifo accept 512 (REQ-PAR-001, depth_any).
+# Planted: the DEPTH checks of uart_regs, uart_fifo, and the top-bound uart_async_fifo accept 512 (REQ-PAR-001, depth_any).
 --- a/rtl/uart_fifo.sv
 +++ b/rtl/uart_fifo.sv
 @@ -30,7 +30,7 @@
@@ -24,3 +24,8 @@
      $error("uart_regs: DEPTH must be a power of two from 4 to 256 (D-040)");
    end
    if (ADDR_W < 5 || ADDR_W > 32) begin : g_chk_addr_w
+--- a/rtl/uart_async_fifo.sv
++++ b/rtl/uart_async_fifo.sv
+@@ -37,1 +37,1 @@
+-  if (DEPTH < 4 || DEPTH > 256 || (DEPTH & (DEPTH - 1)) != 0) begin : g_chk_depth
++  if (DEPTH < 4 || DEPTH > 512 || (DEPTH & (DEPTH - 1)) != 0) begin : g_chk_depth

@@ -8,7 +8,41 @@ Each release cut (D-003) has a section "## vX.Y" written when it is cut: what it
 
 ## Unreleased
 
-Nothing since the published v0.5 cut.
+The v1.0 candidate sets the read-only VERSION register to 1.0 and adds a synchronized
+Basys 3 switch selection for the six REQ-TIM-004 rates. Six functional captures are
+recorded in `build/reports/board.txt`, bound to implementation source
+`86f0c7e78ed8c033c482235dff14f024bcbe5c28` and bitstream SHA256
+`2d3ffd7159fa6aa1e52d1d35e5c41c69eac1d0d4ead84d0eb6af874c707e9fcd`.
+
+At local checkpoint `79c776a41d983b72d164abe08c11eddab403a7cb`,
+`scripts/cut_check.py --cut v1.0` passed with 63 rows, 128/130 methods supported, and
+zero problems. The bounded simulation sweep and integrated three-clock APB latency check
+also passed there. Report stamps were preserved: the evidence checker accepts a report only
+when method-specific source, configuration, tool, and output provenance matches. A documentation-
+only update does not invalidate evidence whose behavioral fingerprints remain unchanged; every
+candidate documentation update still requires its docs check and `cut_check` before publication. Hosted validation for the
+resulting SHA, the full release cut, and owner review remain open, so this candidate entry does
+not claim a release. Tier 2 openXC7 observations remain indicative and are not Vivado timing
+closure.
+
+## v1.0
+
+Candidate scope: the requirements and methods in `docs/spec.md` and `docs/verification_plan.md`.
+Claims are admitted only by the exact-SHA `release/v1.0/` manifest and reports accepted by a
+passing cut. Evidence carriers retain their original commit stamps and are reused only when
+their method-specific provenance matches. Any approved exclusions must be named with their
+decision in `docs/cut_gaps.md`; no full passing cut or final release is claimed by this entry.
+
+### Explicit limitations
+
+- `REQ-NF-001 is limited by its text to v0.1 and v0.5. D-051 makes v1.0 dual-clock; the older single-clock script and review methods do not apply to v1.0, whose CDC structure and review are covered by REQ-NF-002.`
+- `REQ-ERR-016 is explicitly a pre-v1.0 rule (D-057). Its rejection simulation and assertion apply only to v0.1/v0.5; v1.0 stores legal LOOPBACK writes under REQ-FUNC-014. No v1.0 rejection pass is claimed.`
+- `REQ-FUNC-002: D-114 supersedes D-036 for v1.0 RX FIFO crossings. A same-physical-interval PCLK read and UART-domain push does not guarantee admission while the UART-local full flag remains set; this cut makes no v1.0 simulation or SVA claim for the older same-domain full-pop exception. Cross-domain FIFO order and full/drop behavior remain covered by the current REQ-IF-005 and REQ-NF-002 evidence.`
+- `REQ-NF-003: no target-valid XC7A35T place-and-route timing-closure claim is made. The owner accepted the documented Tier 1/2 release basis under D-035; resource synthesis and functional board capture do not prove 100 MHz timing closure. Vivado/Tier 3 evidence remains unavailable.`
+
+The exact-SHA v1.0 cut remains the release authority. Its report archive must contain current
+simulation, assertion, formal, board, review, synthesis, lint and mutant evidence; this
+candidate section alone is not a completion claim.
 
 ## v0.5
 

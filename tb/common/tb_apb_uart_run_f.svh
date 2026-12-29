@@ -33,6 +33,39 @@
     join
   endtask
 
+  task f_loopback_ctrl(input bit loopback, input bit pen, input bit podd, input bit two);
+    logic [31:0] v;
+    v = uart_regs_pkg::CTRL_TX_EN_MSK | uart_regs_pkg::CTRL_RX_EN_MSK
+      | (32'd1 << uart_regs_pkg::CTRL_RX_THR_LSB)
+      | (32'(pen) << uart_regs_pkg::CTRL_PARITY_EN_LSB)
+      | (32'(podd) << uart_regs_pkg::CTRL_PARITY_ODD_LSB)
+      | (32'(two) << uart_regs_pkg::CTRL_STOP2_LSB)
+      | (loopback ? uart_regs_pkg::CTRL_LOOPBACK_MSK : 32'h0);
+    apb(1'b1, A_CTRL, v);
+  endtask
+
+  task f_loopback_wait(input bit want);
+    int unsigned budget;
+    budget = 2000;
+    while (u_chk.m_loopback !== want && budget != 0) begin cycles(1); budget--; end
+    `B_CHECK(u_chk.m_loopback === want,
+             $sformatf("run F: independent LOOPBACK model did not reach %b", want))
+  endtask
+
+  task f_loopback_frame(input logic [7:0] b, input int unsigned format_bin);
+    int unsigned before_count, budget;
+    before_count = u_chk.f14_formats[format_bin];
+    apb(1'b1, A_TX, {24'h0, b});
+    wait_tx_done();
+    budget = 1000;
+    while (u_chk.rxq.size() == 0 && budget != 0) begin cycles(1); budget--; end
+    `B_CHECK(u_chk.rxq.size() != 0, $sformatf("run F: loopback byte %02h did not reach RX queue", b))
+    apb(1'b0, A_RX, 32'h0);
+    `B_CHECK(rd_q[7:0] === b, $sformatf("run F: loopback RXDATA %02h, expected %02h", rd_q[7:0], b))
+    `B_CHECK(u_chk.f14_formats[format_bin] > before_count,
+             $sformatf("run F: loopback format bin %0d did not land", format_bin))
+  endtask
+
   // a frame of byte b and a transfer whose Access cycle comes off cycles after the frame's push (f_q measured before)
   task f_on_push(input logic [7:0] b, input bit bad_par, input bit bad_stop, input int unsigned off, input logic w,
                  input logic [11:0] a, input logic [31:0] d);
@@ -61,10 +94,52 @@
   endtask
 
   task run_f();
-    int unsigned c, k0;
+    int unsigned c, k0, lb_drain_budget;
     reset_block();
     lc_on = 1'b0; lc_bit = 16; lc_par_en = 1'b0; lc_par_odd = 1'b0; lc_stop2 = 1'b0;
     e_div(1);
+
+    // REQ-FUNC-014/022: independent expected loopback state, TX-frame-derived
+    // RX scoreboard, external RX noise rejection, and deferred clear/readback.
+    f_loopback_ctrl(1'b1, 1'b0, 1'b0, 1'b0);   // 8N1 set while both engines idle
+    f_loopback_wait(1'b1);
+    uart_rx = 1'b0; cycles(6); uart_rx = 1'b1; cycles(6);
+    f_loopback_frame(8'hA6, 0);
+
+    f_loopback_ctrl(1'b1, 1'b1, 1'b0, 1'b0);   // 8E1
+    f_loopback_wait(1'b1);
+    f_loopback_frame(8'h3C, 1);
+
+    f_loopback_ctrl(1'b1, 1'b0, 1'b0, 1'b1);   // 8N2
+    f_loopback_wait(1'b1);
+    f_loopback_frame(8'h5A, 2);
+
+    f_loopback_ctrl(1'b1, 1'b0, 1'b0, 1'b0);
+    f_loopback_wait(1'b1);
+    apb(1'b1, A_TX, {24'h0, 8'hD3});
+    begin
+      int unsigned budget;
+      budget = 1000;
+      while (!u_chk.tf_on && budget != 0) begin cycles(1); budget--; end
+      `B_CHECK(u_chk.tf_on, "run F: TX frame did not start before deferred LOOPBACK clear")
+    end
+    f_loopback_ctrl(1'b0, 1'b0, 1'b0, 1'b0);   // requested while TX/RX frame is active
+    apb(1'b0, A_CTRL, 32'h0);                  // software sees new value before held mux changes
+    `B_CHECK(!rd_q[uart_regs_pkg::CTRL_LOOPBACK_LSB], "run F: CTRL read did not show deferred LOOPBACK clear")
+    wait_tx_done();
+    f_loopback_wait(1'b0);
+    // LOOPBACK remains active until the in-flight D3 frame finishes, so its
+    // expected RX byte is queued before the external post-clear frame.
+    lb_drain_budget = 1000;
+    while (u_chk.rxq.size() == 0 && lb_drain_budget != 0) begin cycles(1); lb_drain_budget--; end
+    `B_CHECK(u_chk.rxq.size() != 0, "run F: deferred-clear D3 loopback byte did not reach RX queue")
+    if (u_chk.rxq.size() != 0) begin
+      apb(1'b0, A_RX, 32'h0);
+      `B_CHECK(rd_q[7:0] === 8'hD3, $sformatf("run F: deferred-clear loopback RXDATA %02h, expected D3", rd_q[7:0]))
+    end
+    f_frame(8'h69, 1'b0, 1'b0);                // external RX selected after both engines are idle
+    apb(1'b0, A_RX, 32'h0);
+    `B_CHECK(rd_q[7:0] === 8'h69, "run F: external frame after LOOPBACK clear was not received")
 
     // REQ-ERR-004: a write and a read of every offset of the 4 KB window with no register (all but 0x00 to 0x1C in
     // steps of 4, D-071)
@@ -110,7 +185,11 @@
         6: apb(1'b1, A_VER, rnd());                7: apb(1'b0, A_TX, 32'h0);
         8: apb(1'b1, A_BAUD, 32'hFFFF_0000);       9: apb(1'b1, A_CTRL, 32'h1D);
         10: apb(1'b1, A_CTRL, 32'h1D | 32'(DEPTH + 1) << 8);
-        default: apb(1'b1, A_CTRL, 32'h11D | uart_regs_pkg::CTRL_LOOPBACK_MSK);
+        // RX_THR=511 is the final REQ-ERR-007 bin. LOOPBACK=1 is legal in
+        // v1.0 and is exercised by REQ-FUNC-014, so it cannot stand in for
+        // this errored-transfer scenario.
+        default: apb(1'b1, A_CTRL, (32'h11D | uart_regs_pkg::CTRL_LOOPBACK_MSK)
+                                      | (32'h1FF << uart_regs_pkg::CTRL_RX_THR_LSB));
       endcase
       f_regs();
     end
@@ -131,10 +210,10 @@
     wait_tx_done();
     cycles(200);                                                // a frame more would show here
     apb(1'b1, A_INT, 32'h08);
-    for (int i = 0; i <= int'(DEPTH); i++) apb(1'b1, A_TX, 32'h21 + 32'(i));   // one popped at once, DEPTH queued
-    wait_pop(c);
-    apb(1'b1, A_TX, 32'h40);                                    // back to full
-    apb_at(c + 161, 1'b1, A_TX, 32'hEE);                        // the next pop's cycle (a 10-bit frame at BAUDDIV 1)
+    apb(1'b1, A_TX, 32'h21);
+    wait_pop(c);                                                // first frame starts, leaving the write side empty
+    for (int i = 0; i < int'(DEPTH); i++) apb(1'b1, A_TX, 32'h22 + 32'(i)); // fill before the next pop
+    apb_at(c + 161, 1'b1, A_TX, 32'hEE);                        // full at the next pop: remote pointer not yet visible
     `B_CHECK(u_chk.e1_kind[1] == 1'b1, "run F: the TXDATA write at full did not land in a pop's cycle")
     apb(1'b0, A_INT, 32'h0);
     wait_tx_done();
@@ -163,7 +242,9 @@
     f_on_push(8'hC4, 1'b0, 1'b0, 1, 1'b0, A_RX, 32'h0);
     landed("REQ-ERR-008 overrun in the cycle before a read", k0, u_chk.ce8[3]);
     f_frame(8'hC5, 1'b0, 1'b0);
-    f_on_push(8'hC6, 1'b0, 1'b0, 0, 1'b1, A_INT, 32'h10);
+    // RX_OVR is sticky-set after its counted event crosses into PCLK. Aim the
+    // W1C completion at the checker edge that samples that PCLK event.
+    f_on_push(8'hC6, 1'b0, 1'b0, 3, 1'b1, A_INT, 32'h10);
     `B_CHECK(u_chk.meet_pend[4] == 1'b1, "run F: RX_OVR's W1C clear did not land in an overrun's cycle")
     apb(1'b0, A_INT, 32'h0);
     f_reads(DEPTH);
@@ -193,7 +274,8 @@
     f_frame(8'hB3, 1'b1, 1'b1); apb(1'b0, A_INT, 32'h0);
     f_reads(3);                                                 // room for two more at DEPTH 4
     f_frame(8'hB4, 1'b0, 1'b1); apb(1'b0, A_INT, 32'h0);
-    f_on_push(8'hB5, 1'b0, 1'b1, 0, 1'b1, A_INT, 32'h20);
+    // FE uses the same counted event CDC as RX_OVR; aim W1C at its PCLK set.
+    f_on_push(8'hB5, 1'b0, 1'b1, 3, 1'b1, A_INT, 32'h20);
     `B_CHECK(u_chk.meet_pend[5] == 1'b1, "run F: FE's W1C clear did not land in its push's cycle")
     apb(1'b0, A_INT, 32'h0);
     f_reads(2);

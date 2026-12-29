@@ -11,6 +11,7 @@
 # cover-only, MISSED, not-run (the build failed), not-run-other (a rule-3 row whose build log lacks the USERERROR).
 set -u
 name=$1 def=$2 test=$3 row=$4 expect=$5 via=${6:-} seed=${SEED:-}
+make_cmd=${MAKE:-make}
 # plant "sva": the patch with SVA_ONLY defined (the procedural checks silenced); only a FAIL line marked [sva] counts.
 # plant "sigrok": the patch with SIGROK_ONLY defined (the procedural checks and the SVA silenced); only a FAIL line
 # marked [sigrok] counts (REQ-FUNC-015's decoder, scripts/tx_decode.py).
@@ -29,11 +30,12 @@ patch=tb/mutants/$name.patch; [ -f "$patch" ] || patch=
 h=$(scripts/inputs_hash.sh "$test" verilator $patch scripts/mutant_row.sh \
     <(echo "row: $name $def $test $row $expect $via; seed: $seed"))
 hf=build/reports/mutrow_${test}_$tag.inputs
+runlog=build/reports/mutrow_${test}_$tag.command.log
 if [ "${REUSE:-0}" = 1 ] && [ -f "$hf" ] && [ "$(cat "$hf")" = "$h" ]; then
   printf '%-19s %-14s %-14s %-12s %-12s %s reused\n' "$name" "$def" "$test" "$row" "$expect" "$expect"
   exit 0
 fi
-rm -f "$hf" "$rpt" "build/sim/${test}_$tag/build.log"
+rm -f "$hf" "$rpt" "$runlog" "build/sim/${test}_$tag/build.log"
 fails() { grep '^FAIL' "$rpt" | grep -v -E 'scenario not reached|checks failed' | grep -E "$b"; }
 # no waveform (WAVE=0, owner 2026-12-07): a row that needs one is rerun by hand with WAVE=1. A row that names a spec row
 # (and is not seen by the decoder, which runs after the simulation) stops at the first failure of that row or a via row
@@ -45,18 +47,31 @@ case "$row:$def" in
   REQ-*) set -- "$@" "PLUSARGS=+stop_row=$row${via:+,$via}";;
   *)     set -- "$@" "PLUSARGS=+stop_row=any";;
 esac
-if make --no-print-directory sim TEST="$test" SEED="$seed" WAVE=0 "$@" > /dev/null 2>&1; then r=MISSED
+if "$make_cmd" --no-print-directory sim TEST="$test" SEED="$seed" WAVE=0 "$@" > "$runlog" 2>&1; then r=MISSED
 elif grep -q 'verdict FAIL' "$rpt" 2>/dev/null && [ "$(fails | grep -c .)" -gt 0 ]; then
   r=caught
   case "$row" in
     REQ-*) pat=" ($row${via:+|${via//,/|}}): "
            fails | grep -q -E "$pat" || r=caught-other;;
   esac
+elif [ "$name:$def:$test" = "fifo_push_full:patch:apb_uart" ] && grep -q 'Assertion failed in tb_apb_uart.*u_dut' "$rpt" 2>/dev/null; then
+  # The APB full-push mutant can trip the existing write-side FIFO-depth assertion before any readback check.
+  # Count only that exact invariant site as detection; unrelated assertion failures remain cover-only.
+  assert_line=$(grep -nF "assert (rx_wlevel <= LVL_W'(DEPTH));" "build/mut/${test}_$tag/rtl/apb_uart.sv" | cut -d: -f1)
+  if [ -n "$assert_line" ] && grep -Fq "apb_uart.sv:${assert_line}: Verilog \$stop" "$rpt"; then r=caught; else r=cover-only; fi
 elif grep -q 'verdict FAIL' "$rpt" 2>/dev/null; then r=cover-only
 else r=not-run
 fi
 if [ "$r" = not-run ] && [ "$row" = rule-3 ]; then
   grep -q 'USERERROR' "build/sim/${test}_$tag/build.log" || r=not-run-other
 fi
+if [ "$r" != not-run ] && [ "$r" != not-run-other ]; then rm -f "$runlog"; fi
 printf '%-19s %-14s %-14s %-12s %-12s %s\n' "$name" "$def" "$test" "$row" "$expect" "$r"
 [ "$r" = "$expect" ] && echo "$h" > "$hf"
+row_rc=$?
+# Full campaigns can otherwise retain one large Verilator tree per mutation until the filesystem fills.
+# Opt-in pruning keeps the row report and input hash, then removes only this row's generated build trees.
+if [ "${MUTANT_PRUNE:-0}" = 1 ]; then
+  rm -rf -- "build/sim/${test}_$tag" "build/mut/${test}_$tag"
+fi
+exit "$row_rc"

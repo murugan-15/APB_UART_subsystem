@@ -2085,6 +2085,96 @@ Decided by:    the owner, 2026-12-08 (the D-113 task: implement and validate loc
 Supersedes:    D-112 in part (the warm job's rebuild check and the Python layout of the CI; its failure-propagation and
                verification rules stand)
 
+### D-114 — v1.0 CDC event delivery and cross-domain FIFO boundary rules
+Date:          2026-12-17
+Phase:         v1.0 pass (owner direction at entry)
+Decision:      The v1.0 asynchronous FIFOs use the full and empty state visible in each local clock domain, derived
+               from the synchronized remote Gray pointer. A remote pop in the same physical interval does not clear
+               local full early. D-036's same-cycle full-RX push exception applies only when the push and read are
+               visible in the FIFO's owning domain; the v1.0 RX full/drop result follows the UART-domain full flag.
+               The TX write/full behavior remains D-029: a PCLK write that sees full is dropped and sets TX_OVF.
+               An APB RXDATA read restarts the UART-domain timeout through a sticky request/acknowledge crossing;
+               reads coalesce only while pending before a UART tick, because they reset the same timeout counter to
+               zero. Framing error, parity error, RX_OVR and TX_DONE use finite counted asynchronous event FIFOs
+               instead of D-084's event toggles; a PCLK pop acknowledges exactly one queued event. A write attempted
+               while a source-side event FIFO is full sets an explicit overflow flag and fires the simulation/formal
+               assertion. D-075's any-frequency clock port remains in force; the no-loss claim applies only while the
+               event FIFOs do not overflow, and finite storage is not claimed to absorb an unbounded source/sink ratio.
+Alternatives:  Use a remote pop before its pointer synchronizes; retain D-036 across unrelated domains with an
+               additional cross-domain admission protocol; transport RX reads as independent events; retain event
+               toggles and assume source-event spacing; change D-075 to a bounded frequency ratio.
+Reason:        Local flags preserve the Gray-pointer FIFO safety contract; the timeout restart is idempotent before
+               the next tick; counted/acknowledged delivery avoids toggle aliasing when same-class events occur before
+               PCLK observes the prior event, while overflow indication makes the finite-capacity limit explicit.
+Impact:        D-076 and D-084 crossing descriptions; docs/spec.md OI-11 and REQ-NF-002; docs/architecture.md;
+               docs/v1_0_cdc_rows.md; asynchronous FIFO and event crossing RTL, formal assumptions and controls.
+Decided by:    the owner (2026-12-17, direct instruction: local-domain full semantics, sticky request/acknowledge
+               with coalescing before the next UART tick, counted/acknowledged event FIFOs with explicit overflow
+               assertion/status, and no-loss claims limited to verified no-overflow operation; D-075 stays unchanged).
+Supersedes:    D-076 and D-084 in part (event toggles and cross-domain full-boundary interpretation); D-036 in part
+               (the v1.0 cross-domain same-cycle exception)
+
+### D-115 — v1.0 BAUD_PEND acknowledgement and queued timeout restart
+Date:          2026-12-17
+Phase:         v1.0 pass (owner direction during integration)
+Decision:      BAUD_PEND remains set until the UART domain applies the acknowledged divisor and the four-phase
+               acknowledgement returns to PCLK. RXDATA reads use a sticky request/acknowledge crossing. While one
+               restart request is outstanding, further reads coalesce into one queued follow-up request, which is
+               issued after the current acknowledgement returns. Because PCLK cannot classify a read against the
+               UART consuming edge before that acknowledgement crosses, this may cause one extra timeout reset for
+               a read that physically preceded the consuming edge; it prevents losing a read after that edge.
+Alternatives:  Clear BAUD_PEND at the UART apply edge; discard reads during an outstanding restart; treat the
+               synchronized UART-observed edge as the coalescing boundary.
+Reason:        BAUD_PEND truthfully covers the entire request through PCLK-visible completion. A queued follow-up
+               preserves post-tick reads despite round-trip CDC latency; conservative extra restart only delays the
+               next timeout and avoids an early timeout.
+Impact:        D-076 and D-084 in part; `docs/v1_0_cdc_rows.md`; register and timeout crossing RTL, scoreboards and
+               formal properties.
+Decided by:    the owner (2026-12-17, direct instruction: hold pending through PCLK-observed apply acknowledgement;
+               queue every RX read while a restart is outstanding, allowing a conservative extra reset).
+Supersedes:    D-114 in part (timeout-read coalescing boundary); clarifies D-076 for BAUD_PEND at v1.0
+
+### D-116 — Preserve every RXDATA timeout restart event
+Date:          2026-12-17
+Phase:         v1.0 pass (owner clarification during integration)
+Decision:      Every completed RXDATA read is retained as an individual token in a finite asynchronous FIFO from
+               `pclk` to `clk_uart` and consumed on a UART tick. The bridge reports sticky internal overflow and
+               asserts on overflow; no software-visible status port is added. Every-read delivery is guaranteed only
+               while the queue does not overflow. This replaces D-115's one-follow-up-bit implementation detail;
+               the conservative extra restart for a read near the consuming edge remains allowed.
+Alternatives:  Coalesce reads into one follow-up bit; drop reads while a restart is outstanding.
+Reason:        A one-bit follow-up can collapse reads that span multiple UART ticks while the acknowledgement returns.
+               A token per read preserves each request and makes any finite-capacity loss explicit.
+Impact:        `rtl/uart_tmo_restart_cdc.sv`, D-087 CDC-TMO-READ, its integrated/primitive checks and formal claims.
+Decided by:    the owner (2026-12-17, direct instruction: "Queue every outstanding read conservatively").
+Supersedes:    D-115 in part (timeout read coalescing implementation only); D-114 remains the timeout-crossing rationale.
+
+### D-117 — Set a measured v1.0 mapped resource budget while preserving v0.1 limits
+Date:          2026-12-17
+Phase:         v1.0 pass, Gate 10
+Decision:      Owner approved revising OI-14 for v1.0 with mapped-core ceilings: at DEPTH 16, total LUT <= 600 and FF <= 570; at DEPTH 256, total LUT <= 800 and FF <= 650. These ceilings use measured v1.0 mappings of 492/470 and 658/534, rounded to give at least 20% headroom per resource. Keep the original v0.1 limits in `scripts/synth_limits.json` unchanged; v1.0 uses `scripts/synth_limits_v1.json`. Both depths still require no block RAM, FIFO storage in distributed RAM, no latches and no unmapped cells.
+Alternatives:  Keep v0.1 ceilings (300/190 at DEPTH 16 and 450/210 at DEPTH 256), which current v1.0 mapping exceeds; change FIFO architecture, depth or buffering, which risks D-114/D-116 semantics and needs separate approval.
+Reason:        Current source-bound Yosys 0.72+2 `synth_xilinx` mapping exceeds historical limits. An isolated Gray-only pointer trial reduced DEPTH 16 FF to 414 but increased LUT cost and remained above the old FF ceiling. The revised ceilings retain at least 20% margin over current mapping and use 2.37%/3.16% of XC7A35T LUT capacity and 1.13%/1.28% of FF capacity before board-wrapper overhead (AMD UG474 Table 1). This is a mapped budget, not placed utilization or timing closure.
+Impact:        OI-14 is resolved for the v1.0 mapped core. Historical v0.1 limits and evidence remain reproducible through `scripts/synth_limits.json`; the v1.0 gate uses `scripts/synth_limits_v1.json`. Gate 10 timing, physical CDC constraints and board capture remain independent requirements.
+Decided by:    Owner authorized the measured-budget revision (2026-12-17); ceiling values and margins are calculated from the cited synthesis evidence.
+Supersedes:    D-069 in part (v1.0 resource-ceiling basis only; v0.1 limits/evidence remain historical)
+
+### D-118 — Select all six REQ-TIM-004 rates on the Basys 3
+Date:          2026-12-27
+Phase:         v1.0 pass, Gate 10
+Decision:      The Basys 3 sequencer samples SW[2:0] through two synchronizer stages after center-button reset, then
+               writes the selected BAUDDIV before enabling the UART. Codes 000, 001, 010, 011, 100 and 101 select
+               9600, 19200, 38400, 57600, 115200 and 230400 baud using round(100 MHz / (16 x rate)), respectively:
+               651, 326, 163, 109, 54 and 27. Codes 110 and 111 select 115200 baud. Changing the switches requires
+               another center-button reset. The block's register and serial protocol behavior are unchanged.
+Alternatives:  Keep the board top fixed at BAUDDIV 54; add a software control path to the board sequencer.
+Reason:        REQ-TIM-004 requires physical board captures at each of its six nominal rates, and the board has no
+               other host-side APB control path.
+Impact:        rtl/board/basys3_uart.sv, rtl/board/basys3_uart.xdc, tb/board/tb_basys3_uart.sv,
+               scripts/basys3_capture.py and docs/v1_0_evidence/hardware_capture_procedure_20261224.md.
+Decided by:    Owner, 2026-12-27 (requested multi-rate board support for v1.0)
+Supersedes:    D-086 in part (fixed BAUDDIV 54 at startup only)
+
 ## Errata
 
 Corrections to cross-references, counts and stale status inside entries, and confirmations of who decided; no decision

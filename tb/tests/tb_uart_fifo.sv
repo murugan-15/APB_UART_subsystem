@@ -18,7 +18,7 @@
 // at full (kept as the newest), every level 0 to DEPTH on wlevel, the write pointer's lap bit toggling at least eight
 // times after the last reset (four laps of 2*DEPTH pushes), an asynchronous reset with entries held (empty at once,
 // with no clock edge); then random epochs biased to fill, drain or balance (epochs of 32 cycles, 4*DEPTH at 256).
-// Must fail with MUT=fifo_push_full, fifo_full_pop_drop, fifo_pop_empty, fifo_rdata_raw, fifo_empty_nolap and
+// Must fail with MUT=fifo_push_full, fifo_full_pop_drop, fifo_write_first, fifo_pop_empty, fifo_rdata_raw, fifo_empty_nolap and
 // fifo_ptr_sync_rst; and its DEPTH check must stop the build with DEFS=TB_DEPTH12 as the build's only fault
 // (tb/mutants/mutants.txt; make mutants reads the build log, M12-08).
 `timescale 1ns / 1ps

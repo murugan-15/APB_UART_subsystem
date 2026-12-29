@@ -1,0 +1,5 @@
+--- a/rtl/uart_cfg_cdc.sv
++++ b/rtl/uart_cfg_cdc.sv
+@@ -97,1 +97,1 @@
+-          payload_q <= source_value;
++          payload_q <= source_value ^ WIDTH'(1);

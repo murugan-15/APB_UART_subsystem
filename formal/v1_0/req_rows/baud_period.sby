@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+prove: depth 20
+cover: mode cover
+cover: depth 80
+
+[engines]
+prove: abc pdr
+cover: smtbmc z3
+
+[script]
+read_slang --std 1800-2017 uart_baud.sv baud_period_formal.sv
+prep -top baud_period_formal
+
+[files]
+rtl/uart_baud.sv
+formal/v1_0/req_rows/baud_period_formal.sv

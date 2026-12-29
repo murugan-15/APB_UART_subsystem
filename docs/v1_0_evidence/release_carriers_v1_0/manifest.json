@@ -1,0 +1,87 @@
+{
+  "reports": [
+    {
+      "file": "v1_formal.txt",
+      "input_selector": [
+        "rtl/",
+        "rdl/gen/",
+        "formal/",
+        "assertions/",
+        "scripts/run_guest_checks.py",
+        "scripts/run_v1_formal.py",
+        "scripts/run_apb_formal.py",
+        "scripts/run_fifo_formal.py",
+        "scripts/cdc_check.py",
+        "Makefile@formal"
+      ],
+      "report_commit": "86f0c7e78ed8c033c482235dff14f024bcbe5c28",
+      "sha256": "8ec654e2c014b5d7462601cdbdcab31f9ae9c7eda04ba725180a433b99f0acb9",
+      "source_fingerprint_at_checkpoint": "c8317507f928adc2244d92db7e6c755f92e1150dc5cecd2675821a38279aed2f"
+    },
+    {
+      "file": "apb_formal.txt",
+      "input_selector": [
+        "rtl/",
+        "rdl/gen/",
+        "formal/v1_0/apb/",
+        "scripts/run_apb_formal.py",
+        "Makefile@formal"
+      ],
+      "report_commit": "86f0c7e78ed8c033c482235dff14f024bcbe5c28",
+      "sha256": "5705728b24b16cdfd60a8eccbc1af8e5c4deebee6a14ef546fccdaa34dc412f8",
+      "source_fingerprint_at_checkpoint": "f342706f30d6d62fcaa4c51e0444be0662cae91902dd1a750d8bba4117dfdbe8"
+    },
+    {
+      "file": "board.txt",
+      "input_selector": [
+        "rtl/board/",
+        "rtl/",
+        "rdl/gen/",
+        "scripts/openxc7/run_v1_0.sh",
+        "scripts/basys3_capture.py"
+      ],
+      "report_commit": "86f0c7e78ed8c033c482235dff14f024bcbe5c28",
+      "sha256": "780e0073732963d9ebf5d802faa60835afc911ba9de854c602afb01cec6baf09",
+      "source_fingerprint_at_checkpoint": "103922c0ef11a4f40166df07c339c5c52f6d9f9a9dc61365bd59433b514f569f"
+    },
+    {
+      "file": "review_nf002.txt",
+      "input_selector": [
+        "docs/spec.md",
+        "docs/decisions.md",
+        "rtl/",
+        "rdl/gen/"
+      ],
+      "report_commit": "4f234925ab3bde291c5e0ac568add6d013bda7ed",
+      "sha256": "51667a1019865d4b60631bb23dc8abf84863739a5132cff2008dbd515ccf90ee",
+      "source_fingerprint_at_checkpoint": "99787511fd4ef8c16adc2d176b090ca5e2434c8f830f6061053a4c75e8bdc910"
+    },
+    {
+      "file": "review_par001.txt",
+      "input_selector": [
+        "docs/spec.md",
+        "docs/decisions.md",
+        "rtl/",
+        "rdl/gen/"
+      ],
+      "report_commit": "4f234925ab3bde291c5e0ac568add6d013bda7ed",
+      "sha256": "8bb37f57b12390ca0c12848a9d7e5bdb68ae412725641a6a955c60baa7601675",
+      "source_fingerprint_at_checkpoint": "99787511fd4ef8c16adc2d176b090ca5e2434c8f830f6061053a4c75e8bdc910"
+    },
+    {
+      "file": "review_par002.txt",
+      "input_selector": [
+        "docs/spec.md",
+        "docs/decisions.md",
+        "rtl/",
+        "rdl/gen/"
+      ],
+      "report_commit": "4f234925ab3bde291c5e0ac568add6d013bda7ed",
+      "sha256": "245bf953804f1dec0ef87630a211f29329bce07b567b07bbe846b6ecf9014586",
+      "source_fingerprint_at_checkpoint": "99787511fd4ef8c16adc2d176b090ca5e2434c8f830f6061053a4c75e8bdc910"
+    }
+  ],
+  "schema": 1,
+  "source_checkpoint": "0ab7b23c3954aeb3d7ec3115ed790bf18b6ff3c0",
+  "validation": "method-specific input fingerprint and report verdict passed at source checkpoint; report commit stamps preserved"
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
-"""Tier 1 resource report (v0.1, conventions section 6, D-072, OI-14): Yosys synth_xilinx on apb_uart at DEPTH 16 and 256.
+"""Tier 1 resource report (v1.0, conventions section 6, D-072, D-117): Yosys synth_xilinx on apb_uart at DEPTH 16 and 256.
 
 Flow: read the generated package and rtl/*.sv, `chparam DEPTH`, `synth_xilinx -top apb_uart -family xc7 -flatten`, then
 `stat`. The target is the Xilinx 7 series cell library (LUT1..6, FDRE/FDCE/FDPE, RAM32M/RAM64M, RAMB*, CARRY4, MUXF7/F8)
@@ -190,7 +190,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--rtl', default='rtl')
     ap.add_argument('--out', default='build/synth')
-    ap.add_argument('--limits', default='scripts/synth_limits.json')
+    ap.add_argument('--limits', default='scripts/synth_limits_v1.json')
     ap.add_argument('--depths', default='16,256')
     ap.add_argument('--selftest', action='store_true')
     a = ap.parse_args()
@@ -207,7 +207,7 @@ def main():
             print(f'FAIL: {prob}')
             print('RESULT FAIL')
             return 1
-        print(f'limits: {a.limits} (OI-14, approved by the owner): ' + '; '.join(
+        print(f'limits: {a.limits} (OI-14, approved by the owner; v1.0 D-117): ' + '; '.join(
             f'DEPTH {d}: total LUT <= {limits[str(d)]["lut_total"]}, FF <= {limits[str(d)]["ff"]}' for d in depths))
     files = ['rdl/gen/uart_regs_pkg.sv'] + sorted(glob.glob(os.path.join(a.rtl, '*.sv')))
     allp = []

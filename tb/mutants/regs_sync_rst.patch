@@ -4,9 +4,9 @@
 # Planted: the registers reset synchronously, not at once (D-001).
 --- a/rtl/uart_regs.sv
 +++ b/rtl/uart_regs.sv
-@@ -160,7 +160,7 @@
+@@ -166,7 +166,7 @@
  
-   assign ld = pend_q && tx_idle && rx_idle;                                               // D-060, D-081
+   assign ld = pend_q && tx_idle && rx_idle && !CDC_MODE;                                 // D-060, D-081
  
 -  always_ff @(posedge clk or negedge rst_n) begin
 +  always_ff @(posedge clk) begin

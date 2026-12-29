@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
+# Named mutant regs_err_idle (tb/mutants/mutants.txt): applied by make sim MUT=regs_err_idle to a copy of rtl/ in build/mut/.
+# Planted: PSLVERR asserts during an APB Setup cycle (REQ-IF-010).
+--- a/rtl/uart_regs.sv
++++ b/rtl/uart_regs.sv
+@@ -130,1 +130,1 @@
+-  assign pslverr  = done && err;
++  assign pslverr  = (done && err) || (psel && !penable);
