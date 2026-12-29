@@ -113,6 +113,20 @@ def report_inputs(path):
     return None
 
 
+def report_source_inputs(path, text):
+    """Return source inputs that can affect this particular report's verdict.
+
+    A full mutation campaign explicitly run with REUSE=0 does not depend on the
+    reuse-hash helper: every mutant row is rebuilt and executed. Keep that
+    helper in the fingerprint for reused campaigns.
+    """
+    inputs = report_inputs(path)
+    if (inputs and os.path.basename(path) == 'mutants.txt' and
+            re.search(r'^# command: .*\bREUSE=0(?:\s|$)', text, re.M)):
+        inputs = [item for item in inputs if item != 'scripts/inputs_hash.sh']
+    return inputs
+
+
 def normalized_source(path, data):
     """Drop only proven behavior-neutral annotations from method fingerprints."""
     text = data.decode(errors='surrogateescape')
@@ -122,6 +136,17 @@ def normalized_source(path, data):
     if path.startswith('tb/tests/') and path.endswith('.sv'):
         text = ''.join(line for line in text.splitlines(keepends=True) if not re.match(r'^\s*//\s*Rows:', line))
     if path == 'Makefile':
+        # The regression umbrella is a separate target and does not alter the
+        # recipes used by earlier evidence carriers. Ignore only its explicit
+        # marked block; malformed or partial markers remain fingerprinted.
+        begin = '# BEGIN REGRESSION ORCHESTRATION\n'
+        end = '# END REGRESSION ORCHESTRATION\n'
+        if text.count(begin) == 1 and text.count(end) == 1:
+            start, stop = text.index(begin), text.index(end) + len(end)
+            if start < stop:
+                if text[:start].endswith('\n\n'):
+                    start -= 1
+                text = text[:start] + text[stop:]
         text = ''.join(line for line in text.splitlines(keepends=True)
                        if '# evidence: sim REQ-NF-002' not in line)
     return text.encode(errors='surrogateescape')
@@ -201,7 +226,7 @@ def tool_line_compatible(recorded, current, pattern):
 
 
 def fingerprint_selftest():
-    """Prove metadata-only edits reuse evidence and method-input/tool edits invalidate it."""
+    """Prove carrier reuse across metadata edits and rejection after relevant input changes."""
     def run(repo, *args):
         return subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=True).stdout.strip()
     with tempfile.TemporaryDirectory() as repo:
@@ -213,6 +238,7 @@ def fingerprint_selftest():
             'tb/tests/tb_uart.sv': '// Rows: REQ-FUNC-014\nmodule tb; endmodule\n',
             'tb/mutants/fault.patch': 'patch-v1\n',
             'formal/uart.sv': 'module harness; endmodule\n',
+            'scripts/inputs_hash.sh': '#!/bin/sh\n# hash-v1\n',
             'Makefile': 'sim: pass\n# evidence: sim REQ-NF-002\n',
             'docs/readme.md': 'draft\n',
         }
@@ -222,6 +248,12 @@ def fingerprint_selftest():
         run(repo, 'add', '.')
         run(repo, 'commit', '-qm', 'baseline')
         base = run(repo, 'rev-parse', 'HEAD')
+        os.makedirs(os.path.join(repo, 'build', 'reports'), exist_ok=True)
+        carrier = os.path.join(repo, 'build', 'reports', 'sim_uart.txt')
+        with open(carrier, 'w') as f:
+            f.write(f'# command: make sim TEST=uart SEED=1\n# commit: {base}\nverdict PASS\n')
+        if report_ok(carrier, base, repo) is not None:
+            return False
         sim = ['rtl/', 'tb/tests/tb_uart.sv', 'Makefile']
         mutant = ['rtl/', 'tb/tests/', 'tb/mutants/', 'Makefile']
         formal = ['rtl/', 'formal/', 'Makefile']
@@ -242,12 +274,30 @@ def fingerprint_selftest():
         docs_head = run(repo, 'rev-parse', 'HEAD')
         if before != source_fingerprint(repo, docs_head, sim):
             return False
+        if report_ok(carrier, docs_head, repo) is not None:
+            return False
+        with open(os.path.join(repo, 'Makefile'), 'a') as f:
+            f.write('\n# BEGIN REGRESSION ORCHESTRATION\nregression: ; @true\n# END REGRESSION ORCHESTRATION\n')
+        run(repo, 'add', 'Makefile')
+        run(repo, 'commit', '-qm', 'add separate regression umbrella')
+        orchestration_head = run(repo, 'rev-parse', 'HEAD')
+        if report_ok(carrier, orchestration_head, repo) is not None:
+            return False
+        with open(os.path.join(repo, 'Makefile'), 'a') as f:
+            f.write('\nsim: changed behavioral recipe\n')
+        run(repo, 'add', 'Makefile')
+        run(repo, 'commit', '-qm', 'change simulation recipe')
+        recipe_head = run(repo, 'rev-parse', 'HEAD')
+        if 'method-specific source fingerprint differs' not in (report_ok(carrier, recipe_head, repo) or ''):
+            return False
         with open(os.path.join(repo, 'rtl/dut.sv'), 'a') as f:
             f.write('// changed RTL input\n')
         run(repo, 'add', 'rtl/dut.sv')
         run(repo, 'commit', '-qm', 'rtl changed')
         rtl_head = run(repo, 'rev-parse', 'HEAD')
-        if source_fingerprint(repo, docs_head, sim) == source_fingerprint(repo, rtl_head, sim):
+        if source_fingerprint(repo, recipe_head, sim) == source_fingerprint(repo, rtl_head, sim):
+            return False
+        if 'method-specific source fingerprint differs' not in (report_ok(carrier, rtl_head, repo) or ''):
             return False
         with open(os.path.join(repo, 'tb/tests/tb_uart.sv'), 'a') as f:
             f.write('initial $display("changed test");\n')
@@ -256,6 +306,8 @@ def fingerprint_selftest():
         test_head = run(repo, 'rev-parse', 'HEAD')
         if source_fingerprint(repo, rtl_head, sim) == source_fingerprint(repo, test_head, sim):
             return False
+        if 'method-specific source fingerprint differs' not in (report_ok(carrier, test_head, repo) or ''):
+            return False
         with open(os.path.join(repo, 'tb/mutants/fault.patch'), 'a') as f:
             f.write('changed patch\n')
         run(repo, 'add', 'tb/mutants/fault.patch')
@@ -263,12 +315,26 @@ def fingerprint_selftest():
         patch_head = run(repo, 'rev-parse', 'HEAD')
         if source_fingerprint(repo, test_head, mutant) == source_fingerprint(repo, patch_head, mutant):
             return False
+        mutant_path = os.path.join(repo, 'build', 'reports', 'mutants.txt')
+        if 'scripts/inputs_hash.sh' not in report_source_inputs(mutant_path, '# command: make mutants REUSE=1\n'):
+            return False
+        if 'scripts/inputs_hash.sh' in report_source_inputs(mutant_path, '# command: make mutants REUSE=0\n'):
+            return False
+        reuse_inputs = report_source_inputs(mutant_path, '# command: make mutants REUSE=1\n')
+        reuse_before = source_fingerprint(repo, patch_head, reuse_inputs)
+        with open(os.path.join(repo, 'scripts/inputs_hash.sh'), 'a') as f:
+            f.write('# changed reuse policy\n')
+        run(repo, 'add', 'scripts/inputs_hash.sh')
+        run(repo, 'commit', '-qm', 'reuse hash helper changed')
+        hash_head = run(repo, 'rev-parse', 'HEAD')
+        if reuse_before == source_fingerprint(repo, hash_head, reuse_inputs):
+            return False
         with open(os.path.join(repo, 'formal/uart.sv'), 'a') as f:
             f.write('// changed harness input\n')
         run(repo, 'add', 'formal/uart.sv')
         run(repo, 'commit', '-qm', 'harness changed')
         harness_head = run(repo, 'rev-parse', 'HEAD')
-        if source_fingerprint(repo, patch_head, formal) == source_fingerprint(repo, harness_head, formal):
+        if source_fingerprint(repo, hash_head, formal) == source_fingerprint(repo, harness_head, formal):
             return False
     return not tool_line_compatible('Verilator 5.050', 'Verilator 5.060', r'Verilator\s+([0-9.]+)')
 
@@ -329,7 +395,7 @@ def report_ok(path, head, root=None):
     if not m:
         return f'{path}: stamped nothing, not {head}'
     if m.group(1) != head:
-        inputs = report_inputs(path)
+        inputs = report_source_inputs(path, t)
         old = m.group(1)
         if root is None or inputs is None:
             return f'{path}: stamped {old}, not {head}'
@@ -522,7 +588,7 @@ def archive(root, head, dest):
             shutil.copy(r, dest)
             report = rd(r)
             m = re.search(r'^# commit: (\S+)', report, re.M)
-            inputs = report_inputs(r)
+            inputs = report_source_inputs(r, report)
             records.append({'report': os.path.basename(r), 'report_commit': m.group(1) if m else None,
                             'source_fingerprint': source_fingerprint(root, head, inputs) if inputs else None,
                             'tool_lines_sha256': hashlib.sha256('\n'.join(re.findall(r'^# tools?: .+$', report, re.M)).encode()).hexdigest(),
