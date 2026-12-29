@@ -230,6 +230,25 @@ def source_fingerprint(root, revision, inputs):
     return _source_fingerprint_cached(os.path.abspath(root), revision, tuple(inputs))
 
 
+def selected_source_trees_equal(root, left, right, inputs):
+    """Return whether Git sees identical selected source trees at two commits.
+
+    Git's tree comparison is the authoritative fast path for an unchanged source
+    set. It avoids false fingerprint drift across hosted and local Git/Python
+    environments while preserving normalized fingerprints for actual selected
+    changes such as evidence-tag-only edits.
+    """
+    pathspecs = [item.split('@', 1)[0] for item in inputs]
+    result = subprocess.run(
+        ['git', '-C', root, 'diff', '--quiet', '--no-ext-diff', '--no-textconv',
+         left, right, '--', *pathspecs],
+        capture_output=True,
+    )
+    if result.returncode not in (0, 1):
+        raise subprocess.CalledProcessError(result.returncode, result.args, result.stdout, result.stderr)
+    return result.returncode == 0
+
+
 def durable_report_paths(root):
     return [os.path.join(root, DURABLE_CARRIER_DIR, name) for name in DURABLE_CARRIERS]
 
@@ -268,12 +287,19 @@ def durable_report_integrity(path, root, head=None):
         return f'{path}: durable evidence input selector differs from checker mapping'
     try:
         checkpoint_fingerprint = source_fingerprint(root, checkpoint, inputs)
-        current_fingerprint = source_fingerprint(root, head, inputs) if head else checkpoint_fingerprint
     except (subprocess.CalledProcessError, OSError):
-        return f'{path}: durable evidence source checkpoint or current input tree is unavailable'
+        return f'{path}: durable evidence source checkpoint is unavailable'
     expected_fingerprint = record.get('source_fingerprint_at_checkpoint')
     if checkpoint_fingerprint != expected_fingerprint:
         return f'{path}: durable evidence checkpoint fingerprint differs from manifest'
+    if not head:
+        return None
+    try:
+        if selected_source_trees_equal(root, checkpoint, head, inputs):
+            return None
+        current_fingerprint = source_fingerprint(root, head, inputs)
+    except (subprocess.CalledProcessError, OSError):
+        return f'{path}: durable evidence current input tree is unavailable'
     if current_fingerprint != expected_fingerprint:
         return f'{path}: durable evidence method-specific source fingerprint differs from current HEAD'
     return None
@@ -476,6 +502,7 @@ def fingerprint_selftest():
 
 def provenance_contract_selftest():
     """Keep report-to-input mappings and pinned formal tool records explicit."""
+    global source_fingerprint
     def run(repo, *args):
         return subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=True).stdout.strip()
     expected = {
@@ -567,9 +594,33 @@ def provenance_contract_selftest():
         carrier_head = run(root, 'rev-parse', 'HEAD')
         if report_ok(retained_path, carrier_head, root) is not None:
             return False
+        if not selected_source_trees_equal(root, checkpoint, carrier_head, retained_inputs):
+            return False
+        # Same selected Git trees must remain valid even if a hosted/local
+        # fingerprint calculation disagrees across environments.
+        original_source_fingerprint = source_fingerprint
+        def disagree_on_head(fingerprint_root, revision, inputs):
+            if revision == carrier_head:
+                return 'injected environment-specific fingerprint disagreement'
+            return original_source_fingerprint(fingerprint_root, revision, inputs)
+        source_fingerprint = disagree_on_head
+        try:
+            if report_ok(retained_path, carrier_head, root) is not None:
+                return False
+        finally:
+            source_fingerprint = original_source_fingerprint
+        with open(os.path.join(root, 'docs', 'spec.md'), 'a') as f:
+            f.write('behavioral contract changed\n')
+        run(root, 'add', 'docs/spec.md')
+        run(root, 'commit', '-qm', 'change selected review input')
+        changed_head = run(root, 'rev-parse', 'HEAD')
+        if selected_source_trees_equal(root, checkpoint, changed_head, retained_inputs):
+            return False
+        if report_ok(retained_path, changed_head, root) is None:
+            return False
         with open(retained_path, 'a') as f:
             f.write('changed after manifest\n')
-        if 'SHA-256 differs from manifest' not in (report_ok(retained_path, carrier_head, root) or ''):
+        if 'SHA-256 differs from manifest' not in (report_ok(retained_path, changed_head, root) or ''):
             return False
     return True
 
@@ -579,13 +630,16 @@ def report_ok(path, head, root=None):
     integrity = durable_report_integrity(path, root, head)
     if integrity:
         return integrity
+    is_durable = (root is not None and
+                  os.path.dirname(os.path.abspath(path)) ==
+                  os.path.abspath(os.path.join(root, DURABLE_CARRIER_DIR)))
     t = rd(path)
     if not t:
         return f'{path}: missing'
     m = re.search(r'^# commit: (\S+)', t, re.M)
     if not m:
         return f'{path}: stamped nothing, not {head}'
-    if m.group(1) != head:
+    if m.group(1) != head and not is_durable:
         inputs = report_source_inputs(path, t)
         old = m.group(1)
         if root is None or inputs is None:
@@ -601,6 +655,12 @@ def report_ok(path, head, root=None):
             return f'{path}: stamped {old}; no matching same-commit formal-suite toolchain record'
         if not report_tool_inputs_match(t, root):
             return f'{path}: stamped {old}; recorded tool version differs from current tool input'
+    elif is_durable:
+        base = os.path.basename(path)
+        if base in ('v1_formal.txt', 'apb_formal.txt') and not formal_suite_toolchain_matches(path, t, root):
+            return f'{path}: no matching same-commit formal-suite toolchain record'
+        if not report_tool_inputs_match(t, root):
+            return f'{path}: recorded tool version differs from current tool input'
     base = os.path.basename(path)
     want = {'lint.txt': r'^LINT PASS\b', 'mutants.txt': r'^MUTANTS PASS\b', 'synth.txt': r'^RESULT PASS$'}.get(base, r'verdict PASS$')
     if not re.search(want, t, re.M):
