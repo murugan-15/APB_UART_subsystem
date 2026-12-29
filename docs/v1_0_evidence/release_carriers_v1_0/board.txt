@@ -1,0 +1,15 @@
+# command: six owner-run scripts/basys3_capture.py invocations; exact-SHA manifest validation
+# commit: 86f0c7e78ed8c033c482235dff14f024bcbe5c28
+# bitstream: build/openxc7_gate10/basys3_uart.bit; sha256=2d3ffd7159fa6aa1e52d1d35e5c41c69eac1d0d4ead84d0eb6af874c707e9fcd; target=xc7a35tcpg236-1; top=basys3_uart
+# build identity source: 86f0c7e78ed8c033c482235dff14f024bcbe5c28
+# xdc sha256: 2c2fc24c90c611e9f50865f2653a3aa2ff53c869dfcb9b61136e8e766e12f4fd
+# build script sha256: 75b944b6ce5275c3878fc13beabffbd8ae8ffee54508ed9a4d99dc94d19b8a6a
+# capture contract: startup 55 followed by ordered echo a6 3c 5a
+# evidence: board REQ-FUNC-015, REQ-FUNC-016, REQ-TIM-004
+PASS 9600 baud bytes=55 a6 3c 5a sha256=1b00f9f478519c86d1420621b3328b736b39bb755bd5dd4da4eaaa359d35d146
+PASS 19200 baud bytes=55 a6 3c 5a sha256=1b00f9f478519c86d1420621b3328b736b39bb755bd5dd4da4eaaa359d35d146
+PASS 38400 baud bytes=55 a6 3c 5a sha256=1b00f9f478519c86d1420621b3328b736b39bb755bd5dd4da4eaaa359d35d146
+PASS 57600 baud bytes=55 a6 3c 5a sha256=1b00f9f478519c86d1420621b3328b736b39bb755bd5dd4da4eaaa359d35d146
+PASS 115200 baud bytes=55 a6 3c 5a sha256=1b00f9f478519c86d1420621b3328b736b39bb755bd5dd4da4eaaa359d35d146
+PASS 230400 baud bytes=55 a6 3c 5a sha256=1b00f9f478519c86d1420621b3328b736b39bb755bd5dd4da4eaaa359d35d146
+# exit code 0; verdict PASS

@@ -1,0 +1,9 @@
+# command: independent second-reader CDC contract and report-mapping review
+# commit: 4f234925ab3bde291c5e0ac568add6d013bda7ed
+# reviewer: independent Codex review agent
+# scope: REQ-NF-002 structure, conditional queue and latency claims
+# finding: the new evidence tag is emitted only after integrated APB/UART runs and CDC coverage summary pass; the existing 361/335/358-cycle observations are within the 450-cycle bound for the selected three cases.
+# limit: selected clock cases and six-token backlog only; no universal no-loss/latency claim for arbitrary ratios, and no physical CDC/MTBF claim. Fresh exact-SHA simulation report is required separately.
+# evidence: review REQ-NF-002
+# exit code 0; verdict PASS
+# delta review: 4f23492 Makefile mapping reviewed; PASS, truthful on successful completion

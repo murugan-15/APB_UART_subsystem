@@ -8,7 +8,8 @@ outside the known sets is refused. Every method a row's verify column names must
 the row, either
   evidence  sim: a test tb/tests/tb_<t>.sv with a tag line "// Rows: <ID>, ..." whose two reports
                  build/reports/sim_<t>.txt and sim_<t>_icarus.txt are current and pass;
-            any method: a current, passing report in build/reports/ with a line "# evidence: <method> <ID>, ...";
+            any method: a current, passing report in build/reports/ or a hash-checked retained v1.0 carrier with a
+            line "# evidence: <method> <ID>, ...";
             a tag names a row only when the test, checker or job meets the row's whole verify cell for that method
             (partial work, such as a unit test of one block, carries no tag); a cell of two parts run by two carriers
             is listed in SPLIT, each carrier tags its own part ("REQ-PAR-002#elab"), and the row counts as met only
@@ -27,6 +28,7 @@ every earlier check), a "## <CUT>" section in CHANGELOG.md that names every gapp
 block reports (the reset values of VERSION.MAJOR and VERSION.MINOR in rdl/uart_regs.rdl, D-104) equal to the cut's name.
 
 Usage:  python3 scripts/cut_check.py --cut v0.1                 the check (exit 1 with every missing item listed)
+        python3 scripts/cut_check.py --preflight --cut v1.0   external evidence only; run before an expensive cut
         python3 scripts/cut_check.py --cut v0.1 --archive DIR   the check; on a pass copy the current reports to DIR
         python3 scripts/cut_check.py --selftest                 planted errors on a fixture, each must give its own problem
 """
@@ -39,11 +41,22 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 
 CUTS = ['v0.1', 'v0.5', 'v1.0']
 KNOWN = {'sim', 'assertion', 'formal', 'board', 'review', 'script'}
 DEFINING = {'v0.1': {'sim', 'script'}, 'v0.5': {'sim', 'script', 'assertion'}, 'v1.0': set(KNOWN)}
 CUT_GATE = {'v0.1': 6, 'v0.5': 8, 'v1.0': 11}       # PLANS.md section 4: the gate whose exit allows the cut
+DURABLE_CARRIER_DIR = os.path.join('docs', 'v1_0_evidence', 'release_carriers_v1_0')
+DURABLE_CARRIERS = ('v1_formal.txt', 'apb_formal.txt', 'board.txt',
+                    'review_nf002.txt', 'review_par001.txt', 'review_par002.txt')
+EXTERNAL_REQUIRED = {
+    ('REQ-ERR-007', 'formal'), ('REQ-FUNC-004', 'formal'), ('REQ-FUNC-007', 'formal'),
+    ('REQ-IF-001', 'formal'), ('REQ-IF-010', 'formal'), ('REQ-IF-012', 'formal'),
+    ('REQ-NF-002', 'formal'), ('REQ-RST-001', 'formal'), ('REQ-TIM-003', 'formal'),
+    ('REQ-NF-002', 'review'), ('REQ-PAR-001', 'review'), ('REQ-PAR-002', 'review'),
+    ('REQ-FUNC-015', 'board'), ('REQ-FUNC-016', 'board'), ('REQ-TIM-004', 'board'),
+}
 # Explicit owner decisions that supersede an older requirement method at v1.0.
 # No other defining method can be excused by a cut_gaps row.
 APPROVED_METHOD_LIMITATIONS = {
@@ -95,9 +108,9 @@ def report_inputs(path):
     if base == 'v1_formal.txt':
         return ['rtl/', 'rdl/gen/', 'formal/', 'assertions/', 'scripts/run_guest_checks.py',
                 'scripts/run_v1_formal.py', 'scripts/run_apb_formal.py', 'scripts/run_fifo_formal.py',
-                'scripts/cdc_check.py', 'Makefile']
+                'scripts/cdc_check.py', 'Makefile@formal']
     if base == 'apb_formal.txt':
-        return ['rtl/', 'rdl/gen/', 'formal/v1_0/apb/', 'scripts/run_apb_formal.py', 'Makefile']
+        return ['rtl/', 'rdl/gen/', 'formal/v1_0/apb/', 'scripts/run_apb_formal.py', 'Makefile@formal']
     if base == 'fifo_formal.txt':
         return ['rtl/', 'formal/v1_0/fifo/', 'scripts/run_fifo_formal.py', 'Makefile']
     if base.startswith('sim_'):
@@ -170,15 +183,100 @@ def normalized_source(path, data):
     return text.encode(errors='surrogateescape')
 
 
-def source_fingerprint(root, revision, inputs):
-    cmd = ['git', '-C', root, 'ls-tree', '-r', '-z', '--name-only', revision, '--', *inputs]
+def formal_makefile_projection(data):
+    """Fingerprint only the Makefile settings and recipes used to launch formal jobs.
+
+    The broad Makefile remains part of simulation, mutation and other fingerprints. Formal evidence
+    depends on the formal target recipes and the small set of global settings those recipes inherit;
+    changing the simulator cache, regression umbrella or another unrelated recipe must not invalidate
+    a proof whose harnesses, runner, and tools are unchanged.
+    """
+    lines = data.decode(errors='surrogateescape').splitlines(keepends=True)
+    globals_ = [line for line in lines if re.match(r'^(?:EDA|BUILD_DIR|PATH|COMMIT)\s*(?:\?=|:=|\+=|=)', line)]
+    blocks, i = [], 0
+    target = re.compile(r'^(?:fifo-formal|apb-formal|v1-formal):')
+    while i < len(lines):
+        if not target.match(lines[i]):
+            i += 1
+            continue
+        block = [lines[i]]
+        i += 1
+        while i < len(lines) and (lines[i].startswith('\t') or (block[-1].rstrip().endswith('\\') and lines[i].strip())):
+            block.append(lines[i])
+            i += 1
+        blocks.append(''.join(block))
+    return ('FORMAL-MAKEFILE-V1\n' + ''.join(globals_) + '\n' + ''.join(blocks)).encode(errors='surrogateescape')
+
+
+@lru_cache(maxsize=512)
+def _source_fingerprint_cached(root, revision, inputs):
+    formal_make = 'Makefile@formal' in inputs
+    pathspecs = [item.split('@', 1)[0] for item in inputs]
+    cmd = ['git', '-C', root, 'ls-tree', '-r', '-z', '--name-only', revision, '--', *pathspecs]
     names = subprocess.run(cmd, capture_output=True, check=True).stdout.split(b'\0')
     h = hashlib.sha256()
     for raw in sorted(x for x in names if x):
         name = raw.decode()
         blob = subprocess.run(['git', '-C', root, 'show', f'{revision}:{name}'], capture_output=True, check=True).stdout
-        h.update(name.encode() + b'\0' + normalized_source(name, blob) + b'\0')
+        if name == 'Makefile' and formal_make:
+            h.update(b'Makefile@formal\0' + formal_makefile_projection(blob) + b'\0')
+        else:
+            h.update(name.encode() + b'\0' + normalized_source(name, blob) + b'\0')
     return h.hexdigest()
+
+
+def source_fingerprint(root, revision, inputs):
+    """Memoize repeated report checks for the same Git tree and method input set."""
+    return _source_fingerprint_cached(os.path.abspath(root), revision, tuple(inputs))
+
+
+def durable_report_paths(root):
+    return [os.path.join(root, DURABLE_CARRIER_DIR, name) for name in DURABLE_CARRIERS]
+
+
+def durable_report_integrity(path, root, head=None):
+    """Validate a retained carrier against its tracked SHA-256 manifest."""
+    if root is None:
+        return None
+    base_dir = os.path.abspath(os.path.join(root, DURABLE_CARRIER_DIR))
+    absolute = os.path.abspath(path)
+    if os.path.dirname(absolute) != base_dir:
+        return None
+    manifest_path = os.path.join(base_dir, 'manifest.json')
+    try:
+        manifest = json.load(open(manifest_path))
+    except (OSError, ValueError) as exc:
+        return f'{manifest_path}: missing or invalid durable evidence manifest ({exc})'
+    checkpoint = manifest.get('source_checkpoint', '')
+    if manifest.get('schema') != 1 or not re.fullmatch(r'[0-9a-f]{40}', checkpoint):
+        return f'{manifest_path}: unsupported durable evidence manifest identity'
+    record = next((r for r in manifest.get('reports', []) if r.get('file') == os.path.basename(path)), None)
+    if not record:
+        return f'{path}: not listed in the durable evidence manifest'
+    try:
+        digest = hashlib.sha256(open(path, 'rb').read()).hexdigest()
+    except OSError:
+        return f'{path}: missing durable evidence carrier'
+    if digest != record.get('sha256'):
+        return f'{path}: durable evidence SHA-256 differs from manifest'
+    text = rd(path)
+    stamp = re.search(r'^# commit: (\S+)', text, re.M)
+    if not stamp or stamp.group(1) != record.get('report_commit'):
+        return f'{path}: report commit stamp differs from durable evidence manifest'
+    inputs = report_source_inputs(path, text)
+    if inputs is None or inputs != record.get('input_selector'):
+        return f'{path}: durable evidence input selector differs from checker mapping'
+    try:
+        checkpoint_fingerprint = source_fingerprint(root, checkpoint, inputs)
+        current_fingerprint = source_fingerprint(root, head, inputs) if head else checkpoint_fingerprint
+    except (subprocess.CalledProcessError, OSError):
+        return f'{path}: durable evidence source checkpoint or current input tree is unavailable'
+    expected_fingerprint = record.get('source_fingerprint_at_checkpoint')
+    if checkpoint_fingerprint != expected_fingerprint:
+        return f'{path}: durable evidence checkpoint fingerprint differs from manifest'
+    if current_fingerprint != expected_fingerprint:
+        return f'{path}: durable evidence method-specific source fingerprint differs from current HEAD'
+    return None
 
 
 def formal_toolchain_matches(text, root):
@@ -378,6 +476,8 @@ def fingerprint_selftest():
 
 def provenance_contract_selftest():
     """Keep report-to-input mappings and pinned formal tool records explicit."""
+    def run(repo, *args):
+        return subprocess.run(['git', '-C', repo, *args], capture_output=True, text=True, check=True).stdout.strip()
     expected = {
         'elab.txt': {'scripts/elab_check.py', 'tb/mutants/depth_any.patch', 'tb/mutants/addrw_any.patch'},
         'apb_uart_v1.txt': {'tb/v1_0/tb_apb_uart_v1.sv', 'scripts/cdc_coverage_summary.py'},
@@ -385,6 +485,20 @@ def provenance_contract_selftest():
         'apb_formal.txt': {'formal/v1_0/apb/', 'scripts/run_apb_formal.py'},
     }
     if any(not want.issubset(set(report_inputs(name))) for name, want in expected.items()):
+        return False
+    if 'Makefile@formal' not in report_inputs('v1_formal.txt') or \
+            'Makefile@formal' not in report_inputs('apb_formal.txt'):
+        return False
+    formal_make_before = (b'EDA ?= /opt/eda\nBUILD_DIR ?= build\nPATH := $(EDA)/bin:$(PATH)\n'
+                          b'sim:\n\t@verilator --binary\n\napb-formal:\n\t@python3 scripts/run_apb_formal.py\n'
+                          b'v1-formal:\n\t@python3 scripts/run_v1_formal.py\n')
+    formal_make_unrelated = formal_make_before.replace(b'@verilator --binary', b'@verilator --coverage --binary') + \
+                            b'\nregression:\n\t@python3 scripts/regression.py\n'
+    formal_make_changed = formal_make_before.replace(b'@python3 scripts/run_apb_formal.py',
+                                                      b'@python3 scripts/run_apb_formal.py --different')
+    if formal_makefile_projection(formal_make_before) != formal_makefile_projection(formal_make_unrelated):
+        return False
+    if formal_makefile_projection(formal_make_before) == formal_makefile_projection(formal_make_changed):
         return False
     with tempfile.TemporaryDirectory() as root:
         os.makedirs(os.path.join(root, 'scripts'))
@@ -420,11 +534,51 @@ def provenance_contract_selftest():
             f.write(good.replace('abc123', 'other'))
         if formal_suite_toolchain_matches(v1_path, v1, root):
             return False
+        carrier_dir = os.path.join(root, DURABLE_CARRIER_DIR)
+        os.makedirs(carrier_dir, exist_ok=True)
+        for name, content in {'docs/spec.md': 'spec\n', 'docs/decisions.md': 'decisions\n',
+                              'rtl/dut.sv': 'module dut; endmodule\n',
+                              'rdl/gen/pkg.sv': 'package pkg; endpackage\n'}.items():
+            full = os.path.join(root, name)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'w') as f:
+                f.write(content)
+        run(root, 'init', '-q')
+        run(root, 'config', 'user.name', 'cut-check selftest')
+        run(root, 'config', 'user.email', 'cut-check@example.invalid')
+        run(root, 'add', 'docs/spec.md', 'docs/decisions.md', 'rtl/dut.sv', 'rdl/gen/pkg.sv')
+        run(root, 'commit', '-qm', 'carrier source baseline')
+        checkpoint = run(root, 'rev-parse', 'HEAD')
+        retained_path = os.path.join(carrier_dir, 'review_nf002.txt')
+        retained = f'# commit: {checkpoint}\n# evidence: review REQ-NF-002\nverdict PASS\n'
+        with open(retained_path, 'w') as f:
+            f.write(retained)
+        retained_inputs = report_source_inputs(retained_path, retained)
+        manifest = {'schema': 1, 'source_checkpoint': '86f0c7e78ed8c033c482235dff14f024bcbe5c28',
+                    'reports': [{'file': 'review_nf002.txt', 'report_commit': checkpoint,
+                                 'sha256': hashlib.sha256(retained.encode()).hexdigest(),
+                                 'source_fingerprint_at_checkpoint': source_fingerprint(root, checkpoint, retained_inputs),
+                                 'input_selector': retained_inputs}]}
+        manifest['source_checkpoint'] = checkpoint
+        with open(os.path.join(carrier_dir, 'manifest.json'), 'w') as f:
+            json.dump(manifest, f)
+        run(root, 'add', DURABLE_CARRIER_DIR)
+        run(root, 'commit', '-qm', 'retain reviewed carrier')
+        carrier_head = run(root, 'rev-parse', 'HEAD')
+        if report_ok(retained_path, carrier_head, root) is not None:
+            return False
+        with open(retained_path, 'a') as f:
+            f.write('changed after manifest\n')
+        if 'SHA-256 differs from manifest' not in (report_ok(retained_path, carrier_head, root) or ''):
+            return False
     return True
 
 
 def report_ok(path, head, root=None):
     """None if the report is current and passes by its type, else the problem."""
+    integrity = durable_report_integrity(path, root, head)
+    if integrity:
+        return integrity
     t = rd(path)
     if not t:
         return f'{path}: missing'
@@ -533,10 +687,20 @@ def check(cut, root, head, clean):
                 m = re.match(r'^\s*//\s*Rows:\s*(.*)$', line)
                 if m:
                     tagged += [(tok, 'sim', f'tb_{name}.sv') for tok in re.findall(TOKEN, m.group(1))]
-    for r in sorted(glob.glob(p('build', 'reports', '*.txt'))):
+    retained = durable_report_paths(root) if cut == 'v1.0' else []
+    for r in sorted(set(glob.glob(p('build', 'reports', '*.txt')) + retained)):
+        text = rd(r)
+        if not re.search(r'^# evidence: ', text, re.M):
+            continue
+        is_retained = os.path.dirname(os.path.abspath(r)) == os.path.abspath(p(DURABLE_CARRIER_DIR))
+        if is_retained:
+            e = report_ok(r, head, root)
+            if e:
+                probs.append(e)
+                continue
         if report_ok(r, head, root):
             continue
-        for m in re.finditer(r'^# evidence: (\w+) (.*)$', rd(r), re.M):
+        for m in re.finditer(r'^# evidence: (\w+) (.*)$', text, re.M):
             tagged += [(tok, m.group(1), os.path.basename(r)) for tok in re.findall(TOKEN, m.group(2))]
     parts = {}
     for tok, meth, src in tagged:
@@ -620,13 +784,19 @@ def check(cut, root, head, clean):
 def archive(root, head, dest):
     os.makedirs(dest, exist_ok=True)
     records = []
-    for r in sorted(glob.glob(os.path.join(root, 'build', 'reports', '*.txt'))):
+    candidates = sorted(glob.glob(os.path.join(root, 'build', 'reports', '*.txt'))) + durable_report_paths(root)
+    archived = set()
+    for r in candidates:
+        name = os.path.basename(r)
+        if name in archived:
+            continue
         if report_ok(r, head, root) is None:
-            shutil.copy(r, dest)
+            shutil.copy(r, os.path.join(dest, name))
+            archived.add(name)
             report = rd(r)
             m = re.search(r'^# commit: (\S+)', report, re.M)
             inputs = report_source_inputs(r, report)
-            records.append({'report': os.path.basename(r), 'report_commit': m.group(1) if m else None,
+            records.append({'report': name, 'report_commit': m.group(1) if m else None,
                             'source_fingerprint': source_fingerprint(root, head, inputs) if inputs else None,
                             'tool_lines_sha256': hashlib.sha256('\n'.join(re.findall(r'^# tools?: .+$', report, re.M)).encode()).hexdigest(),
                             'report_sha256': hashlib.sha256(open(r, 'rb').read()).hexdigest()})
@@ -634,6 +804,29 @@ def archive(root, head, dest):
         json.dump({'final_source_sha': head, 'reports': records}, f, indent=2, sort_keys=True)
         f.write('\n')
     return len(records)
+
+
+def external_evidence_preflight(root, head, cut):
+    """Fail before an expensive cut if retained external evidence is absent or stale."""
+    required = EXTERNAL_REQUIRED if cut == 'v1.0' else set()
+    tagged = set()
+    problems = []
+    for path in durable_report_paths(root) if required else []:
+        error = report_ok(path, head, root)
+        if error:
+            problems.append(error)
+            continue
+        text = rd(path)
+        for method, rows in re.findall(r'^# evidence: (\w+) (.*)$', text, re.M):
+            tagged.update((token.partition('#')[0], method) for token in re.findall(TOKEN, rows))
+    missing = sorted(required - tagged)
+    problems.extend(f'{row} {method}: no valid durable external evidence' for row, method in missing)
+    for problem in problems:
+        print('  ' + problem)
+    print(f'external evidence preflight: {"PASS" if not problems else "FAIL"} '
+          f'({len(required) - len(missing)} of {len(required)} required method cells; '
+          f'{len(problems)} problems)')
+    return not problems
 
 
 FIXTURE = {
@@ -777,6 +970,14 @@ def selftest():
 def main(argv):
     if argv == ['--selftest']:
         return 0 if selftest() else 1
+    if len(argv) == 3 and argv[0] == '--preflight' and argv[1] == '--cut' and argv[2] in CUTS:
+        if not selftest():
+            return 1
+        head = subprocess.run(['git', 'rev-parse', 'HEAD'], capture_output=True, text=True).stdout.strip()
+        if not head:
+            print('external evidence preflight: cannot resolve HEAD')
+            return 1
+        return 0 if external_evidence_preflight('.', head, argv[2]) else 1
     if len(argv) not in (2, 4) or argv[0] != '--cut' or argv[1] not in CUTS or (len(argv) == 4 and argv[2] != '--archive'):
         print(__doc__)
         return 2

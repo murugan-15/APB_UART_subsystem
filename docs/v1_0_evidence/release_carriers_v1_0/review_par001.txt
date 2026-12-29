@@ -1,0 +1,9 @@
+# command: independent second-reader parameter source delta review
+# commit: 4f234925ab3bde291c5e0ac568add6d013bda7ed
+# reviewer: independent Codex review agent
+# scope: REQ-PAR-001 DEPTH bounds, reference and checker design
+# finding: the delta does not alter REQ-PAR-001 contract, RTL, checker or elaboration evidence; D-057 and mapping changes do not affect this row.
+# limit: source-current elaboration report is execution evidence and must come from the cut; delta review does not replace it.
+# evidence: review REQ-PAR-001
+# exit code 0; verdict PASS
+# delta review: 4f23492 patch reviewed; PASS, no impact

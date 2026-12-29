@@ -46,6 +46,11 @@ jobs:
           path: ~/.cache/ccache
           key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
           restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-
+      - name: External release evidence preflight
+        if: inputs.cut != '' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          CUT: ${{ inputs.cut != '' && inputs.cut || github.ref_name }}
+        run: python3 scripts/cut_check.py --preflight --cut "$CUT"
       - name: Release cut
         if: inputs.cut != '' || startsWith(github.ref, 'refs/tags/v')
         env:

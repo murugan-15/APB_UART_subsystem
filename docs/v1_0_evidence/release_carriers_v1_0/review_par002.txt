@@ -1,0 +1,9 @@
+# command: independent second-reader parameter source delta review
+# commit: 4f234925ab3bde291c5e0ac568add6d013bda7ed
+# reviewer: independent Codex review agent
+# scope: REQ-PAR-002 ADDR_W bounds and split coverage mapping
+# finding: existing ADDR_W bounds, elaboration and offset sweep mapping are unchanged; new REQ-FUNC-014/022 tags map existing replay coverage and cut-gap index correction preserves parameter limits.
+# limit: source-current elaboration and simulation reports are execution evidence and must come from the cut; delta review does not replace them.
+# evidence: review REQ-PAR-002
+# exit code 0; verdict PASS
+# delta review: 4f23492 patch reviewed; PASS, no impact
