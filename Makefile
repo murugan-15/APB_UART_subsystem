@@ -87,6 +87,11 @@ SIM_TAG   = $(TEST)$(if $(SHARD),_s$(firstword $(subst /, ,$(SHARD))))$(if $(MUT
 # MUT=<name>: a copy of rtl/ in build/mut/<tag>/ (one per build, so two rows of one mutant run in parallel) with tb/mutants/<name>.patch applied (D-099); rtl/ itself carries no mutant.
 SIM_SRCS  = $(if $(MUT),$(patsubst rtl/%,build/mut/$(SIM_TAG)/rtl/%,$(RTL_SRCS)),$(RTL_SRCS))
 SIM_DIR   = build/sim/$(SIM_TAG)
+# BEGIN VERILATOR CACHE IDENTITY
+# Verilator-generated makefiles embed the installation path. Isolate generated C++ caches when the
+# executable, version, or VERILATOR_ROOT changes, while preserving the per-test waveform directory.
+VLT_MDIR  = $(SIM_DIR)/verilator-$(shell { command -v verilator; verilator --version; verilator --getenv VERILATOR_ROOT; } | shasum -a 256 | cut -c1-12)
+# END VERILATOR CACHE IDENTITY
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # VL_OPT (cut 3 of 2026-12-08, measured on a cold apb_uart build: 67 s serial at Verilator's default -Os, 9.4 s with
 # 4 build jobs at -O0; the run 8 s to 25 s): the testbench C++ is compiled in parallel and unoptimised, since nearly every
@@ -395,12 +400,12 @@ ifeq ($(SIM),icarus)
 	  rm -f $(SIM_DIR)/tx_D*; vvp -n $(SIM_DIR)/sim.vvp +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) -fst >> $(SIM_RPT) 2>&1; rc=$$?; \
 	  if [ "$(TEST)" = apb_uart ]; then python3 scripts/tx_decode.py $(SIM_DIR) $(TX_DEPTHS) >> $(SIM_RPT) 2>&1 || { [ $$rc -ne 0 ] || rc=1; }; fi; $(VERDICT)
 else
-	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(SIM_DIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
+	@verilator $(VL_TB) $(if $(DEFS),-D$(DEFS)) --top-module tb_$(TEST) -Mdir $(VLT_MDIR) $(PKG_SRCS) tb/tests/tb_$(TEST).sv \
 	  $(SIM_SRCS) > $(SIM_DIR)/build.log 2>&1 || { grep -E -A4 '%(Error|Warning)' $(SIM_DIR)/build.log; exit 1; }
 	@rm -f $(SIM_RPT).inputs; { echo "# command: make sim TEST=$(TEST) SEED=$(SEED) DEFS=$(DEFS) MUT=$(MUT)$(if $(SHARD), SHARD=$(SHARD))$(if $(PLUSARGS), PLUSARGS=$(PLUSARGS))"; echo "# commit: $(COMMIT)"; \
 	  echo "# date: $$(date -u +%FT%TZ)"; echo "# tools: $$(verilator --version)"; \
 	  if [ "$(TEST)" = apb_uart ]; then echo "# decoder: $$(sigrok-cli --version | head -1); $$(sigrok-cli --version | grep -m1 libsigrokdecode)"; fi; } >$(SIM_RPT); \
-	  rm -f $(SIM_DIR)/tx_D*; $(SIM_DIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) >> $(SIM_RPT) 2>&1; rc=$$?; \
+	  rm -f $(SIM_DIR)/tx_D*; $(VLT_MDIR)/Vtb_$(TEST) +seed=$(SEED) $(WAVE_ARG) $(DEC_ARG) $(SHARD_ARG) $(PLUSARGS) >> $(SIM_RPT) 2>&1; rc=$$?; \
 	  if [ "$(TEST)" = apb_uart ]; then python3 scripts/tx_decode.py $(SIM_DIR) $(TX_DEPTHS) >> $(SIM_RPT) 2>&1 || { [ $$rc -ne 0 ] || rc=1; }; fi; $(VERDICT)
 endif
 endif

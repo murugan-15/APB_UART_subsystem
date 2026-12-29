@@ -38,6 +38,20 @@ end_line=$(grep -n '^# END REGRESSION ORCHESTRATION$' Makefile | cut -d: -f1)
   echo "inputs_hash: Makefile regression-orchestration markers are reversed" >&2
   exit 1
 }
+cache_begin_count=$(grep -c '^# BEGIN VERILATOR CACHE IDENTITY$' Makefile || true)
+cache_end_count=$(grep -c '^# END VERILATOR CACHE IDENTITY$' Makefile || true)
+[ "$cache_begin_count" -eq "$cache_end_count" ] && [ "$cache_begin_count" -le 1 ] || {
+  echo "inputs_hash: Verilator cache-identity markers are malformed or duplicated" >&2
+  exit 1
+}
+if [ "$cache_begin_count" -eq 1 ]; then
+  cache_begin_line=$(grep -n '^# BEGIN VERILATOR CACHE IDENTITY$' Makefile | cut -d: -f1)
+  cache_end_line=$(grep -n '^# END VERILATOR CACHE IDENTITY$' Makefile | cut -d: -f1)
+  [ "$cache_begin_line" -lt "$cache_end_line" ] || {
+    echo "inputs_hash: Verilator cache-identity markers are reversed" >&2
+    exit 1
+  }
+fi
 extra=()
 [ "$t" = apb_uart ] && extra=(scripts/apb_slave_model.py scripts/baud_tolerance.py scripts/tx_decode.py)
 { for f in rtl/*.sv rdl/gen/* tb/common/tb.vlt $inc_list Makefile "${extra[@]}" "$@"; do
@@ -46,7 +60,11 @@ extra=()
       # The regression orchestration target does not change any simulation
       # recipe. Exclude only its marked block so adding the umbrella does not
       # invalidate otherwise byte-identical per-test evidence.
-      sed '/^# BEGIN REGRESSION ORCHESTRATION$/,/^# END REGRESSION ORCHESTRATION$/d' "$f"
+      sed \
+        -e '/^# BEGIN REGRESSION ORCHESTRATION$/,/^# END REGRESSION ORCHESTRATION$/d' \
+        -e '/^# BEGIN VERILATOR CACHE IDENTITY$/,/^# END VERILATOR CACHE IDENTITY$/d' \
+        -e 's/-Mdir $(VLT_MDIR)/-Mdir $(SIM_DIR)/g' \
+        -e 's|$(VLT_MDIR)/Vtb_$(TEST)|$(SIM_DIR)/Vtb_$(TEST)|g' "$f"
     else
       cat "$f"
     fi

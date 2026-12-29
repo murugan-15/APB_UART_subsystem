@@ -21,7 +21,7 @@ echo "// apb_uart" > tb/tests/tb_apb_uart.sv
 echo "module a; endmodule" > rtl/a.sv
 echo "package g; endpackage" > rdl/gen/g.sv
 echo "// vlt" > tb/common/tb.vlt
-echo "all:" > Makefile
+printf '%s\n' 'all:' 'sim: ; verilator -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)' > Makefile
 cat >> Makefile <<'EOF'
 # BEGIN REGRESSION ORCHESTRATION
 regression:
@@ -38,6 +38,7 @@ h() { "$here/inputs_hash.sh" "${1:-x}" verilator 2>/dev/null; }
 restore_makefile_fixture() {
   cat > Makefile <<'EOF'
 all:
+sim: ; verilator -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)
 # BEGIN REGRESSION ORCHESTRATION
 regression:
 	@python3 scripts/regression.py
@@ -61,6 +62,14 @@ restore_makefile_fixture
 awk '/^# END REGRESSION ORCHESTRATION$/ { print "# changed orchestration only" } { print }' Makefile > Makefile.new
 mv Makefile.new Makefile
 check "the regression orchestration block" same "$(h)"
+sed -e 's/-Mdir $(SIM_DIR)/-Mdir $(VLT_MDIR)/' \
+    -e 's|$(SIM_DIR)/Vtb_$(TEST)|$(VLT_MDIR)/Vtb_$(TEST)|' Makefile > Makefile.new
+awk 'NR == 2 { print "# BEGIN VERILATOR CACHE IDENTITY"; print "VLT_MDIR = tool-specific-cache"; print "# END VERILATOR CACHE IDENTITY" } { print }' Makefile.new > Makefile
+check "the tool-specific Verilator cache path" same "$(h)"
+sed 's/verilator -Mdir/verilator --assert -Mdir/' Makefile > Makefile.new
+mv Makefile.new Makefile
+check "a Verilator simulation flag change" differs "$(h)"
+restore_makefile_fixture
 echo "// x" >> tb/common/other.svh;  check "an unrelated tb/common file" same "$(h)"
 echo "// x" >> tb/common/inc.svh;    check "a file the test includes" differs "$(h)"; echo '`include "inc2.svh"' > tb/common/inc.svh
 echo "// x" >> assertions/inc2.svh;  check "a file included through another include" differs "$(h)"; echo "// inc2" > assertions/inc2.svh

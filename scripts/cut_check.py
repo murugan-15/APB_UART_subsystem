@@ -147,6 +147,20 @@ def normalized_source(path, data):
                 if text[:start].endswith('\n\n'):
                     start -= 1
                 text = text[:start] + text[stop:]
+        # A distinct Verilator Mdir prevents generated makefiles from retaining
+        # another installation's absolute include path. The directory identity
+        # does not change sources, flags, or simulator behavior, so normalize
+        # only that path selection while keeping all adjacent recipe text exact.
+        cache_begin = '# BEGIN VERILATOR CACHE IDENTITY\n'
+        cache_end = '# END VERILATOR CACHE IDENTITY\n'
+        if text.count(cache_begin) == 1 and text.count(cache_end) == 1:
+            start, stop = text.index(cache_begin), text.index(cache_end) + len(cache_end)
+            if start < stop:
+                if text[:start].endswith('\n\n'):
+                    start -= 1
+                text = text[:start] + text[stop:]
+        text = text.replace('-Mdir $(VLT_MDIR)', '-Mdir $(SIM_DIR)')
+        text = text.replace('$(VLT_MDIR)/Vtb_$(TEST)', '$(SIM_DIR)/Vtb_$(TEST)')
         text = ''.join(line for line in text.splitlines(keepends=True)
                        if '# evidence: sim REQ-NF-002' not in line)
     return text.encode(errors='surrogateescape')
@@ -239,7 +253,7 @@ def fingerprint_selftest():
             'tb/mutants/fault.patch': 'patch-v1\n',
             'formal/uart.sv': 'module harness; endmodule\n',
             'scripts/inputs_hash.sh': '#!/bin/sh\n# hash-v1\n',
-            'Makefile': 'sim: pass\n# evidence: sim REQ-NF-002\n',
+            'Makefile': 'sim: pass -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)\n# evidence: sim REQ-NF-002\n',
             'docs/readme.md': 'draft\n',
         }
         for name, content in files.items():
@@ -261,7 +275,8 @@ def fingerprint_selftest():
         with open(os.path.join(repo, 'tb/tests/tb_uart.sv'), 'w') as f:
             f.write('// Rows: REQ-FUNC-022\nmodule tb; endmodule\n')
         with open(os.path.join(repo, 'Makefile'), 'w') as f:
-            f.write('sim: pass\n# evidence: sim REQ-NF-002 (same tested recipe)\n')
+            f.write('sim: pass -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)\n'
+                    '# evidence: sim REQ-NF-002 (same tested recipe)\n')
         run(repo, 'add', 'tb/tests/tb_uart.sv', 'Makefile')
         run(repo, 'commit', '-qm', 'evidence annotations only')
         metadata_head = run(repo, 'rev-parse', 'HEAD')
@@ -282,6 +297,19 @@ def fingerprint_selftest():
         run(repo, 'commit', '-qm', 'add separate regression umbrella')
         orchestration_head = run(repo, 'rev-parse', 'HEAD')
         if report_ok(carrier, orchestration_head, repo) is not None:
+            return False
+        makefile_path = os.path.join(repo, 'Makefile')
+        text = open(makefile_path).read()
+        text = text.replace('-Mdir $(SIM_DIR)', '-Mdir $(VLT_MDIR)')
+        text = text.replace('$(SIM_DIR)/Vtb_$(TEST)', '$(VLT_MDIR)/Vtb_$(TEST)')
+        with open(makefile_path, 'w') as f:
+            f.write(text.replace('sim: pass',
+                '# BEGIN VERILATOR CACHE IDENTITY\nVLT_MDIR = tool-specific-cache\n'
+                '# END VERILATOR CACHE IDENTITY\nsim: pass'))
+        run(repo, 'add', 'Makefile')
+        run(repo, 'commit', '-qm', 'change generated build cache directory only')
+        cache_head = run(repo, 'rev-parse', 'HEAD')
+        if report_ok(carrier, cache_head, repo) is not None:
             return False
         with open(os.path.join(repo, 'Makefile'), 'a') as f:
             f.write('\nsim: changed behavioral recipe\n')
