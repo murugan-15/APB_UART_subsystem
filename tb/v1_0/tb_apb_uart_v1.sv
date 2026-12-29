@@ -18,6 +18,53 @@ module tb_apb_uart_v1 #(
   logic [7:0] expected [0:3];
   logic failed = 1'b0;
 
+  // Functional coverage for the integrated APB regression. Keep this separate
+  // from the requirement-specific checker counters below: these bins show that
+  // each register class and both transfer directions were exercised by this
+  // integrated scenario, while the row counters retain the detailed corners.
+  function automatic int unsigned regression_addr_class(input logic [11:0] addr);
+    case (addr)
+      12'h000: return 0; // TXDATA
+      12'h004: return 1; // RXDATA
+      12'h008: return 2; // STATUS
+      12'h00C: return 3; // CTRL
+      12'h010: return 4; // BAUDDIV
+      12'h014: return 5; // INT_EN
+      12'h018: return 6; // INT_STATUS
+      default: return 7; // unclassified address; intentionally visible as a bin
+    endcase
+  endfunction
+
+  // Generated covergroup bookkeeping triggers UNUSEDSIGNAL under -Wall;
+  // keep the waiver local to this instrumentation only.
+  /* verilator lint_off UNUSEDSIGNAL */
+  /* verilator lint_off VARHIDDEN */
+  covergroup apb_regression_cg with function sample(int unsigned sampled_addr_class, bit sampled_is_write);
+    option.per_instance = 1;
+    cp_register: coverpoint sampled_addr_class {
+      bins txdata = {0};
+      bins rxdata = {1};
+      bins status = {2};
+      bins ctrl = {3};
+      bins bauddiv = {4};
+      bins int_en = {5};
+      bins int_status = {6};
+    }
+    cp_direction: coverpoint sampled_is_write {
+      bins read = {0};
+      bins write = {1};
+    }
+  endgroup
+  /* verilator lint_on VARHIDDEN */
+  /* verilator lint_on UNUSEDSIGNAL */
+
+  apb_regression_cg apb_reg_cov = new();
+
+  always @(posedge pclk) begin
+    if (presetn && psel && penable && pready)
+      apb_reg_cov.sample(regression_addr_class(paddr), pwrite);
+  end
+
   // NF-002 / D-116 evidence: queue each accepted PCLK RXDATA read and retire
   // it only when the UART-domain restart pulse is consumed. Latency counts
   // clk_uart rising edges strictly after the completed read through restart.

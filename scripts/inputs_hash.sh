@@ -26,10 +26,30 @@ incs() {   # the test and every file it includes, recursively, each once; fails 
   done
 }
 inc_list=$(incs) || exit 1
+begin_count=$(grep -c '^# BEGIN REGRESSION ORCHESTRATION$' Makefile || true)
+end_count=$(grep -c '^# END REGRESSION ORCHESTRATION$' Makefile || true)
+[ "$begin_count" -eq 1 ] && [ "$end_count" -eq 1 ] || {
+  echo "inputs_hash: Makefile regression-orchestration markers are missing or duplicated" >&2
+  exit 1
+}
+begin_line=$(grep -n '^# BEGIN REGRESSION ORCHESTRATION$' Makefile | cut -d: -f1)
+end_line=$(grep -n '^# END REGRESSION ORCHESTRATION$' Makefile | cut -d: -f1)
+[ "$begin_line" -lt "$end_line" ] || {
+  echo "inputs_hash: Makefile regression-orchestration markers are reversed" >&2
+  exit 1
+}
 extra=()
 [ "$t" = apb_uart ] && extra=(scripts/apb_slave_model.py scripts/baud_tolerance.py scripts/tx_decode.py)
 { for f in rtl/*.sv rdl/gen/* tb/common/tb.vlt $inc_list Makefile "${extra[@]}" "$@"; do
-    echo "== $f"; cat "$f"
+    echo "== $f"
+    if [ "$f" = Makefile ]; then
+      # The regression orchestration target does not change any simulation
+      # recipe. Exclude only its marked block so adding the umbrella does not
+      # invalidate otherwise byte-identical per-test evidence.
+      sed '/^# BEGIN REGRESSION ORCHESTRATION$/,/^# END REGRESSION ORCHESTRATION$/d' "$f"
+    else
+      cat "$f"
+    fi
   done
   echo "== run: seed ${SEED:-1}; plusargs ${PLUSARGS:-}"   # a report of another seed or plusargs is not a reusable one
   if [ "$s" = icarus ]; then iverilog -V 2>&1 | head -1; else verilator --version; fi

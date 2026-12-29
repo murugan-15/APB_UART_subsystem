@@ -20,8 +20,10 @@ documented. The [245-report archive](https://github.com/murugan-15/APB_UART_subs
 is stamped with the tested source. At the pre-documentation v1.0 checkpoint
 [`3fb6228`](https://github.com/murugan-15/APB_UART_subsystem/commit/3fb6228be87fb5b52e271ac92a55243d338196d4)
 the evidence preflight and hosted `checks` and `rtl` workflows passed. This documentation reconciliation creates a
-new source SHA. `make check-docs` passed in the pinned guest for this documentation update; hosted validation for the
-new SHA, the full release cut and owner review remain open. No v1.0 release is claimed. Current project state is in
+new source SHA. `make check-docs` and `make regression` passed in the pinned guest on the dirty worktree based on
+`961810e37c4cb933c6b67c46a9e413793d3b97b5`; the regression emitted 96.0% RTL line coverage and hit all 9 APB
+functional bins. Hosted validation for the resulting documentation SHA, the full release cut and owner review remain
+open. No v1.0 release is claimed. Current project state is in
 [`docs/project_status.md`](docs/project_status.md).
 
 ## What exists today

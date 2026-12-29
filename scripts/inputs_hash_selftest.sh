@@ -22,6 +22,12 @@ echo "module a; endmodule" > rtl/a.sv
 echo "package g; endpackage" > rdl/gen/g.sv
 echo "// vlt" > tb/common/tb.vlt
 echo "all:" > Makefile
+cat >> Makefile <<'EOF'
+# BEGIN REGRESSION ORCHESTRATION
+regression:
+	@python3 scripts/regression.py
+# END REGRESSION ORCHESTRATION
+EOF
 echo '`include "inc.svh"' > tb/tests/tb_x.sv
 echo '`include "inc2.svh"' > tb/common/inc.svh
 echo "// inc2" > assertions/inc2.svh
@@ -29,6 +35,15 @@ echo "// other" > tb/common/other.svh
 echo '`ifdef X `include "inc.svh" `endif' > tb/tests/tb_y.sv
 echo '`include "missing.svh"' > tb/tests/tb_z.sv
 h() { "$here/inputs_hash.sh" "${1:-x}" verilator 2>/dev/null; }
+restore_makefile_fixture() {
+  cat > Makefile <<'EOF'
+all:
+# BEGIN REGRESSION ORCHESTRATION
+regression:
+	@python3 scripts/regression.py
+# END REGRESSION ORCHESTRATION
+EOF
+}
 n=0; bad=0
 check() {   # name, expectation (same|differs), hash taken after the change
   n=$((n + 1))
@@ -38,11 +53,19 @@ check() {   # name, expectation (same|differs), hash taken after the change
 }
 base=$(h); [ -n "$base" ] || { echo "inputs_hash self-test: the base tree gives no hash: FAIL"; exit 1; }
 check "the same tree again" same "$(h)"
+sed '/^# END REGRESSION ORCHESTRATION$/d' Makefile > Makefile.new
+mv Makefile.new Makefile
+n=$((n + 1)); if [ -n "$(h)" ]; then
+  echo "inputs_hash self-test: missing regression marker was accepted: FAIL"; bad=$((bad + 1)); fi
+restore_makefile_fixture
+awk '/^# END REGRESSION ORCHESTRATION$/ { print "# changed orchestration only" } { print }' Makefile > Makefile.new
+mv Makefile.new Makefile
+check "the regression orchestration block" same "$(h)"
 echo "// x" >> tb/common/other.svh;  check "an unrelated tb/common file" same "$(h)"
 echo "// x" >> tb/common/inc.svh;    check "a file the test includes" differs "$(h)"; echo '`include "inc2.svh"' > tb/common/inc.svh
 echo "// x" >> assertions/inc2.svh;  check "a file included through another include" differs "$(h)"; echo "// inc2" > assertions/inc2.svh
 echo "// x" >> tb/tests/tb_x.sv;     check "the test itself" differs "$(h)"; echo '`include "inc.svh"' > tb/tests/tb_x.sv
-echo "# x" >> Makefile;              check "the Makefile" differs "$(h)"; echo "all:" > Makefile
+echo "# x" >> Makefile;              check "the Makefile" differs "$(h)"; restore_makefile_fixture
 echo "// x" >> rtl/a.sv;             check "an rtl file" differs "$(h)"; echo "module a; endmodule" > rtl/a.sv
 check "the seed" differs "$(SEED=5 h)"
 check "the plusargs" differs "$(PLUSARGS=+t h)"

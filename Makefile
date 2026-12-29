@@ -458,6 +458,23 @@ cut:
 # The clean run checks an ordered three-byte
 # loopback via a passive APB monitor and scoreboard; the planted corruption must be reported.
 UVM_HOME ?= $(EDA)/share/uvm-verilator
+
+# BEGIN REGRESSION ORCHESTRATION
+REGRESSION_ARGS ?=
+.PHONY: regression regression-coverage-sim
+regression:
+	@python3 scripts/regression.py $(REGRESSION_ARGS)
+
+# Private helper used by scripts/regression.py. Keep it separate from the
+# canonical sim recipe; coverage runs have isolated build/report paths.
+regression-coverage-sim:
+	@test -n "$(COVERAGE_FILE)" || { echo "COVERAGE_FILE is required"; exit 2; }
+	@mkdir -p $(dir $(COVERAGE_FILE))
+	@$(MAKE) --no-print-directory sim TEST="$(TEST)" SIM=verilator SEED="$(SEED)" WAVE=0 \
+	  VL_TB="$(VL_TB) --coverage" \
+	  PLUSARGS="+verilator+coverage+file+$(COVERAGE_FILE)" \
+	  SIM_DIR="$(SIM_DIR)" SIM_RPT="$(SIM_RPT)"
+# END REGRESSION ORCHESTRATION
 .PHONY: uvm-apb fifo-formal
 uvm-apb:
 	@mkdir -p $(BUILD_DIR)/uvm_apb $(BUILD_DIR)/reports
