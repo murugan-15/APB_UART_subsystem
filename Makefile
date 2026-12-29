@@ -275,6 +275,7 @@ apb-uart-v1:
 	  echo "# tool: $$(verilator --version)"; \
 	  for config in 5:7:2 5:3:1 7:8:3; do tail=$${config#*:}; ph=$${config%%:*}; uh=$${tail%%:*}; phase=$${tail##*:}; \
 	    obj=build/apb_uart_v1/p$${ph}_u$${uh}_x$${phase}/verilator-$(VLT_TOOL_ID); echo "# config: P_HALF=$$ph U_HALF=$$uh U_PHASE=$$phase"; \
+	    mkdir -p $$obj || { rc=1; break; }; \
     verilator --binary --timing --coverage --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET -Wno-BLKSEQ -Wno-PROCASSINIT --top-module tb_apb_uart_v1 \
 	      --Mdir $$obj -GP_HALF=$$ph -GU_HALF=$$uh -GU_PHASE=$$phase \
 	      tb/v1_0/tb_apb_uart_v1.sv $(PKG_SRCS) $(RTL_SRCS) || { rc=1; break; }; \
