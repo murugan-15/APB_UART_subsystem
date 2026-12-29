@@ -64,7 +64,8 @@ extra=()
         -e '/^# BEGIN REGRESSION ORCHESTRATION$/,/^# END REGRESSION ORCHESTRATION$/d' \
         -e '/^# BEGIN VERILATOR CACHE IDENTITY$/,/^# END VERILATOR CACHE IDENTITY$/d' \
         -e 's/-Mdir $(VLT_MDIR)/-Mdir $(SIM_DIR)/g' \
-        -e 's|$(VLT_MDIR)/Vtb_$(TEST)|$(SIM_DIR)/Vtb_$(TEST)|g' "$f"
+        -e 's|$(VLT_MDIR)/Vtb_$(TEST)|$(SIM_DIR)/Vtb_$(TEST)|g' \
+        -e 's|/verilator-$(VLT_TOOL_ID)||g' "$f"
     else
       cat "$f"
     fi

@@ -90,7 +90,8 @@ SIM_DIR   = build/sim/$(SIM_TAG)
 # BEGIN VERILATOR CACHE IDENTITY
 # Verilator-generated makefiles embed the installation path. Isolate generated C++ caches when the
 # executable, version, or VERILATOR_ROOT changes, while preserving the per-test waveform directory.
-VLT_MDIR  = $(SIM_DIR)/verilator-$(shell { command -v verilator; verilator --version; verilator --getenv VERILATOR_ROOT; } | shasum -a 256 | cut -c1-12)
+VLT_TOOL_ID = $(shell { command -v verilator; verilator --version; verilator --getenv VERILATOR_ROOT; } | shasum -a 256 | cut -c1-12)
+VLT_MDIR  = $(SIM_DIR)/verilator-$(VLT_TOOL_ID)
 # END VERILATOR CACHE IDENTITY
 SIM_RPT   = build/reports/sim_$(SIM_TAG).txt
 # VL_OPT (cut 3 of 2026-12-08, measured on a cold apb_uart build: 67 s serial at Verilator's default -Os, 9.4 s with
@@ -273,7 +274,7 @@ apb-uart-v1:
 	@set -o pipefail; { rc=0; echo "# command: make apb-uart-v1"; echo "# commit: $(COMMIT)"; \
 	  echo "# tool: $$(verilator --version)"; \
 	  for config in 5:7:2 5:3:1 7:8:3; do tail=$${config#*:}; ph=$${config%%:*}; uh=$${tail%%:*}; phase=$${tail##*:}; \
-	    obj=build/apb_uart_v1/p$${ph}_u$${uh}_x$${phase}; echo "# config: P_HALF=$$ph U_HALF=$$uh U_PHASE=$$phase"; \
+	    obj=build/apb_uart_v1/p$${ph}_u$${uh}_x$${phase}/verilator-$(VLT_TOOL_ID); echo "# config: P_HALF=$$ph U_HALF=$$uh U_PHASE=$$phase"; \
     verilator --binary --timing --coverage --timescale 1ns/1ps --assert -DFORMAL -Wall -Wno-SYNCASYNCNET -Wno-BLKSEQ -Wno-PROCASSINIT --top-module tb_apb_uart_v1 \
 	      --Mdir $$obj -GP_HALF=$$ph -GU_HALF=$$uh -GU_PHASE=$$phase \
 	      tb/v1_0/tb_apb_uart_v1.sv $(PKG_SRCS) $(RTL_SRCS) || { rc=1; break; }; \

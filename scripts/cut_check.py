@@ -105,7 +105,10 @@ def report_inputs(path):
         extra = ['scripts/apb_slave_model.py', 'scripts/baud_tolerance.py', 'scripts/tx_decode.py'] if name == 'apb_uart' else []
         return ['rtl/', 'rdl/gen/', 'tb/common/', f'tb/tests/tb_{name}.sv', 'Makefile', *extra]
     if base == 'lint.txt':
-        return ['rtl/', 'tb/', '.svlint.toml', 'Makefile']
+        return ['rtl/', 'rdl/gen/', 'tb/common/tb.vlt', 'tb/tests/',
+                'tb/mutants/lint_twin.sv', 'tb/mutants/lint_latch.sv', 'tb/mutants/yosys_twin.sv',
+                'tb/mutants/tx_comb.patch', 'scripts/slang_check.py', 'scripts/reg_out_check.py',
+                '.svlint.toml', 'Makefile']
     if base == 'board.txt':
         return ['rtl/board/', 'rtl/', 'rdl/gen/', 'scripts/openxc7/run_v1_0.sh', 'scripts/basys3_capture.py']
     if base.startswith('review_'):
@@ -161,6 +164,7 @@ def normalized_source(path, data):
                 text = text[:start] + text[stop:]
         text = text.replace('-Mdir $(VLT_MDIR)', '-Mdir $(SIM_DIR)')
         text = text.replace('$(VLT_MDIR)/Vtb_$(TEST)', '$(SIM_DIR)/Vtb_$(TEST)')
+        text = text.replace('/verilator-$(VLT_TOOL_ID)', '')
         text = ''.join(line for line in text.splitlines(keepends=True)
                        if '# evidence: sim REQ-NF-002' not in line)
     return text.encode(errors='surrogateescape')
@@ -253,7 +257,9 @@ def fingerprint_selftest():
             'tb/mutants/fault.patch': 'patch-v1\n',
             'formal/uart.sv': 'module harness; endmodule\n',
             'scripts/inputs_hash.sh': '#!/bin/sh\n# hash-v1\n',
-            'Makefile': 'sim: pass -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)\n# evidence: sim REQ-NF-002\n',
+            'Makefile': 'sim: pass -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)\n'
+                        'apb-uart-v1: ; obj=build/apb_uart_v1/run\n'
+                        '# evidence: sim REQ-NF-002\n',
             'docs/readme.md': 'draft\n',
         }
         for name, content in files.items():
@@ -276,6 +282,7 @@ def fingerprint_selftest():
             f.write('// Rows: REQ-FUNC-022\nmodule tb; endmodule\n')
         with open(os.path.join(repo, 'Makefile'), 'w') as f:
             f.write('sim: pass -Mdir $(SIM_DIR) $(SIM_DIR)/Vtb_$(TEST)\n'
+                    'apb-uart-v1: ; obj=build/apb_uart_v1/run\n'
                     '# evidence: sim REQ-NF-002 (same tested recipe)\n')
         run(repo, 'add', 'tb/tests/tb_uart.sv', 'Makefile')
         run(repo, 'commit', '-qm', 'evidence annotations only')
@@ -302,6 +309,8 @@ def fingerprint_selftest():
         text = open(makefile_path).read()
         text = text.replace('-Mdir $(SIM_DIR)', '-Mdir $(VLT_MDIR)')
         text = text.replace('$(SIM_DIR)/Vtb_$(TEST)', '$(VLT_MDIR)/Vtb_$(TEST)')
+        text = text.replace('obj=build/apb_uart_v1/run',
+                            'obj=build/apb_uart_v1/run/verilator-$(VLT_TOOL_ID)')
         with open(makefile_path, 'w') as f:
             f.write(text.replace('sim: pass',
                 '# BEGIN VERILATOR CACHE IDENTITY\nVLT_MDIR = tool-specific-cache\n'
