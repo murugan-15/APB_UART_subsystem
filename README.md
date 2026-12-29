@@ -17,13 +17,11 @@ The tested source is [tag `v0.1`](https://github.com/murugan-15/APB_UART_subsyst
 `f830fdafb378b7576ef980fffbab0a56916d51c4`. The [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
 reports 59 requirement rows passed with 0 problems; 58/126 method entries had current evidence and 68 gaps were
 documented. The [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1)
-is stamped with the tested source. At the pre-documentation v1.0 checkpoint
-[`3fb6228`](https://github.com/murugan-15/APB_UART_subsystem/commit/3fb6228be87fb5b52e271ac92a55243d338196d4)
-the evidence preflight and hosted `checks` and `rtl` workflows passed. This documentation reconciliation creates a
-new source SHA. `make check-docs` and `make regression` passed in the pinned guest on the dirty worktree based on
-`961810e37c4cb933c6b67c46a9e413793d3b97b5`; the regression emitted 96.0% RTL line coverage and hit all 9 APB
-functional bins. Hosted validation for the resulting documentation SHA, the full release cut and owner review remain
-open. No v1.0 release is claimed. Current project state is in
+is stamped with the tested source. The v1.0 checkpoint at `79c776a41d983b72d164abe08c11eddab403a7cb`
+passed the local method-specific evidence check: 63 rows, 128/130 methods supported, 0 problems. The bounded
+simulation sweep and integrated three-clock APB latency check also passed at that checkpoint. Those are local
+results; hosted workflows have not been verified for this SHA, the full release cut has not run, and owner review
+remains open. No v1.0 release is claimed. Current project state is in
 [`docs/project_status.md`](docs/project_status.md).
 
 ## What exists today
@@ -32,7 +30,7 @@ open. No v1.0 release is claimed. Current project state is in
 |---|---|---|
 | Pinned open-source toolchain | [`scripts/install_toolchain.sh`](scripts/install_toolchain.sh), [`requirements-tools.txt`](requirements-tools.txt) | The same tool versions on every machine: Verilator, Icarus Verilog, Yosys, SymbiYosys, Yices, Z3, and the tools for coverage reports, mutation coverage, equivalence, UVM, register generation and lint (versions in [`docs/conventions.md`](docs/conventions.md) §1.1) |
 | Capability probes | [`tb/probes/`](tb/probes/README.md) | 30 small tests of what each tool can and cannot do. Most keep a run that must fail, so a tool that silently ignores a feature shows up |
-| RTL, tests and mutants | [`rtl/`](rtl/), [`tb/tests/`](tb/tests/), [`tb/mutants/`](tb/mutants/) | The single-clock block (APB3 register block, FIFOs, transmitter, receiver, baud generator, synchronizers); directed self-checking tests, on Verilator and, for the plain directed ones, on Icarus; and planted-bug mutants that a check must catch. Evidence is the stamped report each `make` target writes under `build/reports/`, not this table |
+| RTL, tests and mutants | [`rtl/`](rtl/), [`tb/tests/`](tb/tests/), [`tb/mutants/`](tb/mutants/) | The dual-clock block (APB3 register block, FIFOs, transmitter, receiver, baud generator, synchronizers); directed self-checking tests, on Verilator and, for the plain directed ones, on Icarus; and planted-bug mutants that a check must catch. Evidence is the stamped report each `make` target writes under `build/reports/`, not this table |
 | Specification and plans | [`docs/spec.md`](docs/spec.md), [`docs/architecture.md`](docs/architecture.md), [`docs/register_map.md`](docs/register_map.md), [`docs/verification_plan.md`](docs/verification_plan.md) | The requirements (each with an ID and a way to verify it), the architecture, the register map generated from `rdl/uart_regs.rdl`, and the verification plan |
 | Continuous integration | [`.github/workflows/`](.github/workflows/) | `checks` (documents, licenses, script lint), `rtl` (lint, elaboration, clock check, simulations and the mutant rows a change can affect) and `full` (by hand, weekly, release); D-111. A green run shows that these checks ran at that commit, not that a requirement is met (`docs/conventions.md` §8) |
 | Context note | [`docs/context_note.md`](docs/context_note.md) | The Gate 1 deliverable: the facts about the block, each cited to a primary reference, the design choices and the open questions |

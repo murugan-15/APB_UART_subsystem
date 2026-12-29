@@ -14,15 +14,16 @@ recorded in `build/reports/board.txt`, bound to implementation source
 `86f0c7e78ed8c033c482235dff14f024bcbe5c28` and bitstream SHA256
 `2d3ffd7159fa6aa1e52d1d35e5c41c69eac1d0d4ead84d0eb6af874c707e9fcd`.
 
-The pre-documentation candidate checkpoint at `3fb6228be87fb5b52e271ac92a55243d338196d4` passed
-`scripts/cut_check.py --cut v1.0` with 63 rows, 128/130 methods supported, and zero
-problems; hosted `checks` and `rtl` workflows also passed. Report stamps were preserved:
-the evidence checker accepts a report only when method-specific source, configuration,
-tool, and output provenance matches. The release manifest must name the exact final source
-SHA. This documentation reconciliation creates a new source SHA; `make check-docs` passed in
-the pinned guest, while hosted validation for the new SHA remains pending. The full release
-cut and owner review remain open, so this candidate entry does not claim a release. Tier 2 openXC7 observations remain
-indicative and are not Vivado timing closure.
+At local checkpoint `79c776a41d983b72d164abe08c11eddab403a7cb`,
+`scripts/cut_check.py --cut v1.0` passed with 63 rows, 128/130 methods supported, and
+zero problems. The bounded simulation sweep and integrated three-clock APB latency check
+also passed there. Report stamps were preserved: the evidence checker accepts a report only
+when method-specific source, configuration, tool, and output provenance matches. A documentation-
+only update does not invalidate evidence whose behavioral fingerprints remain unchanged; every
+candidate documentation update still requires its docs check and `cut_check` before publication. Hosted validation for the
+resulting SHA, the full release cut, and owner review remain open, so this candidate entry does
+not claim a release. Tier 2 openXC7 observations remain indicative and are not Vivado timing
+closure.
 
 ## v1.0
 
