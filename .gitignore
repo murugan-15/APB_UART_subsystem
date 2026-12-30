@@ -1,5 +1,6 @@
 build/
 obj_dir/
+.apb-docs-env/
 *.vcd
 *.fst
 *.vvp

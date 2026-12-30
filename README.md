@@ -7,7 +7,9 @@ SPDX-FileCopyrightText: 2026 Ramasubbu Bala Murugan
 A UART peripheral with FIFOs, controlled over an AMBA APB3 bus, built in gated stages toward a
 verified block that runs on a Basys 3 FPGA board.
 
-**Status: v0.1 and v0.5 are published; v1.0 is unreleased and in final readiness.**
+**Status: v0.1, v0.5, and v1.0 are published.** The [v1.0 GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v1.0)
+points to tested source SHA `2606523b7ce31e42e20778213fe47a4428c6264c`; its hosted full cut passed with 63 rows,
+128/130 methods supported, and 0 problems. The release includes the cut reports and exact-source manifest.
 The [v0.5 source tag](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.5) points to
 `997b7f672cf346445560dc1580f49c91a7038321`. Its [release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.5)
 includes the cut, hosted RTL, and hosted full evidence archives. The clean cut passed 59 requirement rows with
@@ -17,11 +19,11 @@ The tested source is [tag `v0.1`](https://github.com/murugan-15/APB_UART_subsyst
 `f830fdafb378b7576ef980fffbab0a56916d51c4`. The [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
 reports 59 requirement rows passed with 0 problems; 58/126 method entries had current evidence and 68 gaps were
 documented. The [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1)
-is stamped with the tested source. The v1.0 checkpoint at `79c776a41d983b72d164abe08c11eddab403a7cb`
-passed the local method-specific evidence check: 63 rows, 128/130 methods supported, 0 problems. The bounded
-simulation sweep and integrated three-clock APB latency check also passed at that checkpoint. Those are local
-results; hosted workflows have not been verified for this SHA, the full release cut has not run, and owner review
-remains open. No v1.0 release is claimed. Current project state is in
+is stamped with the tested source; a matching [v0.1 cut-evidence ZIP](https://github.com/murugan-15/APB_UART_subsystem/releases/download/v0.1/v0.1-cut-evidence-f830fda.zip)
+is attached to the release. The hosted [v1.0 `full.yml` release cut](https://github.com/murugan-15/APB_UART_subsystem/actions/runs/52580720567)
+passed on that SHA; its external-evidence preflight and `make cut CUT=v1.0` both passed. The v1.0 release archive is
+[`v1.0-cut-evidence-2606523.zip`](https://github.com/murugan-15/APB_UART_subsystem/releases/download/v1.0/v1.0-cut-evidence-2606523.zip).
+Its documented exclusions remain in [`docs/cut_gaps.md`](docs/cut_gaps.md). Current project state is in
 [`docs/project_status.md`](docs/project_status.md).
 
 ## What exists today
@@ -73,7 +75,7 @@ and is released in three cuts (decision D-003):
 |---|---|---|
 | v0.1 | specification, architecture, RTL, directed self-checking tests, lint, resource report | published; see the linked source tag and release evidence above |
 | v0.5 | constrained-random tests with logged seeds, assertions, coverage, CI | published; see the source tag, release, and report archive above |
-| v1.0 | formal results, a UVM testbench on Verilator, FPGA bring-up evidence, design review | pre-documentation candidate preflight and hosted checks passed; the documentation SHA, full cut and owner review remain open |
+| v1.0 | formal results, a UVM testbench on Verilator, FPGA bring-up evidence, design review | published at tested source `2606523`; see the release and attached cut evidence |
 
 Two limits are known already and will be stated with the results: no free tool does CDC sign-off
 (a written review and a structural script will stand in), and sign-off timing comes from Vivado, run

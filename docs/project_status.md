@@ -4,10 +4,10 @@ Read at the start of every session; updated at the end of every session.
 
 ```text
 Project:            APB UART
-Current phase/gate: v1.0 final readiness; full release cut and owner review remain open
+Current phase/gate: v1.0 release published; documented scope limits and separate package follow-ups remain
 Target release cut: v1.0, staged v0.1 → v0.5 → v1.0 (D-003)
-Active milestone:   Validate the documentation-only candidate SHA, then publish its review branch and run hosted checks
-Last updated:       2026-12-29
+Active milestone:   Maintain the published release records and track separate package follow-ups
+Last updated:       2026-12-30
 ```
 
 ## Gate checklist
@@ -23,10 +23,10 @@ Last updated:       2026-12-29
 | 6 Stage 2 RTL | done (v0.1 cut passed 2026-12-11) | The tested v0.1 cut passed 59 requirement rows with 0 problems; see the v0.1 cut status below. |
 | 7 Stage 3 verification | done for v0.5 (2026-12-16) | The v0.5 clean cut passed 59 rows, 112/126 methods, and 0 problems; see the release status below. |
 | 8 Assertions & formal | done for v0.5 (2026-12-16) | The clean cut passed 62 assertion properties, 13 IF assertions, and the required formal jobs and controls; see the release evidence. |
-| 5-8 v1.0 pass (D-054) | in progress | Local checkpoint `79c776a41d983b72d164abe08c11eddab403a7cb`: `cut_check --cut v1.0` passed, 63 rows, 128/130 methods supported, 0 problems. The bounded simulation sweep and integrated APB latency test also passed. Evidence stamps are retained and checked by method-specific provenance. Rerun only methods whose behavioral fingerprints change. |
-| 9 Automation & CI | in progress | Hosted `checks` run 52272322956 and `rtl` run 52272322844 passed at earlier checkpoint `3fb6228be87fb5b52e271ac92a55243d338196d4`. No hosted workflow result is verified for the current local candidate; `full.yml` was not dispatched. RTL planted-failure validation and Gate 9 GHCR/Codespaces items remain open. |
-| 10 Synth / timing / CDC / FPGA | in progress | Six REQ-TIM-004 physical functional captures pass in `build/reports/board.txt`, bound to implementation source `86f0c7e78ed8c033c482235dff14f024bcbe5c28` and bitstream SHA256 `2d3ffd7159fa6aa1e52d1d35e5c41c69eac1d0d4ead84d0eb6af874c707e9fcd`. Evidence is accepted by its unchanged implementation-input fingerprint. OpenXC7 timing remains indicative only. |
-| 11 Readiness review | in progress | Second-reader evidence is recorded; the owner's final review and release decision remain open. |
+| 5-8 v1.0 pass (D-054) | done | Hosted `full.yml` run 52580720567 passed on source SHA `2606523b7ce31e42e20778213fe47a4428c6264c`; external-evidence preflight 15/15, cut 63 rows, 128/130 methods supported, 0 problems. The v1.0 report manifest is published with the release. |
+| 9 Automation & CI | in progress | Hosted full workflow run 52580720567 passed at `2606523b7ce31e42e20778213fe47a4428c6264c`. Earlier `checks`/`rtl` runs and remaining GHCR/Codespaces or planted-failure items are separate evidence and remain as recorded below; the full-cut pass does not imply those unrelated items ran. |
+| 10 Synth / timing / CDC / FPGA | done at approved Tier 1/2 scope | Six REQ-TIM-004 functional captures are recorded in `release/v1.0/board.txt`, bound to implementation source `86f0c7e78ed8c033c482235dff14f024bcbe5c28` and bitstream SHA256 `2d3ffd7159fa6aa1e52d1d35e5c41c69eac1d0d4ead84d0eb6af874c707e9fcd`. OpenXC7 timing is indicative only; D-035 excludes target-valid timing closure. |
+| 11 Readiness review | done for v1.0 publication | Second-reader evidence is included in the passing cut. The owner authorized publication; GitHub Release `v1.0` is published at the exact tested source SHA. The separate IP-package checklist below remains not run. |
 | 12 Design defense and rebuild | not started | |
 
 ## Tools and structure check (per gate, D-006)
@@ -45,13 +45,13 @@ Status: pass / fail / not run / not applicable, with evidence.
 | 5 | RTL lint clean on three readers | `verilator --lint-only -Wall`; slang (`scripts/slang_check.py`, p22); svlint with `.svlint.toml` (p23). Verible is not used: its binaries are release downloads, which the cloud host blocks | pass on every rtl/ file, M1.1 to M1.6 (2026-12-07), with the Yosys read of rule 1 (BUG-009): `make lint`, `build/reports/lint.txt`; its twin `tb/mutants/lint_twin.sv` rejected by each reader (gate exit re-runs it on all of rtl/) |
 | 7 | Reproducible regression with seeds and coverage | `scripts/regression.py`; Verilator `--coverage` with lcov HTML (p17); functional APB register/direction covergroup (p26); simulation sweep and seeded benches | `make regression` passed on the dirty `961810e` worktree (2026-12-29). It reused all 20 matching directed Verilator/Icarus reports and the seed-1 baselines; seeds 1/2/3 passed on the four seeded benches. The default coverage stage uses supported unit benches plus the integrated APB top; APB unit benches remain covered by the assertion-enabled sweep because Verilator 5.050 has an internal error combining their SVA with coverage instrumentation. RTL line coverage: 96.0%; APB functional bins: 9/9. Evidence: `build/reports/regression.txt` and `build/reports/regression/`. This dirty-tree run is not final-SHA release evidence. Formal, mutation and UVM targets remain separate. |
 | 8 | Formal jobs per block | SymbiYosys (`formal/`); eqy for equivalence (p18) | The generic `make formal` wrapper is not implemented. v1.0 proofs ran through `make v1-formal COMMIT=<sha>` and the APB/FIFO component runners; see `build/reports/v1_formal.txt`, `apb_formal.txt`, and `fifo_formal.txt`. This does not claim the planned EQY equivalence flow. |
-| 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | `checks` and `rtl` passed on pre-documentation checkpoint `3fb6228be87fb5b52e271ac92a55243d338196d4`; new documentation SHA is pending its checks. `full.yml` was not dispatched. GHCR/Codespaces remain at Gate 9; RTL planted-failure validation remains unconfirmed. Earlier D-113 and D-111 runs are historical evidence. |
+| 9 | CI anyone can run (D-010): pinned tool image, all checks on push, Codespaces | GitHub Actions (`.github/workflows/`), GHCR image from `scripts/install_toolchain.sh`, `.devcontainer/` | Hosted full run 52580720567 passed at `2606523b7ce31e42e20778213fe47a4428c6264c`. GHCR/Codespaces and any separately scoped planted-failure work remain distinct from this release-cut result. Earlier D-113 and D-111 runs are historical evidence. |
 | 10 | Resource, timing, bring-up evidence; written CDC review | Yosys `synth_xilinx`, openXC7, Vivado (D-002); `sigrok-cli` | Six functional captures pass at the source and bitstream identities above. The approved Tier 1/2 limitation remains: openXC7 timing is indicative, not target-valid timing closure. |
-| 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | not run |
+| 11 | Release-ready IP package | FuseSoC `.core`, `README.md`, `CHANGELOG.md`, `LICENSE` (added, D-009), datasheet, `sw/` header and driver, version tags | GitHub release and evidence archive are published. FuseSoC `.core`, datasheet, and software-driver checks remain not run; this separate package checklist is not represented as passed by the v1.0 cut. |
 
 ## Check results (historical baselines)
 
-This table retains earlier project evidence and is not the current v1.0 qualification. Current v1.0 status is in the Gate checklist above; method-specific provenance preserves report stamps while checking relevant source, configuration, tools, and outputs. The release manifest must record the exact final source SHA, and a passing cut remains required.
+This table retains earlier project evidence and is not the current v1.0 qualification. Current v1.0 status is in the Gate checklist above; method-specific provenance preserves report stamps while checking relevant source, configuration, tools, and outputs. The published v1.0 manifest records the tested source SHA and evidence fingerprints.
 
 | Check | Status | Command | Evidence |
 |---|---|---|---|
@@ -93,15 +93,27 @@ Closed items: `docs/project_history.md` (moved 2026-12-01 to keep this always-lo
 
 D-034's formal wrapper and D-110's per-row builds were approved for v0.5 before the cut; see the private decision record.
 
-## Published v0.5 status and next step
+## Published release status
 
 The v0.1 release is published at the tested source tag [`v0.1`](https://github.com/murugan-15/APB_UART_subsystem/tree/v0.1)
 (`f830fdafb378b7576ef980fffbab0a56916d51c4); see the [GitHub Release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.1)
-and the [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1).
+and the [245-report archive](https://github.com/murugan-15/APB_UART_subsystem/tree/2b291a599210f982076fd4c2b58dfe7a4bc6fb38/release/v0.1). Its attached
+[`v0.1-cut-evidence-f830fda.zip`](https://github.com/murugan-15/APB_UART_subsystem/releases/download/v0.1/v0.1-cut-evidence-f830fda.zip)
+has SHA256 `213ca2850048fbcc060d99bba26c522101cf182140ac8186bf76a18174577aa0`.
 The [v0.5 release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v0.5) is published at tested
 source tag `997b7f672cf346445560dc1580f49c91a7038321`. Its clean cut passed 59 requirement rows with
 112/126 method entries supported by current evidence and 0 problems. The separately committed
 260-report archive at local commit `62883a35274020843862817a1e162133722514b3` is stamped with that source.
-The release has cut, hosted RTL, and hosted full evidence assets.
+The release has cut, hosted RTL, and hosted full evidence assets. The cut-evidence asset SHA256 is
+`e62d7a3e5857bdc4b8d1addb8a578d5945d17e295e26a83385f897266f3f900e`.
 D-097's approved raw score is 92/99 behavioral detections, with the no-op counted separately;
-historical production-row binding remains unresolved. Continue the v1.0 pass using the private handoff.
+historical production-row binding remains unresolved.
+
+The [v1.0 release](https://github.com/murugan-15/APB_UART_subsystem/releases/tag/v1.0) is published from
+tested source SHA `2606523b7ce31e42e20778213fe47a4428c6264c`. Hosted full run
+[52580720567](https://github.com/murugan-15/APB_UART_subsystem/actions/runs/52580720567) passed; the cut
+reported 63 requirement rows, 128/130 supported methods, and 0 problems. The release asset
+[`v1.0-cut-evidence-2606523.zip`](https://github.com/murugan-15/APB_UART_subsystem/releases/download/v1.0/v1.0-cut-evidence-2606523.zip)
+contains the report manifest and carriers; SHA256 `5256fbb7249c02cd3ddbe238bd94669db3379f01c2f5a54623bd7f78e2b30fb5`.
+The release's accepted exclusions and limits remain in `docs/cut_gaps.md`;
+publication does not claim target-valid XC7A35T timing closure or the excluded RX FIFO same-domain exception.

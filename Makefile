@@ -9,7 +9,10 @@ export PATH := $(EDA)/bin:$(PATH)
 # No bytecode cache: an edit and its undo within one second can leave a stale .pyc that a check then runs (2026-12-02)
 export PYTHONDONTWRITEBYTECODE := 1
 
-.PHONY: help toolchain probe probe-accept probe-mac license check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb board-sim board-sim-plant cdc-check mutants cut clean
+.PHONY: help toolchain probe probe-accept probe-mac license docs-env check-docs rdl lint sim async-fifo event-cdc cfg-cdc tmo-cdc apb-uart-v1 uvm-apb board-sim board-sim-plant cdc-check mutants cut clean
+
+DOCS_ENV ?= $(CURDIR)/.apb-docs-env
+DOCS_PYTHON ?= python3.12
 
 help:
 	@echo "make toolchain     build pinned EDA tools into $(EDA) (sudo, est. 40-60 min)"
@@ -17,6 +20,7 @@ help:
 	@echo "make probe-accept  overwrite the baseline with the latest results"
 	@echo "make probe-mac     run the original Mac M0 suite (tb/probes/mac_suite)"
 	@echo "make license       check SPDX license headers on every file (reuse lint)"
+	@echo "make docs-env      create or verify the pinned Python 3.12 docs-check environment"
 	@echo "make check-docs    the project documents agree with each other and with the repository"
 	@echo "make rdl           generate the C header and register docs from rdl/uart_regs.rdl"
 	@echo "make lint          the three RTL readers (verilator -Wall, slang, svlint): build/reports/lint.txt"
@@ -53,9 +57,13 @@ probe-mac:
 license:
 	reuse lint
 
+# Bootstrap once; later invocations verify the existing environment without reinstalling.
+docs-env:
+	@APB_DOCS_PYTHON="$(DOCS_PYTHON)" scripts/docs_env.sh "$(abspath $(DOCS_ENV))"
+
 # Decisions, conventions, status, probes and Makefile must agree (scripts/check_docs.py).
-check-docs:
-	@scripts/project_make.sh --docs-check
+check-docs: docs-env
+	@APB_PYTHON_ENV="$(abspath $(DOCS_ENV))" scripts/project_make.sh --docs-check
 
 # Generated files from the register map (D-007, D-071); check-docs refuses a stale one.
 rdl:
